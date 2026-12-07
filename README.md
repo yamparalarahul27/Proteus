@@ -1,3 +1,43 @@
+# Long-Tail Lab · Paper frontend
+
+The default route now opens a public, interactive paper-dashboard preview in the
+existing Token Edge / Proteus visual style. All tokens, fills, prices, screening
+checks, regime values and returns on these screens are deterministic fictional
+fixtures. No API keys, login, wallet, provider requests or trading are needed.
+
+```bash
+npm ci
+npm run dev -- --hostname 127.0.0.1
+```
+
+Open http://127.0.0.1:3001.
+
+- `/`: overview, aggregate equity, strategy cards and open positions.
+- `/books`: strategy comparison; `/books/calm-rise`, `/books/steady-climber`,
+  `/books/trending-control`: recipes, risk limits, equity and positions.
+- `/positions`: open positions and closed trade history, with book/token filters
+  and expandable fill details.
+- `/screener`: eligibility filters, token search and individual screening checks.
+- `/operations`: the existing authenticated Proteus workspace, with its existing
+  configuration requirements described below. `/explorer` and reports remain available.
+
+Filters are URL-backed and survive reloads. The sample is frozen at 7 December
+2026, 08:30 UTC; it does not represent historical or live performance. Net PnL,
+equity and win rate derive from the same position fixtures in
+`src/lib/lab/mock-data.ts`. Open PnL subtracts entry fees, excluding future exit
+costs. Fixture fill prices include modeled impact. Equity charts show closed-fill
+points plus the final open-position mark; sampled drawdown is not continuous
+mark-to-market drawdown. Chart values are also available as a table.
+
+Frontend components live in `src/components/lab`. Replace the fixture module with
+a typed backend adapter when the books, positions, screener and regime APIs are
+ready. Wallet signing, live execution, daily proofs, WebSocket updates and a
+strategy builder are outside this frontend PR.
+
+Validation: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+
+---
+
 # Project Proteus
 
 Proteus is a Solana market-operations workspace for small teams. Monitor selected
@@ -19,7 +59,7 @@ cp .env.example .env.local
 npm run dev -- --hostname 127.0.0.1
 ```
 
-Open [127.0.0.1:3001](http://127.0.0.1:3001). Sign in as **Owner** with your
+Open [127.0.0.1:3001/operations](http://127.0.0.1:3001/operations). Sign in as **Owner** with your
 configured password. The password initializes the owner only on an empty database;
 changing the environment later does not reset an existing account. Use Workspace
 → Your account to change a password; this revokes that user's sessions. The pilot

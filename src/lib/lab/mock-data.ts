@@ -1,0 +1,414 @@
+/** Deterministic UI fixtures. No provider requests, quotes, or trading are performed. */
+export const DEMO_AT = "2026-12-07T08:30:00Z";
+export const DEMO_START = "2026-12-01T00:00:00Z";
+export type BookId = "calm-rise" | "steady-climber" | "trending-control";
+export type Book = {
+  id: BookId;
+  name: string;
+  number: string;
+  description: string;
+  kind: string;
+  entry: string;
+  exit: string;
+  stopPct: number;
+  trail: string;
+  holdDays: number;
+  risk: number;
+  pot: number;
+  maxSlots: number;
+  dailyBrake: number;
+};
+export const books: Book[] = [
+  {
+    id: "calm-rise",
+    name: "Calm Rise",
+    number: "01",
+    kind: "Low volatility",
+    description: "Quiet ranges. A measured entry.",
+    entry:
+      "In risk-on conditions, select tokens in the calmest third by 14-day average daily range, trading above their 3-day average.",
+    exit: "Stop at −8%. After a 15% rise, trail 12% below the high. Close after 7 days.",
+    stopPct: 8,
+    trail: "12% after +15%",
+    holdDays: 7,
+    risk: 50,
+    pot: 5000,
+    maxSlots: 10,
+    dailyBrake: 150,
+  },
+  {
+    id: "steady-climber",
+    name: "Steady Climber",
+    number: "02",
+    kind: "Momentum",
+    description: "Follow strength with volume behind it.",
+    entry:
+      "In risk-on conditions, select tokens up over both 1 day and 7 days, with 24-hour volume above their 7-day average.",
+    exit: "Stop at −10%. After a 20% rise, trail 15% below the high. Close after 3 days.",
+    stopPct: 10,
+    trail: "15% after +20%",
+    holdDays: 3,
+    risk: 50,
+    pot: 5000,
+    maxSlots: 10,
+    dailyBrake: 150,
+  },
+  {
+    id: "trending-control",
+    name: "Trending Control",
+    number: "03",
+    kind: "Benchmark",
+    description: "Buy the trend. Set the yardstick.",
+    entry:
+      "Select the top 5 trending tokens that pass the screen. This control book does not apply the market-regime filter.",
+    exit: "Stop at −10%. No trailing stop. Close after 3 days.",
+    stopPct: 10,
+    trail: "None",
+    holdDays: 3,
+    risk: 50,
+    pot: 5000,
+    maxSlots: 10,
+    dailyBrake: 150,
+  },
+];
+export type ScreenToken = {
+  symbol: string;
+  name: string;
+  price: number;
+  change: number;
+  liquidity: number;
+  volume: number;
+  age: number;
+  mintRevoked: boolean;
+  freezeRevoked: boolean;
+  gap: number;
+  reasons: string[];
+};
+export const tokens: ScreenToken[] = [
+  {
+    symbol: "MOSS",
+    name: "Moss Protocol",
+    price: 0.0248,
+    change: 6.4,
+    liquidity: 845000,
+    volume: 231000,
+    age: 42,
+    mintRevoked: true,
+    freezeRevoked: true,
+    gap: 0.4,
+    reasons: [],
+  },
+  {
+    symbol: "KITE",
+    name: "Kite Network",
+    price: 0.186,
+    change: 8.2,
+    liquidity: 1240000,
+    volume: 512000,
+    age: 68,
+    mintRevoked: true,
+    freezeRevoked: true,
+    gap: 0.7,
+    reasons: [],
+  },
+  {
+    symbol: "REEF",
+    name: "Reef Labs",
+    price: 0.0084,
+    change: -2.1,
+    liquidity: 328000,
+    volume: 96000,
+    age: 21,
+    mintRevoked: true,
+    freezeRevoked: true,
+    gap: 1.2,
+    reasons: [],
+  },
+  {
+    symbol: "EMBER",
+    name: "Ember Finance",
+    price: 0.053,
+    change: 4.8,
+    liquidity: 562000,
+    volume: 184000,
+    age: 35,
+    mintRevoked: true,
+    freezeRevoked: true,
+    gap: 0.6,
+    reasons: [],
+  },
+  {
+    symbol: "NOVA",
+    name: "Nova Collective",
+    price: 0.0032,
+    change: 24.6,
+    liquidity: 42000,
+    volume: 78000,
+    age: 9,
+    mintRevoked: true,
+    freezeRevoked: true,
+    gap: 0.8,
+    reasons: ["Low liquidity"],
+  },
+  {
+    symbol: "FERN",
+    name: "Fern Token",
+    price: 0.072,
+    change: -5.3,
+    liquidity: 218000,
+    volume: 67000,
+    age: 18,
+    mintRevoked: false,
+    freezeRevoked: false,
+    gap: 1.1,
+    reasons: ["Mint authority active", "Freeze authority active"],
+  },
+  {
+    symbol: "TIDE",
+    name: "Tide Market",
+    price: 0.014,
+    change: 12.5,
+    liquidity: 176000,
+    volume: 34000,
+    age: 1,
+    mintRevoked: true,
+    freezeRevoked: true,
+    gap: 0.9,
+    reasons: ["Pool too young", "Low volume"],
+  },
+  {
+    symbol: "WISP",
+    name: "Wisp Network",
+    price: 0.0056,
+    change: -8.4,
+    liquidity: 286000,
+    volume: 92000,
+    age: 24,
+    mintRevoked: true,
+    freezeRevoked: true,
+    gap: 4.3,
+    reasons: ["Price gap over 2%"],
+  },
+];
+export type Position = {
+  id: string;
+  bookId: BookId;
+  symbol: string;
+  entry: number;
+  mark: number;
+  cost: number;
+  fees: number;
+  openedAt: string;
+  closedAt?: string;
+  exitReason?: string;
+  high: number;
+  impact: number;
+};
+export const positions: Position[] = [
+  {
+    id: "P-010",
+    bookId: "calm-rise",
+    symbol: "MOSS",
+    entry: 0.022,
+    mark: 0.0248,
+    cost: 625,
+    fees: 1.25,
+    openedAt: "2026-12-05T08:00:00Z",
+    high: 0.0251,
+    impact: 0.32,
+  },
+  {
+    id: "P-009",
+    bookId: "steady-climber",
+    symbol: "KITE",
+    entry: 0.17,
+    mark: 0.186,
+    cost: 500,
+    fees: 1,
+    openedAt: "2026-12-05T04:00:00Z",
+    high: 0.191,
+    impact: 0.45,
+  },
+  {
+    id: "P-008",
+    bookId: "trending-control",
+    symbol: "REEF",
+    entry: 0.009,
+    mark: 0.0084,
+    cost: 500,
+    fees: 1,
+    openedAt: "2026-12-05T00:00:00Z",
+    high: 0.0094,
+    impact: 0.61,
+  },
+  {
+    id: "P-007",
+    bookId: "steady-climber",
+    symbol: "EMBER",
+    entry: 0.05,
+    mark: 0.053,
+    cost: 500,
+    fees: 1,
+    openedAt: "2026-12-05T00:00:00Z",
+    high: 0.055,
+    impact: 0.28,
+  },
+  {
+    id: "P-006",
+    bookId: "trending-control",
+    symbol: "KITE",
+    entry: 0.16,
+    mark: 0.144,
+    cost: 500,
+    fees: 2,
+    openedAt: "2026-12-03T00:00:00Z",
+    closedAt: "2026-12-05T00:00:00Z",
+    exitReason: "Stop hit",
+    high: 0.168,
+    impact: 0.42,
+  },
+  {
+    id: "P-005",
+    bookId: "calm-rise",
+    symbol: "REEF",
+    entry: 0.008,
+    mark: 0.0092,
+    cost: 625,
+    fees: 2.5,
+    openedAt: "2026-12-02T08:00:00Z",
+    closedAt: "2026-12-04T16:00:00Z",
+    exitReason: "Trailing stop",
+    high: 0.010455,
+    impact: 0.38,
+  },
+  {
+    id: "P-004",
+    bookId: "steady-climber",
+    symbol: "MOSS",
+    entry: 0.02,
+    mark: 0.023,
+    cost: 500,
+    fees: 2,
+    openedAt: "2026-12-01T08:00:00Z",
+    closedAt: "2026-12-04T08:00:00Z",
+    exitReason: "Time limit",
+    high: 0.0236,
+    impact: 0.31,
+  },
+  {
+    id: "P-003",
+    bookId: "trending-control",
+    symbol: "EMBER",
+    entry: 0.048,
+    mark: 0.05,
+    cost: 500,
+    fees: 2,
+    openedAt: "2026-12-01T04:00:00Z",
+    closedAt: "2026-12-04T04:00:00Z",
+    exitReason: "Time limit",
+    high: 0.052,
+    impact: 0.56,
+  },
+  {
+    id: "P-002",
+    bookId: "steady-climber",
+    symbol: "REEF",
+    entry: 0.009,
+    mark: 0.0081,
+    cost: 500,
+    fees: 2,
+    openedAt: "2026-12-01T04:00:00Z",
+    closedAt: "2026-12-03T08:00:00Z",
+    exitReason: "Stop hit",
+    high: 0.0092,
+    impact: 0.48,
+  },
+  {
+    id: "P-001",
+    bookId: "calm-rise",
+    symbol: "EMBER",
+    entry: 0.047,
+    mark: 0.04324,
+    cost: 625,
+    fees: 2.5,
+    openedAt: "2026-12-01T00:00:00Z",
+    closedAt: "2026-12-02T12:00:00Z",
+    exitReason: "Stop hit",
+    high: 0.048,
+    impact: 0.35,
+  },
+];
+export const netPnl = (p: Position) => p.cost * (p.mark / p.entry - 1) - p.fees;
+export const bookFor = (id: BookId) => books.find((b) => b.id === id)!;
+export function stopPrice(p: Position) {
+  return p.entry * (1 - bookFor(p.bookId).stopPct / 100);
+}
+export function closesAt(p: Position) {
+  return new Date(
+    Date.parse(p.openedAt) + bookFor(p.bookId).holdDays * 86400000,
+  ).toISOString();
+}
+export function scorecard(id?: BookId) {
+  const rows = positions.filter((p) => !id || p.bookId === id);
+  const closed = rows.filter((p) => p.closedAt);
+  const open = rows.filter((p) => !p.closedAt);
+  const realized = closed.reduce((n, p) => n + netPnl(p), 0);
+  const unrealized = open.reduce((n, p) => n + netPnl(p), 0);
+  const pot = id ? bookFor(id).pot : books.reduce((n, b) => n + b.pot, 0);
+  return {
+    closed,
+    open,
+    realized,
+    unrealized,
+    net: realized + unrealized,
+    pot,
+    equity: pot + realized + unrealized,
+    deployed: open.reduce((n, p) => n + p.cost, 0),
+    fees: rows.reduce((n, p) => n + p.fees, 0),
+    winRate: closed.length
+      ? (closed.filter((p) => netPnl(p) > 0).length / closed.length) * 100
+      : 0,
+  };
+}
+/** Closed-fill equity with a final open-position mark; no invented intraday samples. */
+export function equityPoints(id?: BookId) {
+  const stats = scorecard(id);
+  let equity = stats.pot;
+  return [
+    { at: DEMO_START, value: equity },
+    ...[...stats.closed]
+      .sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!))
+      .map((p) => ({ at: p.closedAt!, value: (equity += netPnl(p)) })),
+    { at: DEMO_AT, value: stats.equity },
+  ];
+}
+export function drawdown(id?: BookId) {
+  let peak = 0;
+  return equityPoints(id).reduce((worst, p) => {
+    peak = Math.max(peak, p.value);
+    return Math.max(worst, ((peak - p.value) / peak) * 100);
+  }, 0);
+}
+export const usd = (n: number, digits = 2) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(n);
+export const signedUsd = (n: number) =>
+  `${n >= 0 ? "+" : "−"}${usd(Math.abs(n))}`;
+export const pct = (n: number) =>
+  `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}%`;
+export const price = (n: number) => usd(n, n < 0.1 ? 5 : 4);
+export const compact = (n: number) =>
+  `$${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n)}`;
+export const timestamp = (at: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    hour12: false,
+  }).format(new Date(at));

@@ -141,7 +141,7 @@ export function DataExplorer({ initialMint }: { initialMint?: string }) {
   return (
     <div className="app-shell">
       <header className="app-header"><div className="header-inner">
-        <Link href="/" className="wordmark"><Image src="/brand/tokenedge.svg" alt="" width={22} height={22} /><span>Proteus</span><span className="header-divider" /><span className="header-label">Data explorer</span></Link>
+        <Link href="/operations" className="wordmark"><Image src="/brand/tokenedge.svg" alt="" width={22} height={22} /><span>Proteus</span><span className="header-divider" /><span className="header-label">Data explorer</span></Link>
         <div className="header-links"><span className="network"><span className="solana-mark"><i /><i /><i /></span>Solana</span><a href="https://github.com/yamparalarahul27/LongTail-Coingecko/blob/main/docs/coingecko-api-findings.md" target="_blank" rel="noreferrer" className="external-link">API findings <ArrowUpRightIcon size={16} aria-hidden="true" /></a></div>
       </div></header>
 
