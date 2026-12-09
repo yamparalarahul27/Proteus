@@ -14,7 +14,7 @@ export interface SourceHealth {
   last_error: string | null;
 }
 
-function safeMessage(message: string): string {
+export function sanitizeSourceError(message: string): string {
   return message
     .replace(/\b[a-z][a-z\d+.-]*(?::\/\/|%3a%2f%2f)\S+/gi, '[redacted URL]')
     .replace(/\b(?:[\w-]*api[-_ ]?key|authorization|[\w-]*token|secret|password)["']?\s*[:=]\s*(?:bearer\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '[redacted credential]')
@@ -37,7 +37,7 @@ export async function reportError(db: Queryable, source: Source, at: Date, messa
     ON CONFLICT (source) DO UPDATE
       SET last_error_at = EXCLUDED.last_error_at, last_error = EXCLUDED.last_error
       WHERE source_health.last_error_at IS NULL OR source_health.last_error_at <= EXCLUDED.last_error_at
-  `, [source, at, safeMessage(message)]);
+  `, [source, at, sanitizeSourceError(message)]);
 }
 
 export async function getHealth(db: Queryable, now: Date, staleAfterSec: number): Promise<Record<Source, SourceHealth>> {

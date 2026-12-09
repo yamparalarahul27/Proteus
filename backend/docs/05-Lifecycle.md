@@ -44,13 +44,9 @@ Rules:
 ### §2.1 Discovery (B05)
 <a id="s2_1"></a>
 
-1. Fetch `trending_pages` pages of trending pools and `new_pages` pages of new pools. Record each pool's trending rank (1-based, across pages).
-2. Keep pools on Solana whose base token is not in `excluded_mints`. Upsert the tokens (setting `last_seen_at = now`) and pools. Clear `trending_rank` on pools not trending in this run.
-3. Refresh tracked pools: the main pool of every token with `last_seen_at ≥ now − track_days`, fetched with `poolsMulti` in batches of 30. Update liquidity, volume, price, change and `updated_at`.
-4. Set each token's `main_pool` to its highest-liquidity pool.
-5. Read the authorities: for tokens with `authority_checked_at` null or older than `screen_authority_recheck_hours`, call `getMintInfo`. Store the decimals and authorities. Per-token failures leave them unchanged, and the screen will say `AUTHORITY_UNKNOWN`.
-6. Mark `coingecko` (and `rpc` if any mint read succeeded) healthy. Journal `DISCOVERY_RUN`.
-7. If a CoinGecko call fails, the whole run fails (`JOB_FAILED`), and `source_health.coingecko` records the error. Data from earlier runs stays.
+1. **Fetch market data.** Read the current main pools for tokens with `last_seen_at ≥ now − track_days`. Fetch `trending_pages` pages of trending pools and `new_pages` pages of new pools, preserving 1-based trending ranks across pages. Keep Solana pools whose base mint is outside `excluded_mints`. Fetch the tracked main pools with `poolsMulti` in batches of 30. All fetches run outside a database transaction. If CoinGecko fails, abort before the market writes, record `source_health.coingecko` and `JOB_FAILED` together, then rethrow with `journaled = true` once that transaction commits.
+2. **Commit market data.** In one short transaction under the discovery advisory lock, upsert observed tokens and pools, set `last_seen_at` for observed tokens, and clear departed trending ranks. Apply the fetched liquidity, volume, price, change, and `updated_at` to tracked pools. Select the highest-liquidity main pool for each token, mark `coingecko` healthy, and append `DISCOVERY_RUN`. Its authority counts are zero because the authority phase starts after commit.
+3. **Check mint authorities.** After the market commit, select tokens within the same tracking cutoff whose `authority_checked_at` is null or older than `screen_authority_recheck_hours`. Call `getMintInfo` outside a transaction and save each successful result in its own write. A failed read preserves the stored decimals and authorities. Mark `rpc` healthy if any read succeeded, or report the last RPC error if every attempted read failed. Keep RPC health as recorded if no read was due. Append `AUTHORITY_CHECK` with the final successful and failed read counts, committing the health update with it.
 
 ### §2.2 Screen (B06)
 <a id="s2_2"></a>

@@ -258,7 +258,8 @@ Only the transitions above are allowed; any other transition throws and is a tes
 
 | kind | payload (all have `book_id`/`position_id` columns where relevant) |
 |---|---|
-| `DISCOVERY_RUN` | `{ trending, new, refreshed, tokens_total }` |
+| `DISCOVERY_RUN` | `{ trending, new, refreshed, tokens_total, authority_checked, authority_failed }` |
+| `AUTHORITY_CHECK` | `{ checked, failed }` |
 | `SCREEN_RUN` | `{ run_id, passed, failed }` |
 | `REGIME_CHANGED` | `{ from, to, sol_price, sol_3d_avg, breadth_up_pct }` |
 | `BOOK_RUN` | `{ slot, candidates, entries, rejects }` |
@@ -273,5 +274,7 @@ Only the transitions above are allowed; any other transition throws and is a tes
 | `KILL_SWITCH` | `{ on: boolean, by }` |
 | `JOB_FAILED` | `{ job, error }` |
 | `PROOF_POSTED` | `{ day, sha256, tx_signature }` |
+
+`DISCOVERY_RUN` records zero authority results at the market commit. `AUTHORITY_CHECK` records the final numbers of successful and failed mint reads after the authority phase, including zero counts when no reads were due.
 
 No secret, signed transaction or bearer token ever appears in a payload.

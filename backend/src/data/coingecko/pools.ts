@@ -8,6 +8,8 @@ import {
 
 export interface PoolRecord {
   address: string;
+  network?: string;
+  pagePosition?: number;
   tokenMint: string;
   tokenSymbol: string;
   tokenName: string;
@@ -29,6 +31,10 @@ export interface PoolList {
 
 function stripNetwork(id: string): string {
   return id.replace(/^solana_/, '');
+}
+
+function isSolanaId(id: string): boolean {
+  return !id.includes('_') || id.startsWith('solana_');
 }
 
 export function parsePoolList(
@@ -62,6 +68,7 @@ export function parsePoolList(
 
     const { attributes, relationships } = pool;
     const baseId = relationships.base_token.data.id;
+    if (!isSolanaId(baseId) || (typeof pool.id === 'string' && !isSolanaId(pool.id))) continue;
     const tokenMint = stripNetwork(baseId);
     const token = tokens.get(tokenMint);
     if (!token) {
@@ -75,6 +82,7 @@ export function parsePoolList(
     const dex = parse(optionalRelationshipSchema, relationships.dex, [...rel, 'dex']);
     pools.push({
       address: attributes.address,
+      pagePosition: index + 1,
       tokenMint,
       tokenSymbol: token.symbol,
       tokenName: token.name,

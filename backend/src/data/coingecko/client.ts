@@ -40,6 +40,10 @@ function* batches(values: readonly string[], size: number): Generator<string[]> 
   }
 }
 
+export function poolBatches(addresses: readonly string[]): Generator<string[]> {
+  return batches(addresses, poolBatchSize);
+}
+
 function addressList(addresses: readonly string[]): string {
   return addresses.map(encodeURIComponent).join(',');
 }
@@ -121,7 +125,7 @@ export function createCoinGecko({ env, http, limiter, clock, onOk, onError, onSc
     },
     async poolsMulti(addresses: readonly string[]): Promise<PoolList> {
       const result: PoolList = { pools: [], skipped: 0 };
-      for (const batch of batches(addresses, poolBatchSize)) {
+      for (const batch of poolBatches(addresses)) {
         const { pools, skipped } = await listPools('poolsMulti', `pools/multi/${addressList(batch)}`);
         result.pools.push(...pools);
         result.skipped += skipped;

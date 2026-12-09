@@ -68,6 +68,9 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - DISC-005 (I): mint info is read when unchecked or stale; a per-token RPC failure leaves the old values
 - DISC-006 (I): a CoinGecko failure journals `JOB_FAILED`, records `source_health`, and keeps earlier data
 - DISC-007 (I): `DISCOVERY_RUN` is journalled with counts
+- DISC-008 (I): authority recheck covers tracked tokens only, including tokens at the tracking cutoff
+- DISC-009 (I): no network calls inside the database transaction, and CoinGecko errors are marked as journaled after `JOB_FAILED` commits
+- DISC-010 (I): RPC failures are recorded when every attempted mint read fails, any success marks RPC healthy, and `AUTHORITY_CHECK` records the final counts
 
 ## §6 Screen — B06
 <a id="s6"></a>

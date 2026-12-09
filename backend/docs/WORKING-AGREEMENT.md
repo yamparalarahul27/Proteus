@@ -7,39 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal:** Milestone 1, "Foundation": B00–B04 on branch `feat/backend-foundation`. The backend package, CI job, database and journal, core libraries, and CoinGecko, Jupiter and RPC clients work, with smoke tests run once against the real APIs.
+**Goal** — B05 Discovery on `feat/backend-engine`.
 
-**Done when:**
-- `npm --prefix backend run gates` is green.
-- The root checks are still green.
-- Both smoke scripts have printed real responses and `03-Contracts.md` §4 matches them.
+**Status** — Done, including review fixes. Discovery fetches market data before the market transaction and checks tracked mint authorities after commit. DISC-001–010 and all backend gates passed.
 
-**Status:** B00–B04 implementation is done and backend gates are green. The live CoinGecko smoke passed. The owner supplied two live Jupiter quotes, and the BONK mint read still awaits confirmation.
-
-**Finished so far:**
-- B04 follow-up verified signed Jupiter impact and adverse impact against two live quotes
-- B04 follow-up added HTTP-only Memo confirmation with signature-carrying timeouts
-- B04 typed Jupiter and Solana RPC clients, transaction helpers, Memo builder, fakes, and the Jupiter smoke command
-- B03 follow-up added per-pool validation, safe smoke diagnostics, and live verification of the 30-mint price batch
-- B03 typed CoinGecko client, source health, local fixtures and fake, and the CoinGecko smoke command
-- B02 exact money conversion and formatting, system and fake clocks, token bucket, HTTP JSON helpers, and prefixed ULIDs
-- B01 typed config, PostgreSQL migration and seeds, and append-only journal with caller-supplied timestamps
-- B00 backend package and lockfile, folder skeleton, local PostgreSQL 16, backend gates and CI job, and root config excludes
-- Architecture docs and prompts in `backend/docs/`
-- `backend/AGENTS.md`
-- Root `AGENTS.md` Long-Tail Lab section
-
-**Left to do:**
-- [x] B00 backend package, root config excludes, CI job
-- [x] B01 config, migrations, seed, journal
-- [x] B02 core libs and fakes
-- [x] B03 CoinGecko client and smoke command
-- [x] Run the live CoinGecko smoke command and check the response against §4.1 of `03-Contracts.md`
-- [x] B04 Jupiter and RPC clients and offline smoke verification
-- [x] Check the two live Jupiter quotes against §4.2 of `03-Contracts.md`
-- [ ] Confirm the live BONK mint read against §4.3 of `03-Contracts.md`
-
-**Next step:** proceed to B05 Discovery in `backend/docs/prompts/B05-discovery.md`. Confirm the BONK mint read from a live smoke run to close Foundation verification.
+**Next goal** — [B06 Screen](prompts/B06-screen.md). Apply the pass and fail rules to the discovered tokens and their main pools.
 
 ## Status by prompt
 
@@ -49,8 +21,8 @@ The living status of the backend. Every agent reads this first and updates it la
 | B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–004 | 17 new tests passed, local `ltl` migrated and seeded |
 | B02 Core libs | done | 2026-12-09 | LIB-001–007 (25 unit) | All backend gates passed |
 | B03 CoinGecko client | done | 2026-12-09 | CG-001–013 (26 unit) | Backend gates and live smoke passed with 30 of 30 mints priced. |
-| B04 Jupiter + RPC | done | 2026-12-09 | JUP-001–006, RPC-001–007 (53 unit) | Backend gates passed. Two live quotes verified. BONK mint read awaits confirmation. |
-| B05 Discovery | not started | | | |
+| B04 Jupiter + RPC | done | 2026-12-09 | JUP-001–006, RPC-001–007 (53 unit) | Backend gates passed. Two live quotes and the BONK mint read verified. |
+| B05 Discovery | done | 2026-12-09 | DISC-001–010 (16 integration) | Fetches and RPC reads run outside transactions. The market commit and authority results have separate journal events. |
 | B06 Screen | not started | | | |
 | B07 Regime + candles | not started | | | |
 | B08 Books | not started | | | |
@@ -68,6 +40,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B05 review restricted authority reads to tracked tokens, moved network calls outside transactions, and added RPC health and authority outcome journaling.
+- 2026-12-09 — B05 market repository and discovery job with tracked-pool refresh, mint authority checks, and transactional journaling.
 - 2026-12-09 — B04 refined JUP-006 to preserve signed impact and apply the risk cap to adverse impact.
 - 2026-12-09 — B04 follow-up added JUP-006 coverage and HTTP-only Memo confirmation.
 - 2026-12-09 — B04 Jupiter and Solana RPC clients, transaction and Memo helpers, and fixture-verified smoke command.
@@ -80,11 +54,14 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
-- [ ] Confirm that the live smoke printed the BONK mint's decimals and nullable authorities as described in `03-Contracts.md` §4.3.
 - [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
 
 ## Decisions not covered by the docs
 
+- Discovery counts distinct accepted pool addresses in each feed and counts only tracked pools actually updated. Trending keeps the first source rank when an address repeats. Main-pool liquidity ties use address order.
+- Discovery stores zero for missing volume. Missing pool text keeps the previous value when available and starts empty otherwise. RPC supplies stored token decimals.
+- Discovery serializes the market transaction with a PostgreSQL advisory lock. B12 can check `error.journaled === true` after a CoinGecko failure to avoid a duplicate `JOB_FAILED`.
+- Authority writes use the read-start timestamp and preserve any newer recorded result. `DISCOVERY_RUN` records zero authority outcomes at the market commit. `AUTHORITY_CHECK` records the final counts.
 - Memo checks status immediately after submission and sleeps between pending polls. The deadline also bounds in-flight HTTP requests.
 - B04 uses the existing `slippage_bps` default for the standalone smoke command. Valid Jupiter `Failed` execution responses count as healthy API responses. Health callback timestamps are supplied by callers.
 - B03 throttles each batch and retry. Pool responses require included metadata for each base token. Health returns all three sources and preserves the timestamps of the latest success and latest error independently. Missing sources start stale.
@@ -98,6 +75,25 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B05 review fixes
+
+- **Changed** `src/data/discovery.ts` and `src/db/repos/market.ts`. CoinGecko fetches finish before the market transaction. Tracked mint reads and individual authority writes follow the commit. The final authority event records outcomes with the RPC health update.
+- **Tests** Added six passing DISC-008–010 cases in `test/integration/discovery-review.test.ts`, shared fixtures in `test/support/discovery.ts`, and checked the phase and health changes in `test/integration/discovery.test.ts`. All 16 discovery integration cases passed.
+- **Gates** Backend lint, typecheck, 116 unit tests, 26 integration tests, build, and zero skips or todos passed. Strict TypeScript checks passed for the discovery tests.
+- **Docs** Added IDs to `07-TDD.md` before writing tests. `05-Lifecycle.md` §2.1 and `02-Data-Models.md` §4 document the phases and journal payloads. No new environment variables or B05 blockers. B06 Screen is next.
+
+### 2026-12-09 · Codex · B05 Discovery
+
+- **Changed** `src/db/repos/market.ts`, `src/data/discovery.ts`, `src/data/coingecko/{client,pools,schemas}.ts`, and `src/data/health.ts`.
+- **Tests** DISC-001–007 passed 10 cases in `test/integration/discovery.test.ts`. Added a CG-012 case for foreign pools and checked raw page positions in `test/unit/coingecko.test.ts`.
+- **Gates** Backend lint, typecheck, 116 unit tests, 20 integration tests, build, and zero skips or todos passed on Node 24.2.0. The changed test files passed strict TypeScript checks.
+- **Docs** Updated `03-Contracts.md`, `04-Config.md`, and `CONFIG.md`. The existing seed already has the exact seven mints and reseeding preserves overrides. B05 has no blockers or new environment variables. B06 Screen is next.
+
+### 2026-12-09 · Owner + Claude (chat) · Foundation verification
+
+- **Live:** `smoke:jupiter` against Alchemy mainnet RPC printed BONK mint info (decimals 5, `mintAuthority` null, `freezeAuthority` null). Two live `/order` quotes ($25 USDC → BONK) gave `priceImpact` −0.158 and +0.132 with `feeBps` 10.
+- **Result:** Milestone 1 (Foundation) verified. Next: merge the PR and start B05 on `feat/backend-engine`.
 
 ### 2026-12-09 · Codex · B04 signed and adverse Jupiter impact
 
@@ -145,25 +141,8 @@ The living status of the backend. Every agent reads this first and updates it la
 - JRN-004 was added to `07-TDD.md` and `test/integration/foundation.test.ts`. It failed with PostgreSQL statement time and passed with the exact fake-clock instant and UTC day lookup.
 - All backend gates passed on Node 22.17.0 with 11 unit and 10 integration cases, 0 skipped or todo. B02 is next. No new environment variables are required.
 
-### 2026-12-09 · Codex · B01 config, DB, journal
-
-- **Changed:** added `config/env.ts`, `config/settings.ts`, `lib/errors.ts`, `migrations/001_init.sql`, `db/{pool,migrate,seed}.ts`, and `journal/journal.ts`. Added PostgreSQL test support and wired the setup into Vitest.
-- **Tests:** CFG-001–005, DB-001–002, and JRN-001–003 passed with 8 new unit and 8 new integration cases. JRN-002 also failed as expected when triggers were bypassed in the test session.
-- **Gates:** all passed on Node 22.17.0 with 11 unit and 9 integration cases, 0 skipped or todo. Ran the compiled migration and seed twice against local `ltl` and verified 3 books in `off` mode and 34 settings.
-- **Docs:** synced `CONFIG.md` and `04-Config.md` with parsed types, missing-setting behavior, and the seven mint addresses. B01 requires no new environment variables. **Next:** B02 core libraries and fakes.
-
-### 2026-12-09 · Codex · B00 backend package
-
-- **Changed:** added the backend npm package and lockfile, TypeScript, ESLint and Vitest configs, folder placeholders, Compose and init SQL, gate scripts, and test fixtures. The shared contract folder has a fixture placeholder for B11. Added the backend CI job and both root excludes.
-- **Tests:** SETUP-001 passed with 3 unit tests and 1 PostgreSQL integration test, 0 skipped or todo. A bad `DATABASE_URL_TEST` failed the gates before build.
-- **Gates:** clean backend install, `db:up`, and all gates passed on Node 22.17.0. Root lint, typecheck, all 8 tests, and build passed. The root build emitted a filesystem-tracing warning in `src/lib/ops/store.ts`.
-- **Docs:** added `CONFIG.md` from `04-Config.md` and the environment example. B00 needs no owner-supplied variables. **Next:** B01 config, DB, and journal.
-
-### 2026-12-09 · Claude (chat) · setup
-- **Changed:** added `backend/docs/` (spec and prompts B00–B19), `backend/AGENTS.md`, this file, and the Long-Tail Lab section in the root `AGENTS.md`.
-- **Tests:** none (docs only). **Gates:** not applicable; the backend package doesn't exist yet.
-- **Next:** create the branch `feat/backend-foundation`, commit, then run B00.
-
 ### Older sessions
 
-_(none)_
+- 2026-12-09 · Codex · B01 added typed config, migrations, idempotent seeds, and the append-only journal. CFG-001–005, DB-001–002, JRN-001–003, and backend gates passed.
+- 2026-12-09 · Codex · B00 added the backend package, CI, PostgreSQL setup, and root excludes. SETUP-001 and both sets of gates passed.
+- 2026-12-09 · Claude (chat) · Added the architecture, prompts B00–B19, and agent instructions.

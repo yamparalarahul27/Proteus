@@ -66,6 +66,8 @@ There are two kinds of configuration:
 | `screen_authority_recheck_hours` | `24` |
 | `excluded_mints` | USDC, USDT, SOL, mSOL, jitoSOL, bSOL, JupSOL mints listed below |
 
+Discovery excludes pools when their base mint appears in `excluded_mints`. The seed inserts the following array if the setting is missing and preserves any existing value.
+
 | Token | Mint |
 |---|---|
 | USDC | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` |
