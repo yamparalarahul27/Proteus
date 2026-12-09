@@ -1,0 +1,253 @@
+# Contracts — our API and the external APIs we call
+
+## §1 Shared types (`backend/src/contract/api.ts`, built by B11)
+<a id="s1"></a>
+
+The backend owner changes this file first, in its own commit, and tells the frontend owner. All USD values, prices and amounts are **strings**. All times are ISO-8601 UTC strings.
+
+```ts
+export type Usd = string;          // "12.34"
+export type Price = string;        // "0.000184213"
+export type Iso = string;          // "2026-12-10T08:30:00.000Z"
+export type Mode = 'paper' | 'alert' | 'auto';
+export type RegimeState = 'RISK_ON' | 'RISK_OFF';
+export type ExitReason = 'STOP' | 'TRAIL' | 'TIME' | 'KILL' | 'MANUAL';
+export type SignalStatus = 'pending'|'prepared'|'submitted'|'filled'|'expired'|'skipped'|'rejected'|'failed';
+
+export interface SourceHealth { last_ok_at: Iso | null; stale: boolean; last_error: string | null }
+export interface Health {
+  status: 'ok' | 'degraded';
+  sources: { coingecko: SourceHealth; jupiter: SourceHealth; rpc: SourceHealth };
+  regime: RegimeState | null;
+  kill_switch: boolean;
+  server_time: Iso;
+}
+
+export interface RegimeSnapshot { at: Iso; sol_price: Price; sol_3d_avg: Price; breadth_up_pct: string; breadth_count: number; state: RegimeState }
+
+export interface Scorecard {
+  trades: number; wins: number; win_rate_pct: string;   // closed paper trades only
+  net_pnl_usd: Usd; avg_pnl_usd: Usd; max_drawdown_usd: Usd;
+  open_count: number; open_unrealized_usd: Usd; open_cost_usd: Usd;
+}
+export interface BookSummary {
+  id: string; name: string; recipe: string; live_mode: 'off'|'alert'|'auto'; enabled: boolean;
+  description: string;                                   // one plain sentence of the rules
+  scorecard: Scorecard;
+  last_run_at: Iso | null; next_run_at: Iso;
+}
+export interface BookDetail extends BookSummary {
+  params: Record<string, string | number | boolean>;
+  risk: { risk_per_trade_usd: Usd; max_open: number; pot_usd: Usd; daily_loss_limit_usd: Usd; impact_cap_pct: string };
+  equity: { at: Iso; cum_pnl_usd: Usd }[];               // one point per closed trade, in close order
+  brake_tripped_today: boolean;
+}
+
+export interface Position {
+  id: string; book_id: string; mode: Mode; wallet: string | null;
+  token: { mint: string; symbol: string; name: string };
+  status: 'open'|'closing'|'closed';
+  qty: string;                                           // UI units
+  entry_cost_usd: Usd; entry_price: Price;
+  stop_price: Price; trail_armed: boolean; trail_price: Price | null; high_price: Price;
+  last_price: Price; last_price_at: Iso;
+  unrealized_pnl_usd: Usd | null;                        // null when closed
+  opened_at: Iso; closes_by: Iso;
+  exit_reason: ExitReason | null; exit_price: Price | null; closed_at: Iso | null; pnl_usd: Usd | null;
+}
+export interface Fill { side: 'buy'|'sell'; usd_value: Usd; price_impact_pct: string; fee_usd: Usd; tx_signature: string | null; at: Iso }
+export interface JournalEvent { seq: number; at: Iso; kind: string; book_id: string | null; position_id: string | null; payload: Record<string, unknown> }
+export interface PositionDetail extends Position { fills: Fill[]; events: JournalEvent[] }
+
+export interface ScreenRow { mint: string; symbol: string; passed: boolean; reasons: string[]; liquidity_usd: Usd; volume_24h_usd: Usd; pool_age_days: string; price_usd: Price }
+export interface Candle { ts: Iso; open: Price; high: Price; low: Price; close: Price; volume_usd: Usd }
+export interface TokenDetail {
+  mint: string; symbol: string; name: string; decimals: number | null;
+  mint_authority_revoked: boolean | null; freeze_authority_revoked: boolean | null;
+  pools: { address: string; dex: string; liquidity_usd: Usd; volume_24h_usd: Usd; price_usd: Price; created_at: Iso }[];
+  screen: { run_at: Iso; passed: boolean; reasons: string[] } | null;
+  candles_day: Candle[];
+}
+
+export interface Signal {
+  id: string; book_id: string; wallet: string; side: 'buy'|'sell';
+  token: { mint: string; symbol: string }; position_id: string | null;
+  notional_usd: Usd | null; reason: string; status: SignalStatus; reject_reason: string | null;
+  created_at: Iso; expires_at: Iso;
+}
+export interface PreparedSignal { signal_id: string; request_id: string; transaction: string /* base64, unsigned */; quote: { in_usd: Usd; out_amount: string; price_impact_pct: string }; expires_at: Iso }
+
+export interface Proof { day: string; row_count: number; first_seq: number | null; last_seq: number | null; sha256: string; memo: string; tx_signature: string | null; status: 'pending'|'posted'|'failed'; explorer_url: string | null }
+
+export interface Page<T> { items: T[]; total: number; limit: number; offset: number }
+export interface ApiError { error: { code: string; message: string } }
+
+export type WsEvent =
+  | { type: 'signal.created'; at: Iso; data: Signal }
+  | { type: 'signal.updated'; at: Iso; data: Signal }
+  | { type: 'position.opened'; at: Iso; data: Position }
+  | { type: 'position.updated'; at: Iso; data: Position }
+  | { type: 'position.closed'; at: Iso; data: Position }
+  | { type: 'regime.changed'; at: Iso; data: RegimeSnapshot }
+  | { type: 'health.changed'; at: Iso; data: Health }
+  | { type: 'proof.posted'; at: Iso; data: Proof };
+```
+
+## §2 REST API
+<a id="s2"></a>
+
+The base path is `/api`. JSON only. Pagination uses `limit` (default 50, max 200) and `offset` (default 0). CORS allows `WEB_ORIGIN` only.
+
+### §2.1 Public reads
+<a id="s2_1"></a>
+
+| Method + path | Query | Returns |
+|---|---|---|
+| `GET /api/health` | — | `Health` |
+| `GET /api/regime` | — | `{ latest: RegimeSnapshot \| null; history: RegimeSnapshot[] }` (last 7 days) |
+| `GET /api/books` | — | `BookSummary[]` |
+| `GET /api/books/:id` | — | `BookDetail` · 404 `NOT_FOUND` |
+| `GET /api/positions` | `book`, `status=open\|closed\|all` (default `open`), `mode` (default `paper`), `limit`, `offset` | `Page<Position>`; open newest first by `opened_at`, closed newest first by `closed_at` |
+| `GET /api/positions/:id` | — | `PositionDetail` |
+| `GET /api/tokens/:mint` | — | `TokenDetail` |
+| `GET /api/screener` | `passed=true\|false` (optional) | `{ run_at: Iso \| null; rows: ScreenRow[] }` from the latest run, passed first, then by liquidity |
+| `GET /api/journal` | `from_seq` (default 0), `limit` | `JournalEvent[]` ascending by `seq` |
+| `GET /api/proofs` | — | `Proof[]` newest day first |
+| `GET /api/proofs/:day/rows` | — | `JournalEvent[]` for that day, so anyone can recompute the hash |
+
+### §2.2 Auth and wallet-scoped (B14)
+<a id="s2_2"></a>
+
+Authenticated calls send `Authorization: Bearer <token>`.
+
+| Method + path | Body | Returns |
+|---|---|---|
+| `GET /api/auth/nonce?wallet=` | — | `{ nonce, message, expires_at }` |
+| `POST /api/auth/verify` | `{ wallet, nonce, signature }` (base58 ed25519 over `message`) | `{ token, expires_at }` · 401 `AUTH_FAILED` |
+| `GET /api/subscriptions` | — | `{ book_ids: string[] }` |
+| `POST /api/subscriptions` | `{ book_id }` | `{ book_ids }` |
+| `DELETE /api/subscriptions/:book_id` | — | `{ book_ids }` |
+| `GET /api/signals` | `status` (optional) | `Signal[]` for the caller's wallet only |
+| `GET /api/me/positions` | `status` | `Page<Position>` with `mode='alert'` for the caller's wallet |
+| `POST /api/signals/:id/prepare` | — | `PreparedSignal` · 409 `SIGNAL_NOT_PENDING` · 422 `RISK_REJECT` (with the code in `message`) |
+| `POST /api/signals/:id/submit` | `{ request_id, signed_transaction }` (base64) | `{ signal: Signal; position: Position }` · 409 · 502 `EXECUTE_FAILED` |
+| `POST /api/signals/:id/skip` | — | `Signal` |
+
+The sign-in message is exactly:
+
+```text
+Long-Tail Lab sign-in
+Wallet: <wallet>
+Nonce: <nonce>
+Issued: <iso>
+```
+
+### §2.3 Admin (B15)
+<a id="s2_3"></a>
+
+Admin calls send `Authorization: Bearer <ADMIN_TOKEN>`. They are not shown in the public UI.
+
+| Method + path | Body | Effect |
+|---|---|---|
+| `POST /api/admin/kill-switch` | `{ on: boolean }` | Sets the `kill_switch` setting and journals `KILL_SWITCH`. In auto mode, turning it on sells all open auto positions. |
+| `POST /api/admin/books/:id` | `{ enabled?: boolean; live_mode?: 'off'\|'alert'\|'auto' }` | Updates the book; journals it |
+
+### §2.4 Errors
+<a id="s2_4"></a>
+
+Body: `ApiError`. Codes:
+
+| Code | Status |
+|---|---|
+| `BAD_REQUEST` | 400 |
+| `AUTH_FAILED` | 401 |
+| `FORBIDDEN` | 403 |
+| `NOT_FOUND` | 404 |
+| `SIGNAL_NOT_PENDING` | 409 |
+| `RISK_REJECT` | 422 |
+| `EXECUTE_FAILED` | 502 |
+| `UPSTREAM_UNAVAILABLE` | 503 |
+| `INTERNAL` | 500 |
+
+`INTERNAL` never includes a stack trace.
+
+## §3 WebSocket `/ws`
+<a id="s3"></a>
+
+- The client sends `{"subscribe": ["public"]}` and, after sign-in, `{"subscribe": ["wallet"], "token": "<bearer>"}`.
+- `public` receives `position.*` (paper only), `regime.changed`, `health.changed` and `proof.posted`. `wallet` receives `signal.*` and `position.*` for that wallet's alert positions.
+- The server sends `{"type":"ping"}` every 25 s. The client reconnects with backoff of 1 s, 2 s, 4 s, then a 30 s cap.
+- Events are `WsEvent` (§1). Bad JSON from a client closes the socket with code 1003.
+
+## §4 External APIs (fields we read; everything else is ignored)
+<a id="s4"></a>
+
+Each client wraps responses with zod. A shape mismatch throws `ExternalDataError` and marks the source unhealthy. The fixtures in `backend/test/fixtures/` use these shapes. The smoke scripts check them against the real API.
+
+### §4.1 CoinGecko (B03)
+<a id="s4_1"></a>
+
+- Base `COINGECKO_BASE_URL` (default `https://pro-api.coingecko.com/api/v3`), with header `x-cg-pro-api-key: COINGECKO_API_KEY`.
+- All calls go through one limiter at `CG_RATE_PER_MIN`.
+- Pool list endpoints are called with `include=base_token,quote_token,dex`.
+
+| Method | Endpoint | Fields we read |
+|---|---|---|
+| `trendingPools(page)` | `GET /onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=` | `data[].attributes.{address,name,pool_created_at,reserve_in_usd,base_token_price_usd,volume_usd.h24,price_change_percentage.h24}`, `data[].relationships.{base_token,quote_token,dex}.data.id`, `included[]` tokens `attributes.{address,symbol,name,decimals}` |
+| `newPools(page)` | `GET /onchain/networks/solana/new_pools?include=…&page=` | same |
+| `poolsMulti(addresses≤30)` | `GET /onchain/networks/solana/pools/multi/{comma-addresses}?include=base_token,quote_token,dex` | same |
+| `poolOhlcv(pool, 'day'\|'hour', limit)` | `GET /onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}?aggregate=1&limit=&currency=usd&token=base` | `data.attributes.ohlcv_list: [unix_s, o, h, l, c, volume_usd][]` (newest first: sort it) |
+| `tokenPrices(mints≤CG_PRICE_BATCH)` | `GET /onchain/simple/networks/solana/token_price/{comma-mints}` | `data.attributes.token_prices: { [mint]: string \| null }` |
+| `solMarketChart3d()` | `GET /coins/solana/market_chart?vs_currency=usd&days=3` | `prices: [ms, price][]` |
+
+Relationship ids look like `solana_<address>`; strip the `solana_` prefix. Numbers arrive as strings or numbers, so parse both into `Decimal`. **The smoke test (B03) confirms** the `pools/multi` path, the price batch size and the `ohlcv_list` order. If the real API differs, update this section and the fixtures in the same prompt.
+
+### §4.2 Jupiter Swap API v2 (B04)
+<a id="s4_2"></a>
+
+- Base `JUPITER_BASE_URL` (default `https://api.jup.ag/swap/v2`). Header `x-api-key: JUPITER_API_KEY` if set.
+- Limiter `JUP_RATE_PER_SEC`: 0.5 without a key, as set in env with one.
+
+| Method | Call | We send | We read |
+|---|---|---|---|
+| `quote(inMint, outMint, amountRaw, taker?)` | `GET /order?inputMint=&outputMint=&amount=&slippageBps=&taker=` | `slippageBps=SLIPPAGE_BPS` | `requestId`, `inAmount`, `outAmount`, price impact (`priceImpactPct` **or** `priceImpact`; accept either, as a string percent or a fraction; normalize to percent), `transaction` (base64, present only with `taker`) |
+| `execute(requestId, signedTxBase64)` | `POST /execute` `{ signedTransaction, requestId }` | — | `status` (`Success`/`Failed`), `signature`, `error`, `inputAmountResult`, `outputAmountResult` (fallback: the quote amounts) |
+
+Rules:
+
+- Never retry `/execute` automatically. On a timeout, the signal stays `submitted`, and reconcile (B14) checks the signature through RPC.
+- Paper fills use `quote` without `taker`.
+- **The smoke script (B04) prints a real response** so the impact field name and its unit (percent or fraction) are confirmed before B09.
+
+### §4.3 Solana RPC (B04)
+<a id="s4_3"></a>
+
+`SOLANA_RPC_URL`, called with `@solana/kit`:
+
+- `getMintInfo(mint)`: `getAccountInfo(mint, { encoding: 'jsonParsed' })` gives `parsed.info.{decimals, mintAuthority, freezeAuthority}` (null means revoked). It works for SPL Token and Token-2022.
+- `getSignatureStatus(sig)`: `getSignatureStatuses([sig])` gives `confirmationStatus` and `err`.
+- `getBalances(owner)`: SOL lamports plus the USDC token account balance (auto mode only).
+- `sendMemo(text, payerSigner)`: one Memo instruction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`), confirmed at `confirmed`. Returns the signature.
+- `signatureOf(signedTxBase64)`: the first signature of a signed transaction, base58. It is computed locally before sending.
+
+Constants: `USDC_MINT = EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (6 decimals), `SOL_MINT = So11111111111111111111111111111111111111112`.
+
+### §4.4 Telegram (B16)
+<a id="s4_4"></a>
+
+`POST https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/sendMessage` with `{ chat_id: TELEGRAM_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true }`.
+
+- The chat is a public channel users can join.
+- The limiter allows 20 messages per minute. Extra messages are queued, and the queue is capped at 200 (drop the oldest and journal it).
+- A failure never blocks trading.
+
+Message templates (exact):
+
+```text
+🟢 <b>{book}</b> BUY {symbol} · ${cost} at {price} · stop {stop} · impact {impact}%  [{mode}]
+🔴 <b>{book}</b> SELL {symbol} · {reason} · PnL ${pnl} ({pnl_pct}%)  [{mode}]
+🔔 Signal for {wallet_short}: {side} {symbol} on {book}, expires {hh:mm} UTC
+⛔ <b>{book}</b> daily loss brake: ${realized} today, limit ${limit}
+🛑 Kill switch {ON|OFF}
+🧾 Proof for {day}: {sha256_short} · https://solscan.io/tx/{sig}
+```
