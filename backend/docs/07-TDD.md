@@ -79,6 +79,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - SCR-003 (U): `PRICE_GAP` is skipped when `NO_PRICE`
 - SCR-004 (U): boundary values (exactly at a minimum) pass
 - SCR-005 (I): a screen run stores results for every tracked token and journals `SCREEN_RUN`
+- SCR-006 (I): no network call inside the screen transaction
 
 ## §7 Regime and candles — B07
 <a id="s7"></a>

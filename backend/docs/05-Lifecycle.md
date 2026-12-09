@@ -53,10 +53,10 @@ Rules:
 
 Runs right after a successful discovery.
 
-1. Create a `screen_runs` row.
-2. Fetch aggregated prices for all tracked tokens (`tokenPrices`, batched).
-3. Apply [06 §1](06-Strategies-and-Risk.md#s1) to each tracked token and insert the `screen_results`.
-4. Journal `SCREEN_RUN`.
+1. Read all tracked tokens and their main pools outside a transaction.
+2. Fetch aggregated prices for those mints (`tokenPrices`, batched). A price-fetch failure aborts the screen job before any writes.
+3. Apply [06 §1](06-Strategies-and-Risk.md#s1) to each tracked token.
+4. In one short transaction, create the `screen_runs` row, insert all `screen_results`, and append `SCREEN_RUN`.
 
 ### §2.3 Regime (B07)
 <a id="s2_3"></a>

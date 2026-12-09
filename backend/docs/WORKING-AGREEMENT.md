@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B05 Discovery on `feat/backend-engine`.
+**Goal** — B06 Screen on `feat/backend-engine`.
 
-**Status** — Done, including review fixes. Discovery fetches market data before the market transaction and checks tracked mint authorities after commit. DISC-001–010 and all backend gates passed.
+**Status** — Done, including the review fix. The screen reads tracked tokens and fetches prices before committing the run, results, and `SCREEN_RUN` together. SCR-001–006 and all backend gates passed.
 
-**Next goal** — [B06 Screen](prompts/B06-screen.md). Apply the pass and fail rules to the discovered tokens and their main pools.
+**Next goal** — [B07 Regime and candles](prompts/B07-regime-candles.md). Compute regime from the latest screen run and cache complete daily candles.
 
 ## Status by prompt
 
@@ -23,7 +23,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B03 CoinGecko client | done | 2026-12-09 | CG-001–013 (26 unit) | Backend gates and live smoke passed with 30 of 30 mints priced. |
 | B04 Jupiter + RPC | done | 2026-12-09 | JUP-001–006, RPC-001–007 (53 unit) | Backend gates passed. Two live quotes and the BONK mint read verified. |
 | B05 Discovery | done | 2026-12-09 | DISC-001–010 (16 integration) | Fetches and RPC reads run outside transactions. The market commit and authority results have separate journal events. |
-| B06 Screen | not started | | | |
+| B06 Screen | done | 2026-12-09 | SCR-001–004 (15 unit), SCR-005–006 (5 integration) | A batched price fetch precedes the atomic run write. |
 | B07 Regime + candles | not started | | | |
 | B08 Books | not started | | | |
 | B09 Risk | not started | | | |
@@ -40,6 +40,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B06 review moved tracked-token reads and CoinGecko price fetching before the screen transaction.
+- 2026-12-09 — B06 added the safety screen, transactional screen job, and repository reads for the latest run, passed tokens, and all results.
 - 2026-12-09 — B05 review restricted authority reads to tracked tokens, moved network calls outside transactions, and added RPC health and authority outcome journaling.
 - 2026-12-09 — B05 market repository and discovery job with tracked-pool refresh, mint authority checks, and transactional journaling.
 - 2026-12-09 — B04 refined JUP-006 to preserve signed impact and apply the risk cap to adverse impact.
@@ -58,6 +60,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- Latest screen run timestamp ties use the higher run ID. Passed-token reads join the token's current main pool.
 - Discovery counts distinct accepted pool addresses in each feed and counts only tracked pools actually updated. Trending keeps the first source rank when an address repeats. Main-pool liquidity ties use address order.
 - Discovery stores zero for missing volume. Missing pool text keeps the previous value when available and starts empty otherwise. RPC supplies stored token decimals.
 - Discovery serializes the market transaction with a PostgreSQL advisory lock. B12 can check `error.journaled === true` after a CoinGecko failure to avoid a duplicate `JOB_FAILED`.
@@ -75,6 +78,20 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B06 transaction review
+
+- **Changed** `src/screen/run.ts` reads tracked tokens, fetches prices, and evaluates results before opening the transaction. It commits the run, results, and journal together.
+- **Tests** Added SCR-006 to `test/integration/screen.test.ts`. It detected one checked-out connection before the fix and passed with zero after it. SCR-001–006 passed 15 unit and 5 integration cases.
+- **Gates** Lint, typecheck, 131 unit tests, 31 PostgreSQL integration tests, and build passed with zero skips or todos. The updated test file passed strict TypeScript checks.
+- **Docs** Added hard rule 10 to `AGENTS.md`, updated `05-Lifecycle.md` §2.2, and added SCR-006 to `07-TDD.md` §6. B06 has no blockers or new environment variables. B07 is next.
+
+### 2026-12-09 · Codex · B06 Screen
+
+- **Changed** `src/screen/{screen,run}.ts` and `src/db/repos/screen.ts`. Shared the discovery tracking cutoff through `src/db/repos/market.ts`.
+- **Tests** `test/unit/screen.test.ts` passed SCR-001 (10), SCR-002 (1), SCR-003 (3), and SCR-004 (1). `test/integration/screen.test.ts` passed SCR-005 (4), covering the cutoff, ordered results, batch input, rollback, and empty runs.
+- **Gates** Lint, typecheck, 131 unit tests, 30 PostgreSQL integration tests, and build passed with zero skips or todos. The new test files also passed strict TypeScript checks.
+- **Docs** Updated this agreement. B06 has no blockers or new environment variables. B07 is next.
 
 ### 2026-12-09 · Codex · B05 review fixes
 
@@ -128,21 +145,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** `npm --prefix backend run gates` passed with 58 unit and 10 integration tests, 0 skipped or todo. Typechecked the smoke script separately.
 - **Docs** `03-Contracts.md`, `04-Config.md` and `CONFIG.md` clarify the smoke check for 30 mints. `07-TDD.md` adds health and fake coverage. No new environment variables. The owner runs live smoke with the existing `COINGECKO_API_KEY`. B04 is next.
 
-### 2026-12-09 · Codex · B02 core libraries and fakes
-
-- **Changed** `src/lib/{money,clock,rate-limiter,http,id,errors}.ts` and moved the shared clock to `test/fakes/fake-clock.ts`. Updated the existing journal test imports.
-- **Tests** `test/unit/{money,clock,rate-limiter,http,id}.test.ts` added 25 passing cases. LIB-001 (4), LIB-002 (2), LIB-006 (3), LIB-003 (3), LIB-004 (8), LIB-005 (4), LIB-007 (1). HTTP tests used fake fetch, sleep, and timers.
-- **Gates** `npm --prefix backend run gates` passed with 36 unit and 10 integration tests, 0 skipped or todo, after running with access to PostgreSQL on port 5434.
-- **Docs** Added LIB-007 for `newId` to `07-TDD.md`. B02 requires no new environment variables and has no blockers. B03 is next.
-
-### 2026-12-09 · Codex · B01 journal timestamps
-
-- `src/journal/journal.ts` now inserts the caller's `at` value. The journal tests pass timestamps from `test/fakes/clock.ts`.
-- JRN-004 was added to `07-TDD.md` and `test/integration/foundation.test.ts`. It failed with PostgreSQL statement time and passed with the exact fake-clock instant and UTC day lookup.
-- All backend gates passed on Node 22.17.0 with 11 unit and 10 integration cases, 0 skipped or todo. B02 is next. No new environment variables are required.
-
 ### Older sessions
 
+- 2026-12-09 · Codex · B02 added core libraries and the shared fake clock. LIB-001–007 and backend gates passed with 36 unit and 10 integration cases.
+- 2026-12-09 · Codex · B01 verified injected journal timestamps and UTC day lookup with JRN-004. Backend gates passed with 11 unit and 10 integration cases.
 - 2026-12-09 · Codex · B01 added typed config, migrations, idempotent seeds, and the append-only journal. CFG-001–005, DB-001–002, JRN-001–003, and backend gates passed.
 - 2026-12-09 · Codex · B00 added the backend package, CI, PostgreSQL setup, and root excludes. SETUP-001 and both sets of gates passed.
 - 2026-12-09 · Claude (chat) · Added the architecture, prompts B00–B19, and agent instructions.

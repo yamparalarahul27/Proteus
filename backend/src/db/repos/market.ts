@@ -9,7 +9,7 @@ export interface RankedPool extends PoolRecord {
 const hourMs = 3_600_000;
 const dayMs = 24 * hourMs;
 
-function trackingCutoff(now: Date, trackDays: number): Date {
+export function trackingCutoff(now: Date, trackDays: number): Date {
   return new Date(now.getTime() - trackDays * dayMs);
 }
 
