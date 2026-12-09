@@ -20,6 +20,13 @@ function optionalBlank<T extends z.ZodType>(schema: T) {
   return z.preprocess((value) => value === '' ? undefined : value, schema.optional());
 }
 
+const coinGeckoEnvSchema = z.object({
+  COINGECKO_API_KEY: requiredString,
+  COINGECKO_BASE_URL: httpUrl.default('https://pro-api.coingecko.com/api/v3'),
+  CG_RATE_PER_MIN: positiveInteger.default(300),
+  CG_PRICE_BATCH: positiveInteger.default(100),
+});
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: positiveInteger.max(65535).default(8080),
@@ -29,10 +36,7 @@ const envSchema = z.object({
     .transform((value) => value.split(',').map((origin) => origin.trim()))
     .pipe(z.array(httpUrl))
     .prefault('http://localhost:3001,http://127.0.0.1:3001'),
-  COINGECKO_API_KEY: requiredString,
-  COINGECKO_BASE_URL: httpUrl.default('https://pro-api.coingecko.com/api/v3'),
-  CG_RATE_PER_MIN: positiveInteger.default(300),
-  CG_PRICE_BATCH: positiveInteger.default(100),
+  ...coinGeckoEnvSchema.shape,
   JUPITER_API_KEY: optionalBlank(requiredString),
   JUPITER_BASE_URL: httpUrl.default('https://api.jup.ag/swap/v2'),
   JUP_RATE_PER_SEC: z.coerce.number().positive().default(0.5),
@@ -52,11 +56,19 @@ const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
-export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-  const parsed = envSchema.safeParse(source);
+function parseEnv<T extends z.ZodType>(schema: T, source: Record<string, string | undefined>): z.output<T> {
+  const parsed = schema.safeParse(source);
   if (!parsed.success) {
     const variables = new Set(parsed.error.issues.map((issue) => issue.path[0]));
     throw new ConfigError(`Invalid or missing environment variables: ${[...variables].join(', ')}`);
   }
   return parsed.data;
+}
+
+export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
+  return parseEnv(envSchema, source);
+}
+
+export function loadCoinGeckoEnv(source: Record<string, string | undefined> = process.env) {
+  return parseEnv(coinGeckoEnvSchema, source);
 }

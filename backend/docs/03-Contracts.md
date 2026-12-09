@@ -200,7 +200,7 @@ Each client wraps responses with zod. A shape mismatch throws `ExternalDataError
 | `tokenPrices(mints≤CG_PRICE_BATCH)` | `GET /onchain/simple/networks/solana/token_price/{comma-mints}` | `data.attributes.token_prices: { [mint]: string \| null }` |
 | `solMarketChart3d()` | `GET /coins/solana/market_chart?vs_currency=usd&days=3` | `prices: [ms, price][]` |
 
-Relationship ids look like `solana_<address>`; strip the `solana_` prefix. Numbers arrive as strings or numbers, so parse both into `Decimal`. **The smoke test (B03) confirms** the `pools/multi` path, the price batch size and the `ohlcv_list` order. If the real API differs, update this section and the fixtures in the same prompt.
+Relationship ids look like `solana_<address>`; strip the `solana_` prefix. Numbers arrive as strings or numbers, so parse monetary values from both into `Decimal`. The B03 smoke command checks the `pools/multi` path and a 30-mint `token_price` request. If the real API differs, update this section and the fixtures in the same prompt.
 
 ### §4.2 Jupiter Swap API v2 (B04)
 <a id="s4_2"></a>

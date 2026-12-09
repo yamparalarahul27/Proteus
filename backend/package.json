@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run --project unit --outputFile=.reports/unit.json",
     "test:integration": "vitest run --project integration --outputFile=.reports/integration.json",
+    "smoke:coingecko": "tsx --env-file-if-exists=.env scripts/smoke-coingecko.ts",
     "build": "tsc",
     "gates": "bash scripts/gates.sh",
     "db:up": "docker compose -f docker-compose.yml up -d --wait",

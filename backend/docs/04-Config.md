@@ -20,7 +20,7 @@ There are two kinds of configuration:
 | `COINGECKO_API_KEY` | yes | — | Secret |
 | `COINGECKO_BASE_URL` | no | `https://pro-api.coingecko.com/api/v3` | |
 | `CG_RATE_PER_MIN` | no | `300` | Client limiter |
-| `CG_PRICE_BATCH` | no | `100` | Max mints per `token_price` call (documented Analyst limit; confirmed by the B03 smoke test) |
+| `CG_PRICE_BATCH` | no | `100` | Max mints per `token_price` call. The B03 smoke command checks a 30-mint batch. |
 | `JUPITER_API_KEY` | no | — | Secret; strongly recommended |
 | `JUPITER_BASE_URL` | no | `https://api.jup.ag/swap/v2` | |
 | `JUP_RATE_PER_SEC` | no | `0.5` | Raise only with a key |

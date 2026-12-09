@@ -7,8 +7,10 @@ export interface HttpOptions {
   headers?: HeadersInit;
   timeoutMs?: number;
   retries?: number;
+  redirect?: RequestRedirect;
   fetch?: typeof globalThis.fetch;
   sleep?: (ms: number) => Promise<void>;
+  beforeRetry?: () => Promise<void>;
 }
 
 export interface PostJsonOptions extends HttpOptions {
@@ -25,9 +27,10 @@ async function requestJson<T>(
   init: RequestInit,
   options: HttpOptions,
 ): Promise<T> {
-  const { fetch = globalThis.fetch, sleep = delay, timeoutMs = 10_000, retries = 2 } = options;
+  const { fetch = globalThis.fetch, sleep = delay, timeoutMs = 10_000, retries = 2, redirect, beforeRetry } = options;
 
   for (let attempt = 0; ; attempt++) {
+    if (attempt > 0) await beforeRetry?.();
     const canRetry = attempt < retries;
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -38,7 +41,7 @@ async function requestJson<T>(
     let json: string | undefined;
     let retryDelay = 0;
     try {
-      response = await fetch(url, { ...init, signal: controller.signal });
+      response = await fetch(url, { ...init, redirect, signal: controller.signal });
       if (response.ok) {
         json = await response.text();
       } else if (canRetry && (response.status === 429 || (response.status >= 500 && response.status < 600))) {

@@ -1,0 +1,58 @@
+{
+  "data": [
+    {
+      "type": "pool",
+      "attributes": {
+        "address": "GM8JfdoPmmgmNcRCkRirt4R7zFrEcc4p3V27SgS9yYTj",
+        "name": "BONK / SOL",
+        "pool_created_at": "2025-12-27T12:43:55Z",
+        "reserve_in_usd": "6247.05",
+        "base_token_price_usd": "0.00001735",
+        "volume_usd": { "h24": 25193.92 },
+        "price_change_percentage": { "h24": 5.3 }
+      },
+      "relationships": {
+        "base_token": { "data": { "id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6vNMENaqAFgSuhZp" } },
+        "quote_token": { "data": { "id": "solana_So11111111111111111111111111111111111111112" } },
+        "dex": { "data": { "id": "meteora" } }
+      }
+    },
+    {
+      "type": "pool",
+      "attributes": {
+        "address": "CD2gJcKuQHMTvxkRvmAFyfsixUzLT4CXLSFe3mttT51d",
+        "name": "JUP / USDC",
+        "pool_created_at": "2025-12-27T13:02:12Z",
+        "reserve_in_usd": "6900.61",
+        "base_token_price_usd": 0.4186,
+        "volume_usd": { "h24": "3154.50" },
+        "price_change_percentage": { "h24": null }
+      },
+      "relationships": {
+        "base_token": { "data": { "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" } },
+        "quote_token": { "data": { "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" } },
+        "dex": { "data": { "id": "raydium" } }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "token",
+      "attributes": { "address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6vNMENaqAFgSuhZp", "symbol": "BONK", "name": "Bonk", "decimals": null }
+    },
+    {
+      "type": "token",
+      "attributes": { "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "symbol": "JUP", "name": "Jupiter", "decimals": 6 }
+    },
+    {
+      "type": "token",
+      "attributes": { "address": "So11111111111111111111111111111111111111112", "symbol": "SOL", "name": "Wrapped SOL", "decimals": 9 }
+    },
+    {
+      "type": "token",
+      "attributes": { "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "symbol": "USDC", "name": "USD Coin", "decimals": 6 }
+    },
+    { "type": "dex", "attributes": { "name": "Meteora" } },
+    { "type": "dex", "attributes": { "name": "Raydium" } }
+  ]
+}

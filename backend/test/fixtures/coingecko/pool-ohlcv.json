@@ -1,0 +1,14 @@
+{
+  "data": {
+    "id": "9wFFmDfhf2q2ApTswQ4qpzTK4Tz8GPvYt8MEGtcQ98CY",
+    "type": "ohlcv_request_response",
+    "attributes": {
+      "ohlcv_list": [
+        [1767312000, 125.24, "134.01", 123.52, "132.28", "731299.313"],
+        ["1767225600", "127.57", 129.39, 124.98, 125.24, 615438.57],
+        [1767139200, 121.04, 129.44, "119.875", 127.57, "488093.546"]
+      ]
+    }
+  },
+  "meta": { "base": { "symbol": "SOL" }, "quote": { "symbol": "USDC" } }
+}

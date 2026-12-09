@@ -38,6 +38,8 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - CG-007 (U): `solMarketChart3d` returns `[Date, Decimal][]`
 - CG-008 (U): a shape mismatch throws `ExternalDataError` and reports the failure to health
 - CG-009 (U): every call goes through the limiter
+- CG-010 (U): source health writes both timestamps, redacts errors, and marks missing or old successes stale
+- CG-011 (U): the in-memory CoinGecko fake implements the client interface with configurable data and failures
 
 ## §4 Jupiter and Solana clients — B04
 <a id="s4"></a>
