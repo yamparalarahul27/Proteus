@@ -140,7 +140,7 @@ Both journal `SIGNAL_CREATED`, broadcast `signal.created` to that wallet, and no
 4. Call `execute`.
    - `Success`: apply the fill maths with the result amounts and open or close the position (`mode='alert'`, `wallet` set) with a fill carrying `tx_signature`. Set the signal to `filled`, journal, broadcast and notify.
    - `Failed`: set the signal to `failed` (journal `SIGNAL_FAILED`). A sell's position stays `closing`, so a new sell signal is issued.
-   - **Timeout or network error:** leave it `submitted` and return 202 `{ signal }`. Reconcile decides.
+   - **Timeout, network error, HTTP error or an unparseable response:** leave it `submitted` and return 202 `{ signal }`. The swap may have landed; reconcile decides from the signature.
 
 ### §3.3 Reconcile
 <a id="s3_3"></a>

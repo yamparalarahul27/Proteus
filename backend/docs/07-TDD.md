@@ -15,6 +15,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - JRN-001 (I): `journal.append(tx, kind, …)` inserts inside the caller's transaction; a rollback removes it
 - JRN-002 (I): UPDATE and DELETE on `journal` raise an error
 - JRN-003 (U): payload sanitizer rejects keys named `secret`, `token`, `signed_transaction` and `private_key`
+- JRN-004 (I): `journal.at` equals the injected clock time to the millisecond, and `rowsForDay` finds the row on that UTC day
 
 ## §2 Core libs — B02
 <a id="s2"></a>
@@ -24,30 +25,39 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - LIB-004 (U): `getJson` retries 429 and 5xx with backoff, honors `Retry-After`, doesn't retry 4xx, and times out
 - LIB-005 (U): POST isn't retried unless `retryPost: true`
 - LIB-006 (U): `FakeClock.advance` and `set` work
+- LIB-007 (U): `newId` joins its prefix and a valid ULID with an underscore
 
 ## §3 CoinGecko client — B03
 <a id="s3"></a>
 - CG-001 (U): sends `x-cg-pro-api-key` and the base URL from config — [03 §4.1](03-Contracts.md#s4_1)
-- CG-002 (U): `trendingPools` parses the fixture into `PoolRecord[]` with token symbol, name and decimals from `included`, and strips `solana_` prefixes
+- CG-002 (U): `trendingPools` returns `{ pools, skipped }` with token symbol, name and decimals from `included`, and strips `solana_` prefixes
 - CG-003 (U): numbers as strings or numbers both parse to Decimal; a null `price_change_percentage.h24` becomes null
 - CG-004 (U): `poolsMulti` splits more than 30 addresses into batches
 - CG-005 (U): `poolOhlcv` returns candles sorted oldest first
 - CG-006 (U): `tokenPrices` batches by `CG_PRICE_BATCH` and maps a missing or null price to null
 - CG-007 (U): `solMarketChart3d` returns `[Date, Decimal][]`
-- CG-008 (U): a shape mismatch throws `ExternalDataError` and reports the failure to health
+- CG-008 (U): a response envelope mismatch throws `ExternalDataError` and reports the failure to health
 - CG-009 (U): every call goes through the limiter
+- CG-010 (U): source health writes both timestamps, redacts errors, and marks missing or old successes stale
+- CG-011 (U): the in-memory CoinGecko fake implements the client interface with configurable data and failures
+- CG-012 (U): newPools skips invalid items and keeps valid ones
+- CG-013 (U): envelope mismatch still throws ExternalDataError
 
 ## §4 Jupiter and Solana clients — B04
 <a id="s4"></a>
 - JUP-001 (U): `quote` builds the `/order` URL with mints, amount, `slippageBps` and an optional `taker`; adds `x-api-key` when set — [03 §4.2](03-Contracts.md#s4_2)
-- JUP-002 (U): price impact is read from `priceImpactPct` or `priceImpact` and normalized to percent (fraction × 100 when < 1 and the field is a fraction; see the smoke result)
+- JUP-002 (U): prefer `priceImpact` in percentage points, or multiply the legacy `priceImpactPct` ratio by 100. Accept explicit percent strings.
 - JUP-003 (U): `transaction` is present only when a taker is given
 - JUP-004 (U): `execute` posts `{signedTransaction, requestId}`, is never retried, and maps `Success` / `Failed`
 - JUP-005 (U): an `execute` timeout throws `ExecuteTimeoutError` (distinct from `Failed`)
+- JUP-006 (U): the quote preserves signed `priceImpactPct` and exposes `adverseImpactPct = max(0, -priceImpactPct)` for the risk cap. Cover both signs with live smoke fixtures.
 - RPC-001 (U): `getMintInfo` parses decimals and authorities; null means revoked — [03 §4.3](03-Contracts.md#s4_3)
 - RPC-002 (U): `signatureOf` returns the base58 first signature of a signed transaction (fixture made with a test keypair)
 - RPC-003 (U): `feePayerOf` returns the transaction's fee payer
 - RPC-004 (U): `getSignatureStatus` maps confirmed, finalized, error and not found
+- RPC-005 (U): `getBalances` sums USDC token accounts and preserves exact raw amounts
+- RPC-006 (U): the Memo builder uses the payer, a confirmed blockhash, and one UTF-8 Memo instruction
+- RPC-007 (U): `sendMemo` confirms by polling HTTP RPC every 2 seconds, throws on transaction failure, and throws a typed timeout carrying the signature on blockhash expiry or after 60 seconds
 
 ## §5 Discovery — B05
 <a id="s5"></a>

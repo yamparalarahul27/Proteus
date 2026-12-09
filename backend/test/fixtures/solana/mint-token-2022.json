@@ -1,0 +1,22 @@
+{
+  "context": { "slot": 42 },
+  "value": {
+    "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    "lamports": 1461600,
+    "executable": false,
+    "data": {
+      "program": "spl-token-2022",
+      "space": 82,
+      "parsed": {
+        "type": "mint",
+        "info": {
+          "decimals": 6,
+          "mintAuthority": "So11111111111111111111111111111111111111112",
+          "freezeAuthority": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "isInitialized": true,
+          "supply": "100000000"
+        }
+      }
+    }
+  }
+}

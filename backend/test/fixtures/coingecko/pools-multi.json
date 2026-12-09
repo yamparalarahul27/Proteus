@@ -1,0 +1,120 @@
+{
+  "data": [
+    {
+      "id": "solana_9wFFmDfhf2q2ApTswQ4qpzTK4Tz8GPvYt8MEGtcQ98CY",
+      "type": "pool",
+      "attributes": {
+        "address": "9wFFmDfhf2q2ApTswQ4qpzTK4Tz8GPvYt8MEGtcQ98CY",
+        "name": "SOL / USDC",
+        "pool_created_at": "2024-01-17T10:30:00Z",
+        "reserve_in_usd": "950719925.4740993123456789",
+        "base_token_price_usd": "142.56789",
+        "volume_usd": {
+          "h24": 4256192.48,
+          "h6": "830854.43"
+        },
+        "price_change_percentage": {
+          "h24": "-1.253",
+          "h6": "0.42"
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_So11111111111111111111111111111111111111112",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "raydium",
+            "type": "dex"
+          }
+        }
+      }
+    },
+    {
+      "type": "pool",
+      "attributes": {
+        "address": "GM8JfdoPmmgmNcRCkRirt4R7zFrEcc4p3V27SgS9yYTj",
+        "name": "BONK / SOL",
+        "pool_created_at": "2025-12-27T12:43:55Z",
+        "reserve_in_usd": "6247.05",
+        "base_token_price_usd": "0.00001735",
+        "volume_usd": {
+          "h24": 25193.92
+        },
+        "price_change_percentage": {
+          "h24": 5.3
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6vNMENaqAFgSuhZp"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_So11111111111111111111111111111111111111112"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "meteora"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "token",
+      "attributes": {
+        "address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6vNMENaqAFgSuhZp",
+        "symbol": "BONK",
+        "name": "Bonk",
+        "decimals": null
+      }
+    },
+    {
+      "id": "solana_So11111111111111111111111111111111111111112",
+      "type": "token",
+      "attributes": {
+        "address": "So11111111111111111111111111111111111111112",
+        "symbol": "SOL",
+        "name": "Wrapped SOL",
+        "decimals": 9
+      }
+    },
+    {
+      "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "type": "token",
+      "attributes": {
+        "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "symbol": "USDC",
+        "name": "USD Coin",
+        "decimals": 6
+      }
+    },
+    {
+      "type": "dex",
+      "attributes": {
+        "name": "Meteora"
+      }
+    },
+    {
+      "id": "raydium",
+      "type": "dex",
+      "attributes": {
+        "name": "Raydium"
+      }
+    }
+  ]
+}

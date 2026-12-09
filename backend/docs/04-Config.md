@@ -3,7 +3,7 @@
 There are two kinds of configuration:
 
 - **Environment variables** (§1): secrets and deployment facts. They are read once at startup by `config/env.ts` with zod. A missing required variable stops startup with `ConfigError` naming the variable, never its value.
-- **Settings** (§2): trading numbers in the `settings` table. They are seeded with these defaults and read fresh at the start of every job by `config/settings.ts` (`getSettings(db)` returns a typed object; unknown keys are ignored, and a wrong type throws `ConfigError`). Change them with SQL or the admin API, never in code.
+- **Settings** (§2): trading numbers in the `settings` table. They are seeded with these defaults and read fresh at the start of every job by `config/settings.ts`. `getSettings(db)` ignores unknown keys and throws `ConfigError` when a known setting is missing or has the wrong type. Change settings with SQL or the admin API.
 
 `backend/CONFIG.md` in the repo mirrors this file. Every prompt that adds a variable or setting updates both.
 
@@ -20,8 +20,8 @@ There are two kinds of configuration:
 | `COINGECKO_API_KEY` | yes | — | Secret |
 | `COINGECKO_BASE_URL` | no | `https://pro-api.coingecko.com/api/v3` | |
 | `CG_RATE_PER_MIN` | no | `300` | Client limiter |
-| `CG_PRICE_BATCH` | no | `100` | Max mints per `token_price` call (documented Analyst limit; confirmed by the B03 smoke test) |
-| `JUPITER_API_KEY` | no | — | Secret; strongly recommended |
+| `CG_PRICE_BATCH` | no | `100` | Max mints per `token_price` call. The B03 smoke command checks a 30-mint batch. |
+| `JUPITER_API_KEY` | default Jupiter endpoint | — | Secret |
 | `JUPITER_BASE_URL` | no | `https://api.jup.ag/swap/v2` | |
 | `JUP_RATE_PER_SEC` | no | `0.5` | Raise only with a key |
 | `SOLANA_RPC_URL` | yes | — | Paid RPC (Helius/QuickNode). Secret if the key is in the URL. |
@@ -32,6 +32,8 @@ There are two kinds of configuration:
 | `TELEGRAM_BOT_TOKEN` | no | — | Notifier disabled if absent |
 | `TELEGRAM_CHAT_ID` | no | — | Channel id, e.g. `@longtaillab` |
 | `LOG_LEVEL` | no | `info` | |
+
+`WEB_ORIGIN` loads as a list of origins. `AUTO_MODE_ENABLED` accepts the literal strings `true` and `false` and loads as a boolean. The wallet variables load as `Uint8Array` values after validation of the 64 JSON bytes.
 
 ## §2 Settings (table `settings`, seeded by B01)
 <a id="s2"></a>
@@ -62,7 +64,17 @@ There are two kinds of configuration:
 | `screen_min_pool_age_days` | `3` |
 | `screen_max_price_gap_pct` | `2` |
 | `screen_authority_recheck_hours` | `24` |
-| `excluded_mints` | USDC, USDT, SOL, mSOL, jitoSOL, bSOL, JupSOL mints (exact addresses in B05) |
+| `excluded_mints` | USDC, USDT, SOL, mSOL, jitoSOL, bSOL, JupSOL mints listed below |
+
+| Token | Mint |
+|---|---|
+| USDC | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` |
+| USDT | `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB` |
+| SOL | `So11111111111111111111111111111111111111112` |
+| mSOL | `mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So` |
+| jitoSOL | `J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn` |
+| bSOL | `bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1` |
+| JupSOL | `jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v` |
 
 ### §2.3 Regime
 <a id="s2_3"></a>

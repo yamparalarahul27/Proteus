@@ -1,0 +1,10 @@
+{
+  "numTotalTests": 1,
+  "numPassedTests": 0,
+  "numFailedTests": 0,
+  "numPendingTests": 0,
+  "numTodoTests": 1,
+  "testResults": [
+    { "assertionResults": [{ "title": "todo test", "status": "todo" }] }
+  ]
+}

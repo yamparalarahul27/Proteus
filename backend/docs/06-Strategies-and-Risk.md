@@ -123,7 +123,9 @@ Example: paper, $50 risk, 8% stop → $625. Live, $2 risk, 8% stop → $25.
 | 5 | `ALREADY_HOLDING` | the book (and wallet, for alert) already has a non-closed position in this token |
 | 6 | `POT_FULL` / `TOO_SMALL` | from sizing (§4.1) |
 | 7 | `QUOTE_FAILED` | the Jupiter quote errors or parses badly |
-| 8 | `IMPACT_TOO_HIGH` | quote impact % > `impact_cap_pct` |
+| 8 | `IMPACT_TOO_HIGH` | the quote's `adverseImpactPct` > `impact_cap_pct` |
+
+`adverseImpactPct` is `max(0, −priceImpactPct)`. `fills.price_impact_pct` stores the signed `priceImpactPct` in percentage points.
 
 Each reject writes `RISK_REJECT` with `{ token_mint, code, detail }`. `NO_SLOT` and `LOSS_BRAKE` end the book run early, since later candidates would fail too. The first time the brake trips in a UTC day it also writes `LOSS_BRAKE_TRIPPED`.
 
