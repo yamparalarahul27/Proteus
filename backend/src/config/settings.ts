@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { Queryable } from '../db/pool.js';
 import { ConfigError } from '../lib/errors.js';
 
+export const defaultSlippageBps = 100;
+
 const settingsSchema = z.object({
   discovery_interval_sec: z.number().default(300),
   trending_pages: z.number().default(2),
@@ -43,7 +45,7 @@ const settingsSchema = z.object({
   impact_cap_pct: z.number().default(1),
   min_notional_usd: z.number().default(5),
   stale_after_sec: z.number().default(600),
-  slippage_bps: z.number().default(100),
+  slippage_bps: z.number().default(defaultSlippageBps),
   tx_fee_usd: z.number().default(0.01),
   signal_ttl_min: z.number().default(10),
   kill_switch: z.boolean().default(false),

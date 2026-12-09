@@ -20,6 +20,14 @@ export class ExecuteTimeoutError extends Error {
   override name = 'ExecuteTimeoutError';
 }
 
+export class MemoTimeoutError extends Error {
+  override name = 'MemoTimeoutError';
+
+  constructor(readonly signature: string, readonly reason: 'deadline' | 'blockhash_expired') {
+    super(reason === 'deadline' ? 'Memo confirmation timed out' : 'Memo blockhash expired before confirmation');
+  }
+}
+
 export class RiskRejectError extends Error {
   override name = 'RiskRejectError';
 

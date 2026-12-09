@@ -7,7 +7,7 @@ const postgresUrl = z.url({ protocol: /^postgres(?:ql)?$/ });
 const httpUrl = z.url({ protocol: /^https?$/ });
 const requiredString = z.string().trim().min(1);
 const positiveInteger = z.coerce.number().int().positive();
-const walletSecret = z.string().transform((value, ctx) => {
+export const walletSecretSchema = z.string().transform((value, ctx) => {
   try {
     return JSON.parse(value) as unknown;
   } catch {
@@ -27,6 +27,18 @@ const coinGeckoEnvSchema = z.object({
   CG_PRICE_BATCH: positiveInteger.default(100),
 });
 
+const jupiterDefaultRate = 0.5;
+const jupiterRpcEnvSchema = z.object({
+  JUPITER_API_KEY: optionalBlank(requiredString),
+  JUPITER_BASE_URL: httpUrl.default('https://api.jup.ag/swap/v2'),
+  JUP_RATE_PER_SEC: z.coerce.number().positive().default(jupiterDefaultRate),
+  SOLANA_RPC_URL: httpUrl,
+});
+
+function withJupiterRate<T extends z.output<typeof jupiterRpcEnvSchema>>(env: T): T {
+  return env.JUPITER_API_KEY ? env : { ...env, JUP_RATE_PER_SEC: jupiterDefaultRate };
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: positiveInteger.max(65535).default(8080),
@@ -37,13 +49,10 @@ const envSchema = z.object({
     .pipe(z.array(httpUrl))
     .prefault('http://localhost:3001,http://127.0.0.1:3001'),
   ...coinGeckoEnvSchema.shape,
-  JUPITER_API_KEY: optionalBlank(requiredString),
-  JUPITER_BASE_URL: httpUrl.default('https://api.jup.ag/swap/v2'),
-  JUP_RATE_PER_SEC: z.coerce.number().positive().default(0.5),
-  SOLANA_RPC_URL: httpUrl,
-  PROOF_WALLET_SECRET: optionalBlank(walletSecret),
+  ...jupiterRpcEnvSchema.shape,
+  PROOF_WALLET_SECRET: optionalBlank(walletSecretSchema),
   AUTO_MODE_ENABLED: z.enum(['true', 'false']).transform((value) => value === 'true').default(false),
-  AUTO_WALLET_SECRET: optionalBlank(walletSecret),
+  AUTO_WALLET_SECRET: optionalBlank(walletSecretSchema),
   ADMIN_TOKEN: optionalBlank(z.string().min(32)),
   TELEGRAM_BOT_TOKEN: optionalBlank(requiredString),
   TELEGRAM_CHAT_ID: optionalBlank(requiredString),
@@ -52,7 +61,7 @@ const envSchema = z.object({
   path: ['AUTO_WALLET_SECRET'],
 }).refine((env) => env.NODE_ENV !== 'production' || env.ADMIN_TOKEN !== undefined, {
   path: ['ADMIN_TOKEN'],
-});
+}).overwrite(withJupiterRate);
 
 export type Env = z.infer<typeof envSchema>;
 
@@ -71,4 +80,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
 
 export function loadCoinGeckoEnv(source: Record<string, string | undefined> = process.env) {
   return parseEnv(coinGeckoEnvSchema, source);
+}
+
+export function loadJupiterRpcEnv(source: Record<string, string | undefined> = process.env) {
+  return parseEnv(jupiterRpcEnvSchema.overwrite(withJupiterRate), source);
 }

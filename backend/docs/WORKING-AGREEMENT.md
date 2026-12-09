@@ -14,9 +14,12 @@ The living status of the backend. Every agent reads this first and updates it la
 - The root checks are still green.
 - Both smoke scripts have printed real responses and `03-Contracts.md` §4 matches them.
 
-**Status:** in progress. B00–B03 are done. The live CoinGecko smoke run passed.
+**Status:** B00–B04 implementation is done and backend gates are green. The live CoinGecko smoke passed. The owner supplied two live Jupiter quotes, and the BONK mint read still awaits confirmation.
 
 **Finished so far:**
+- B04 follow-up verified signed Jupiter impact and adverse impact against two live quotes
+- B04 follow-up added HTTP-only Memo confirmation with signature-carrying timeouts
+- B04 typed Jupiter and Solana RPC clients, transaction helpers, Memo builder, fakes, and the Jupiter smoke command
 - B03 follow-up added per-pool validation, safe smoke diagnostics, and live verification of the 30-mint price batch
 - B03 typed CoinGecko client, source health, local fixtures and fake, and the CoinGecko smoke command
 - B02 exact money conversion and formatting, system and fake clocks, token bucket, HTTP JSON helpers, and prefixed ULIDs
@@ -32,9 +35,11 @@ The living status of the backend. Every agent reads this first and updates it la
 - [x] B02 core libs and fakes
 - [x] B03 CoinGecko client and smoke command
 - [x] Run the live CoinGecko smoke command and check the response against §4.1 of `03-Contracts.md`
-- [ ] B04 Jupiter and RPC clients, then run `smoke:jupiter`
+- [x] B04 Jupiter and RPC clients and offline smoke verification
+- [x] Check the two live Jupiter quotes against §4.2 of `03-Contracts.md`
+- [ ] Confirm the live BONK mint read against §4.3 of `03-Contracts.md`
 
-**Next step:** run `backend/docs/prompts/B04-jupiter-rpc-clients.md` in a fresh session.
+**Next step:** proceed to B05 Discovery in `backend/docs/prompts/B05-discovery.md`. Confirm the BONK mint read from a live smoke run to close Foundation verification.
 
 ## Status by prompt
 
@@ -44,7 +49,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–004 | 17 new tests passed, local `ltl` migrated and seeded |
 | B02 Core libs | done | 2026-12-09 | LIB-001–007 (25 unit) | All backend gates passed |
 | B03 CoinGecko client | done | 2026-12-09 | CG-001–013 (26 unit) | Backend gates and live smoke passed with 30 of 30 mints priced. |
-| B04 Jupiter + RPC | not started | | | Smoke test pending |
+| B04 Jupiter + RPC | done | 2026-12-09 | JUP-001–006, RPC-001–007 (53 unit) | Backend gates passed. Two live quotes verified. BONK mint read awaits confirmation. |
 | B05 Discovery | not started | | | |
 | B06 Screen | not started | | | |
 | B07 Regime + candles | not started | | | |
@@ -63,6 +68,9 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B04 refined JUP-006 to preserve signed impact and apply the risk cap to adverse impact.
+- 2026-12-09 — B04 follow-up added JUP-006 coverage and HTTP-only Memo confirmation.
+- 2026-12-09 — B04 Jupiter and Solana RPC clients, transaction and Memo helpers, and fixture-verified smoke command.
 - 2026-12-09 — B03 follow-up verified per-pool recovery on fixtures and confirmed the live 30-mint batch.
 - 2026-12-09 — B03 CoinGecko client and source health. Backend gates and a fixture-based smoke dry run passed.
 - 2026-12-09 — B02 core libraries and shared fake clock. All backend gates passed.
@@ -72,11 +80,13 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
-- [ ] Set `SOLANA_RPC_URL` and, optionally, `JUPITER_API_KEY` in `backend/.env` before the B04 smoke run. The file is ignored by Git.
+- [ ] Confirm that the live smoke printed the BONK mint's decimals and nullable authorities as described in `03-Contracts.md` §4.3.
 - [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
 
 ## Decisions not covered by the docs
 
+- Memo checks status immediately after submission and sleeps between pending polls. The deadline also bounds in-flight HTTP requests.
+- B04 uses the existing `slippage_bps` default for the standalone smoke command. Valid Jupiter `Failed` execution responses count as healthy API responses. Health callback timestamps are supplied by callers.
 - B03 throttles each batch and retry. Pool responses require included metadata for each base token. Health returns all three sources and preserves the timestamps of the latest success and latest error independently. Missing sources start stale.
 - The smoke command validates only CoinGecko config. It uses two trending pages and up to five new-pool pages to collect distinct mints. It reports a smaller request as successful when it returns prices while keeping the 30-mint target unverified.
 - B02 queues token acquisitions in call order and gives fractional rates a bucket that can hold at least one token. HTTP timeouts cover each attempt through body reads and end the request. `Retry-After` seconds set a minimum delay alongside exponential backoff.
@@ -88,6 +98,25 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B04 signed and adverse Jupiter impact
+
+- **Changed** `src/data/jupiter/{client,schemas}.ts`, `test/fakes/fake-jupiter.ts`, and `test/unit/jupiter.test.ts`. Added both live quote excerpts as `test/fixtures/jupiter/order-smoke-usdc-bonk-{1,2}.json`.
+- **Tests** JUP-006 passed 7 cases, including both live fixtures and their legacy ratio fields. JUP-002's two fixture assertions now check the signed value. Backend gates passed with 115 unit and 10 integration tests, zero skips or todos.
+- **Docs** `03-Contracts.md` §4.2, `06-Strategies-and-Risk.md` §4.2 check 8, and `07-TDD.md` §4 now specify the adverse cap and signed fill storage. No new environment variables. B05 Discovery is next. The BONK mint output still awaits confirmation.
+
+### 2026-12-09 · Codex · B04 impact magnitude and Memo polling
+
+- **Changed** `src/data/jupiter/schemas.ts`, `src/data/solana/{memo,rpc}.ts`, `src/lib/errors.ts`, and `test/unit/{jupiter,solana}.test.ts`. Memo uses the existing HTTP RPC and preserves the signature on expiry and deadline.
+- **Tests** JUP-006 (4) and RPC-007 (6) passed. Updated the two JUP-002 fixture assertions for the new magnitude contract. Backend gates passed with 112 unit and 10 integration tests, zero skips or todos.
+- **Docs** Added the IDs to `07-TDD.md` before writing tests. Updated `03-Contracts.md` §4.2–4.3. No new environment variables. The owner runs the live smoke before B05 Discovery.
+
+### 2026-12-09 · Codex · B04 Jupiter and Solana RPC clients
+
+- **Changed** `src/data/jupiter/{client,schemas}.ts`, `src/data/solana/{rpc,signature,memo,constants}.ts`, `src/config/{env,settings}.ts`, `scripts/smoke-jupiter.ts`, and `package.json`. Added `test/unit/{jupiter,solana}.test.ts`, `test/fakes/fake-{jupiter,rpc}.ts`, and fixtures under `test/fixtures/{jupiter,solana}/`.
+- **Tests** JUP-001 (3), JUP-002 (6), JUP-003 (2), JUP-004 (7), JUP-005 (2), RPC-001 (4), RPC-002 (4), RPC-003 (3), RPC-004 (6), RPC-005 (2), RPC-006 (1). The signed fixtures use generated keypairs. The offline smoke printed fixture order JSON and mint info after exactly one quote and one mint read.
+- **Gates** Backend lint, typecheck, 102 unit and 10 integration tests, build, and zero skips or todos passed. The smoke script and new tests also passed strict TypeScript checks.
+- **Docs** `03-Contracts.md` records Jupiter's field units and RPC behavior. `07-TDD.md` records the normalization rule, balance tests and Memo builder test. `04-Config.md` and `CONFIG.md` note the default Jupiter endpoint's key requirement. No new environment variables. Live smoke is the owner's next step before B05 Discovery.
 
 ### 2026-12-09 · Codex · B03 pool validation and live smoke
 

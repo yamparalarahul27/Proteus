@@ -1,0 +1,7 @@
+{
+  "confirmed": { "slot": 40, "confirmations": 2, "confirmationStatus": "confirmed", "err": null, "status": { "Ok": null } },
+  "finalized": { "slot": 21, "confirmations": null, "confirmationStatus": "finalized", "err": null, "status": { "Ok": null } },
+  "failed": { "slot": 40, "confirmations": 2, "confirmationStatus": "confirmed", "err": { "InstructionError": [0, "InvalidArgument"] }, "status": { "Err": { "InstructionError": [0, "InvalidArgument"] } } },
+  "processed": { "slot": 42, "confirmations": 0, "confirmationStatus": "processed", "err": null, "status": { "Ok": null } },
+  "missing": null
+}

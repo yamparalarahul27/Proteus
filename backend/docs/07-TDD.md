@@ -46,14 +46,18 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 ## §4 Jupiter and Solana clients — B04
 <a id="s4"></a>
 - JUP-001 (U): `quote` builds the `/order` URL with mints, amount, `slippageBps` and an optional `taker`; adds `x-api-key` when set — [03 §4.2](03-Contracts.md#s4_2)
-- JUP-002 (U): price impact is read from `priceImpactPct` or `priceImpact` and normalized to percent (fraction × 100 when < 1 and the field is a fraction; see the smoke result)
+- JUP-002 (U): prefer `priceImpact` in percentage points, or multiply the legacy `priceImpactPct` ratio by 100. Accept explicit percent strings.
 - JUP-003 (U): `transaction` is present only when a taker is given
 - JUP-004 (U): `execute` posts `{signedTransaction, requestId}`, is never retried, and maps `Success` / `Failed`
 - JUP-005 (U): an `execute` timeout throws `ExecuteTimeoutError` (distinct from `Failed`)
+- JUP-006 (U): the quote preserves signed `priceImpactPct` and exposes `adverseImpactPct = max(0, -priceImpactPct)` for the risk cap. Cover both signs with live smoke fixtures.
 - RPC-001 (U): `getMintInfo` parses decimals and authorities; null means revoked — [03 §4.3](03-Contracts.md#s4_3)
 - RPC-002 (U): `signatureOf` returns the base58 first signature of a signed transaction (fixture made with a test keypair)
 - RPC-003 (U): `feePayerOf` returns the transaction's fee payer
 - RPC-004 (U): `getSignatureStatus` maps confirmed, finalized, error and not found
+- RPC-005 (U): `getBalances` sums USDC token accounts and preserves exact raw amounts
+- RPC-006 (U): the Memo builder uses the payer, a confirmed blockhash, and one UTF-8 Memo instruction
+- RPC-007 (U): `sendMemo` confirms by polling HTTP RPC every 2 seconds, throws on transaction failure, and throws a typed timeout carrying the signature on blockhash expiry or after 60 seconds
 
 ## §5 Discovery — B05
 <a id="s5"></a>

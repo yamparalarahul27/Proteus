@@ -209,19 +209,22 @@ A pool needs a nonempty address, a base-token relationship and matching included
 ### §4.2 Jupiter Swap API v2 (B04)
 <a id="s4_2"></a>
 
-- Base `JUPITER_BASE_URL` (default `https://api.jup.ag/swap/v2`). Header `x-api-key: JUPITER_API_KEY` if set.
+- Base `JUPITER_BASE_URL` (default `https://api.jup.ag/swap/v2`). The client sends `JUPITER_API_KEY` in `x-api-key` when configured. The default endpoint requires a key. [Jupiter order reference](https://developers.jup.ag/docs/api-reference/swap/order)
 - Limiter `JUP_RATE_PER_SEC`: 0.5 without a key, as set in env with one.
 
 | Method | Call | We send | We read |
 |---|---|---|---|
-| `quote(inMint, outMint, amountRaw, taker?)` | `GET /order?inputMint=&outputMint=&amount=&slippageBps=&taker=` | `slippageBps=SLIPPAGE_BPS` | `requestId`, `inAmount`, `outAmount`, price impact (`priceImpactPct` **or** `priceImpact`; accept either, as a string percent or a fraction; normalize to percent), `transaction` (base64, present only with `taker`) |
-| `execute(requestId, signedTxBase64)` | `POST /execute` `{ signedTransaction, requestId }` | — | `status` (`Success`/`Failed`), `signature`, `error`, `inputAmountResult`, `outputAmountResult` (fallback: the quote amounts) |
+| `quote(inMint, outMint, amountRaw, taker?)` | `GET /order?inputMint=&outputMint=&amount=&slippageBps=&taker=` | `slippageBps` from `slippage_bps` | `requestId`, `inAmount`, `outAmount`, `priceImpact` or `priceImpactPct`, and a base64 `transaction` when one was built for a `taker` |
+| `execute(requestId, signedTxBase64)` | `POST /execute` `{ signedTransaction, requestId }` | — | `status` (`Success`/`Failed`), `signature`, `error`, `inputAmountResult`, `outputAmountResult` |
 
 Rules:
 
 - Never retry `/execute` automatically. On a timeout, the signal stays `submitted`, and reconcile (B14) checks the signature through RPC.
+- `normalizeImpact` preserves the sign in Decimal percentage points. Prefer Jupiter's `priceImpact`, which already uses percentage points. Multiply the legacy `priceImpactPct` ratio by 100. An explicit `%` suffix denotes percentage points in either field. [Jupiter order reference](https://developers.jup.ag/docs/api-reference/swap/order#response)
+- `QuoteResult.priceImpactPct` is the signed value. The live quotes show that negative values indicate worse quoted USD proceeds and positive values indicate better quoted USD proceeds, approximately `(outUsdValue / inUsdValue − 1) × 100`. `QuoteResult.adverseImpactPct` is `max(0, −priceImpactPct)` and is the value compared with `impact_cap_pct`. `fills.price_impact_pct` stores the signed `priceImpactPct`.
+- When `/execute` omits a result amount, the client returns `null` and the execution flow falls back to the corresponding quote amount.
 - Paper fills use `quote` without `taker`.
-- **The smoke script (B04) prints a real response** so the impact field name and its unit (percent or fraction) are confirmed before B09.
+- Two live $25 USDC → BONK smoke quotes are recorded in `test/fixtures/jupiter/order-smoke-usdc-bonk-{1,2}.json`. The signed and adverse impacts round to `−0.1576` and `0.1576` for the first run, and `0.1320` and `0` for the second.
 
 ### §4.3 Solana RPC (B04)
 <a id="s4_3"></a>
@@ -229,10 +232,12 @@ Rules:
 `SOLANA_RPC_URL`, called with `@solana/kit`:
 
 - `getMintInfo(mint)`: `getAccountInfo(mint, { encoding: 'jsonParsed' })` gives `parsed.info.{decimals, mintAuthority, freezeAuthority}` (null means revoked). It works for SPL Token and Token-2022.
-- `getSignatureStatus(sig)`: `getSignatureStatuses([sig])` gives `confirmationStatus` and `err`.
-- `getBalances(owner)`: SOL lamports plus the USDC token account balance (auto mode only).
-- `sendMemo(text, payerSigner)`: one Memo instruction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`), confirmed at `confirmed`. Returns the signature.
+- `getSignatureStatus(sig)` uses `getSignatureStatuses([sig], { searchTransactionHistory: true })`. A non-null `err` maps to `failed`. A successful transaction below `confirmed` maps to `not_found` until it reaches `confirmed` or `finalized`. [Solana signature status reference](https://solana.com/developers/docs/rpc/http/getsignaturestatuses)
+- `getBalances(owner)` returns SOL lamports and the sum of raw USDC balances across the owner's token accounts as `bigint`. [Solana token accounts reference](https://solana.com/developers/docs/rpc/http/gettokenaccountsbyowner)
+- `sendMemo(text, payerSigner)` signs one Memo instruction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) and submits it over `SOLANA_RPC_URL` with `sendTransaction`. It polls `getSignatureStatuses` at 2-second intervals, returns the signature at `confirmed` or `finalized`, and throws on a transaction error. [Solana sendTransaction reference](https://solana.com/developers/docs/rpc/http/sendtransaction)
+- Memo confirmation checks the block height at `confirmed`. If the height exceeds `lastValidBlockHeight` or 60 seconds pass from submission, `MemoTimeoutError` carries `signature` and `reason` (`blockhash_expired` or `deadline`) so the proof job can check the submitted transaction before retrying. [Solana getBlockHeight reference](https://solana.com/developers/docs/rpc/http/getblockheight)
 - `signatureOf(signedTxBase64)`: the first signature of a signed transaction, base58. It is computed locally before sending.
+- `feePayerOf(txBase64)` returns the fee payer from the transaction message and works before and after signing.
 
 Constants: `USDC_MINT = EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (6 decimals), `SOL_MINT = So11111111111111111111111111111111111111112`.
 

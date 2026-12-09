@@ -1,0 +1,7 @@
+{
+  "requestId": "fixture-order-ratio",
+  "inAmount": "25000000",
+  "outAmount": "120000000000",
+  "priceImpactPct": "-0.0012",
+  "transaction": "AQIDBA=="
+}
