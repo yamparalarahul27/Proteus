@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B08 Books on `feat/backend-engine`.
+**Goal** — B09 Risk on `feat/backend-engine`.
 
-**Status** — Done, including the failure-isolation review. Failed candle loads skip individual tokens. Recipe and entry failures preserve the book's counts and journal the sanitized error before the next book runs. BOOK-001–010 and all backend gates passed.
+**Status** — Done, including the review fix. Entry freshness uses the CoinGecko success, screen run, and regime snapshot. The daily loss-brake journal event is scoped by book, mode, and wallet. RISK-001–011 and all backend gates passed.
 
-**Next goal** — [B09 Risk](prompts/B09-risk.md). Add sizing and ordered entry checks for the paper entry handler.
+**Next goal** — [B10 Paper + positions](prompts/B10-paper-execution-positions.md). Replace the paper adapter's `NOT_IMPLEMENTED` result with a fill that reuses the approved notional and quote, then add position management.
 
 ## Status by prompt
 
@@ -26,7 +26,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B06 Screen | done | 2026-12-09 | SCR-001–004 (15 unit), SCR-005–006 (5 integration) | A batched price fetch precedes the atomic run write. |
 | B07 Regime + candles | done | 2026-12-09 | REG-001–002 (7 unit), REG-003–004 and CAN-001–003 (7 integration) | Committed regime transitions and complete UTC day candles with a six-hour refresh window for quiet pools. |
 | B08 Books | done | 2026-12-09 | BOOK-001–005 and BOOK-008 (18 unit), BOOK-006–007 and BOOK-009–010 (12 integration) | Ranked recipes, UTC slots, transactional counts and journal, and isolated candle and book failures. |
-| B09 Risk | not started | | | |
+| B09 Risk | done | 2026-12-09 | RISK-001–011 (37 unit, 19 integration) | Eight ordered checks, decision input freshness, scoped daily brake journaling, and paper runner wiring. |
 | B10 Paper + positions | not started | | | |
 | B11 Scorecard, API, WS, contract | not started | | | |
 | B12 Scheduler, main, E2E | not started | | | Backend ready after this |
@@ -40,6 +40,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B09 review fixed entry freshness and scoped `LOSS_BRAKE_TRIPPED` by book, mode, and wallet each UTC day.
+- 2026-12-09 — B09 added Decimal sizing, mode limits, ordered entry checks, and a journaled UTC loss brake wired into the paper runner.
 - 2026-12-09 — B08 review isolated candle failures per token and recipe and entry failures per book, with partial counts and sanitized errors in the journal.
 - 2026-12-09 — B08 added the three recipes, UTC slot calculation, and idempotent book runs with an injected paper entry handler.
 - 2026-12-09 — B07 follow-up avoided repeated CoinGecko requests for quiet pools whose newest stored day candle was fetched less than six hours ago.
@@ -64,6 +66,9 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B09 spec change. Entry freshness checks the CoinGecko success and screen run against `stale_after_sec` and the regime snapshot against `2 × regime_interval_sec`. The runner passes the screen and regime timestamps it actually used. Jupiter liveness comes from the quote, and RPC authority data comes from the token screen.
+- B09 spec change. The first brake rejection in each `(book, mode, wallet)` scope per UTC day appends `LOSS_BRAKE_TRIPPED` in the same transaction as `RISK_REJECT`. An advisory lock serializes writes for that scope and day. Scoped deduplication uses events that carry the mode and wallet.
+- Sizing returns `TOO_SMALL` for a nonpositive or nonfinite stop. A parsed Jupiter quote with zero token output returns `QUOTE_FAILED`.
 - The slot's CoinGecko health report uses the last candle error. If that health write fails, each candle-based book still records `candle_failures` in its journal event.
 - Book claims commit before candle fetches and entry attempts. A later failure preserves the claim to prevent replaying a paper attempt. The final counts and `BOOK_RUN` commit together.
 - The runner shares one set of recipe inputs per slot invocation. Missing regime data uses `RISK_OFF`, rank ties retain screen mint order, and a zero candle denominator returns null.
@@ -87,6 +92,20 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B09 review fix
+
+- **Changed** `src/risk/{checks,brake,paper-adapter}.ts` and `src/books/runner.ts` to check the three decision inputs and scope brake journal events by book, mode, and wallet.
+- **Tests** `test/unit/risk-checks.test.ts` passed RISK-005 (4), RISK-009 (2), and RISK-010 (4). `test/integration/risk.test.ts` passed RISK-010 (1) and RISK-011 (2), covering concurrent trips, UTC rollover, and legacy journal rows. All 56 B09 cases passed.
+- **Gates** Lint, typecheck, 193 unit tests, 69 PostgreSQL integration tests, and build passed with zero skips or todos. Both changed test files passed strict TypeScript checks.
+- **Docs** Updated the risk, lifecycle, and TDD specs, the journal payload in `02-Data-Models.md`, the setting description in `04-Config.md` and `CONFIG.md`, and this agreement. B09 has no blockers or new environment variables. B10 Paper + positions is next.
+
+### 2026-12-09 · Codex · B09 Risk
+
+- **Changed** `src/risk/{sizing,limits,brake,checks,paper-adapter}.ts` and `src/books/runner.ts` for Decimal sizing, scoped exposure and PnL, ordered checks, and the paper entry adapter.
+- **Tests** `test/unit/risk-sizing.test.ts` and `test/unit/risk-checks.test.ts` passed RISK-001 (3), RISK-002 (3), RISK-003 (4), RISK-004 (12), RISK-005 (5), and RISK-007 (5). `test/integration/risk.test.ts` passed RISK-006 (4) and RISK-008 (13).
+- **Gates** Lint, typecheck, 188 unit tests, 67 PostgreSQL integration tests, and build passed with zero skips or todos. All three new test files passed strict TypeScript checks.
+- **Docs** Updated this agreement. B09 has no blockers or new environment variables. B10 Paper + positions is next.
 
 ### 2026-12-09 · Codex · B08 failure isolation
 
@@ -144,19 +163,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Backend lint, typecheck, 116 unit tests, 20 integration tests, build, and zero skips or todos passed on Node 24.2.0. The changed test files passed strict TypeScript checks.
 - **Docs** Updated `03-Contracts.md`, `04-Config.md`, and `CONFIG.md`. The existing seed already has the exact seven mints and reseeding preserves overrides. B05 has no blockers or new environment variables. B06 Screen is next.
 
-### 2026-12-09 · Owner + Claude (chat) · Foundation verification
-
-- **Live:** `smoke:jupiter` against Alchemy mainnet RPC printed BONK mint info (decimals 5, `mintAuthority` null, `freezeAuthority` null). Two live `/order` quotes ($25 USDC → BONK) gave `priceImpact` −0.158 and +0.132 with `feeBps` 10.
-- **Result:** Milestone 1 (Foundation) verified. Next: merge the PR and start B05 on `feat/backend-engine`.
-
-### 2026-12-09 · Codex · B04 signed and adverse Jupiter impact
-
-- **Changed** `src/data/jupiter/{client,schemas}.ts`, `test/fakes/fake-jupiter.ts`, and `test/unit/jupiter.test.ts`. Added both live quote excerpts as `test/fixtures/jupiter/order-smoke-usdc-bonk-{1,2}.json`.
-- **Tests** JUP-006 passed 7 cases, including both live fixtures and their legacy ratio fields. JUP-002's two fixture assertions now check the signed value. Backend gates passed with 115 unit and 10 integration tests, zero skips or todos.
-- **Docs** `03-Contracts.md` §4.2, `06-Strategies-and-Risk.md` §4.2 check 8, and `07-TDD.md` §4 now specify the adverse cap and signed fill storage. No new environment variables. B05 Discovery is next. The BONK mint output still awaits confirmation.
-
 ### Older sessions
 
+- 2026-12-09 · Owner + Claude (chat) · Verified the foundation with the BONK mint read and two live $25 USDC → BONK quotes (signed impact −0.158 and +0.132, `feeBps` 10).
+- 2026-12-09 · Codex · B04 specified signed Jupiter impact and the adverse cap, added two live quote fixtures, and passed JUP-006 (7) plus backend gates with 115 unit and 10 integration tests.
 - 2026-12-09 · Codex · B04 added JUP-006 impact coverage and RPC-007 HTTP Memo polling with signature preservation. Backend gates passed with 112 unit and 10 integration tests.
 - 2026-12-09 · Codex · B04 added Jupiter and Solana RPC clients, verification, Memo helpers, and an offline smoke command. JUP-001–005 and RPC-001–006 passed with 102 unit and 10 integration tests across the backend gates.
 - 2026-12-09 · Codex · B03 follow-up added partial pool validation. CG-012–013 passed with 62 unit and 10 integration cases across the backend gates. Live smoke priced 30 of 30 mints.

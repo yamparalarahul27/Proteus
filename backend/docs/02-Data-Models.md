@@ -270,7 +270,7 @@ Only the transitions above are allowed; any other transition throws and is a tes
 | `EXIT_FILLED` | `{ mode, proceeds_usd, price, pnl_usd, tx_signature }` |
 | `EXIT_RETRY` | `{ error }` |
 | `SIGNAL_CREATED` / `SIGNAL_EXPIRED` / `SIGNAL_SKIPPED` / `SIGNAL_FAILED` | `{ signal_id, wallet, side, token_mint }` |
-| `LOSS_BRAKE_TRIPPED` | `{ day, realized_pnl_usd, limit_usd }` |
+| `LOSS_BRAKE_TRIPPED` | `{ day, mode, wallet, realized_pnl_usd, limit_usd }` |
 | `KILL_SWITCH` | `{ on: boolean, by }` |
 | `JOB_FAILED` | `{ job, error }` |
 | `PROOF_POSTED` | `{ day, sha256, tx_signature }` |

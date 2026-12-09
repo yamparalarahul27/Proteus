@@ -110,10 +110,13 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - RISK-002 (U): paper below the minimum is `TOO_SMALL`; live is raised to the minimum
 - RISK-003 (U): a pot cap below the minimum is `POT_FULL`; otherwise the size is capped
 - RISK-004 (U): checks run in the exact order; the first failure is the code returned — [06 §4.2](06-Strategies-and-Risk.md#s4_2)
-- RISK-005 (U): `STALE_DATA` when any source is null or older than `stale_after_sec`
-- RISK-006 (I): `LOSS_BRAKE` uses realized PnL of positions closed today (UTC) in that book and mode (and wallet for alert); journals `LOSS_BRAKE_TRIPPED` once per day
+- RISK-005 (U): `STALE_DATA` names CoinGecko when its latest success is missing, null, or older than `stale_after_sec`; the exact cutoff passes
+- RISK-006 (I): `LOSS_BRAKE` uses realized PnL of positions closed today (UTC) in that book and mode (and wallet for alert)
 - RISK-007 (U): `IMPACT_TOO_HIGH` above the cap; exactly at the cap passes
 - RISK-008 (I): every reject journals `RISK_REJECT` with the code; `NO_SLOT` and `LOSS_BRAKE` end the run
+- RISK-009 (U): Jupiter and RPC staleness alone never block an entry
+- RISK-010 (U/I): a stale screen run or regime snapshot blocks with `STALE_DATA` naming it
+- RISK-011 (I): `LOSS_BRAKE_TRIPPED` is journaled once per book/mode/wallet per UTC day
 
 ## §10 Paper execution and positions — B10
 <a id="s10"></a>

@@ -117,7 +117,7 @@ Example: paper, $50 risk, 8% stop → $625. Live, $2 risk, 8% stop → $25.
 | # | Code | Rejects when |
 |---|---|---|
 | 1 | `KILL_SWITCH` | the `kill_switch` setting is true |
-| 2 | `STALE_DATA` | any of coingecko, jupiter or rpc has `last_ok_at` older than `stale_after_sec` (or null) |
+| 2 | `STALE_DATA` | CoinGecko `last_ok_at` or the latest screen run's `run_at` is older than `stale_after_sec`, the latest regime snapshot's `at` is older than `2 × regime_interval_sec`, or any of these inputs is missing. The detail names each stale or missing input. |
 | 3 | `LOSS_BRAKE` | the book's realized PnL today (UTC, positions closed today in this mode) ≤ −`daily_loss_limit_usd` |
 | 4 | `NO_SLOT` | the open + closing count ≥ `max_open` |
 | 5 | `ALREADY_HOLDING` | the book (and wallet, for alert) already has a non-closed position in this token |
@@ -127,7 +127,9 @@ Example: paper, $50 risk, 8% stop → $625. Live, $2 risk, 8% stop → $25.
 
 `adverseImpactPct` is `max(0, −priceImpactPct)`. `fills.price_impact_pct` stores the signed `priceImpactPct` in percentage points.
 
-Each reject writes `RISK_REJECT` with `{ token_mint, code, detail }`. `NO_SLOT` and `LOSS_BRAKE` end the book run early, since later candidates would fail too. The first time the brake trips in a UTC day it also writes `LOSS_BRAKE_TRIPPED`.
+The book runner checks the screen run and regime snapshot it loaded for the slot. Check 7 verifies Jupiter liveness through the quote. RPC authority data is checked per token through `authority_checked_at` in the screen (`AUTHORITY_UNKNOWN`, §1).
+
+Each reject writes `RISK_REJECT` with `{ token_mint, code, detail }`. `NO_SLOT` and `LOSS_BRAKE` end the book run early, since later candidates would fail too. The first brake rejection per `(book, mode, wallet)` each UTC day also writes `LOSS_BRAKE_TRIPPED` in the same transaction.
 
 ### §4.3 Fill maths (paper, alert and auto alike)
 <a id="s4_3"></a>

@@ -189,4 +189,6 @@ New entries in every mode are blocked by check 1.
 - Every client call reports success or failure to `data/health.ts`, which upserts `source_health`.
 - `stale` = `last_ok_at` is null or older than `stale_after_sec`.
 - `Health.status` = `ok` when no source is stale; otherwise `degraded`.
+- Source health feeds `/api/health` and the dashboard. Entry gating checks the last CoinGecko success, latest screen run, and latest regime snapshot under [06 §4.2](06-Strategies-and-Risk.md#s4_2).
+- Entry quotes check Jupiter liveness, and the screen checks RPC authority data per token via `authority_checked_at`.
 - Broadcast `health.changed` when `status` or any source's `stale` value flips.

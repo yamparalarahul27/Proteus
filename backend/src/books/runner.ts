@@ -3,7 +3,8 @@ import type { z } from 'zod';
 import type { Settings } from '../config/settings.js';
 import { getDayCandles } from '../data/candles.js';
 import type { CoinGecko } from '../data/coingecko/client.js';
-import { reportError, sanitizeSourceError } from '../data/health.js';
+import { getHealth, reportError, sanitizeSourceError } from '../data/health.js';
+import type { Jupiter } from '../data/jupiter/client.js';
 import { withTransaction } from '../db/pool.js';
 import { createBooksRepo, type Book, type BookRunCounts } from '../db/repos/books.js';
 import { createRegimeRepo } from '../db/repos/regime.js';
@@ -12,6 +13,8 @@ import type { append } from '../journal/journal.js';
 import type { Clock } from '../lib/clock.js';
 import { ConfigError } from '../lib/errors.js';
 import type { RegimeState } from '../regime/regime.js';
+import type { EntryDataTimes } from '../risk/checks.js';
+import { createPaperAdapter } from '../risk/paper-adapter.js';
 import * as calmRise from './recipes/calm-rise.js';
 import type { Candidate, EntryParams, RecipeInput, RecipeToken } from './recipes/index.js';
 import * as steadyClimber from './recipes/steady-climber.js';
@@ -22,19 +25,20 @@ export interface PaperEntryContext {
   slot: Date;
   settings: Settings;
   mode: 'paper';
+  tokenDecimals: number | null;
+  dataTimes?: EntryDataTimes;
 }
 
 type EntryResult = 'entered' | { reject: string };
 export type TryEnter = (candidate: Candidate, ctx: PaperEntryContext) => EntryResult | Promise<EntryResult>;
 
-interface BookRunnerOptions {
+type BookRunnerOptions = {
   db: Pool;
   cg: Pick<CoinGecko, 'poolOhlcv'>;
   clock: Clock;
   getSettings(): Settings | Promise<Settings>;
   journal: { append: typeof append };
-  tryEnter: TryEnter;
-}
+} & ({ tryEnter: TryEnter } | { tryEnter?: undefined; jup: Pick<Jupiter, 'quote'> });
 
 function registerRecipe<Params extends EntryParams>(
   recipe: { id: string; paramsSchema: z.ZodType<Params>; run(input: RecipeInput<Params>): Candidate[] },
@@ -57,11 +61,12 @@ const recipes = new Map([
 ]);
 
 async function runPaperCandidates(
-  candidates: readonly Candidate[], ctx: PaperEntryContext, tryEnter: TryEnter, counts: BookRunCounts,
+  candidates: readonly Candidate[], ctx: Omit<PaperEntryContext, 'tokenDecimals'>,
+  decimalsByMint: ReadonlyMap<string, number | null>, tryEnter: TryEnter, counts: BookRunCounts,
 ): Promise<void> {
   counts.candidates = candidates.length;
   for (const candidate of candidates) {
-    const result = await tryEnter(candidate, ctx);
+    const result = await tryEnter(candidate, { ...ctx, tokenDecimals: decimalsByMint.get(candidate.token_mint) ?? null });
     if (result === 'entered') {
       counts.entries++;
     } else {
@@ -79,7 +84,9 @@ function runLiveTargets(): void {
   // B14/B15 add alert and auto targets here, with each target's own capacity.
 }
 
-export function createBookRunner({ db, cg, clock, getSettings, journal, tryEnter }: BookRunnerOptions) {
+export function createBookRunner(options: BookRunnerOptions) {
+  const { db, cg, clock, getSettings, journal } = options;
+  const tryEnter = options.tryEnter ?? createPaperAdapter({ db, jup: options.jup, clock, health: { getHealth }, journal });
   const books = createBooksRepo(db);
   const screen = createScreenRepo(db);
   const regime = createRegimeRepo(db, clock);
@@ -92,7 +99,9 @@ export function createBookRunner({ db, cg, clock, getSettings, journal, tryEnter
     const tokens: RecipeToken[] = passed.map(({ token, mainPool }) => ({
       token_mint: token.mint, pool: mainPool, candles: [],
     }));
-    return { settings, tokens, regimeState: snapshot?.state ?? 'RISK_OFF' };
+    const decimalsByMint = new Map(passed.map(({ token }) => [token.mint, token.decimals]));
+    const dataTimes = { screenRunAt: screenRun?.run_at ?? null, regimeSnapshotAt: snapshot?.at ?? null };
+    return { settings, tokens, decimalsByMint, dataTimes, regimeState: snapshot?.state ?? 'RISK_OFF' };
   }
 
   async function loadCandles(tokens: readonly RecipeToken[]) {
@@ -136,7 +145,10 @@ export function createBookRunner({ db, cg, clock, getSettings, journal, tryEnter
           const candles = recipe.needsCandles ? (candleInputs ??= await loadCandles(input.tokens)) : undefined;
           candleFailures = candles?.failures ?? 0;
           const candidates = recipe.run(book, candles?.tokens ?? input.tokens, input.regimeState);
-          await runPaperCandidates(candidates, { book, slot, settings: input.settings, mode: 'paper' }, tryEnter, counts);
+          await runPaperCandidates(
+            candidates, { book, slot, settings: input.settings, mode: 'paper', dataTimes: input.dataTimes },
+            input.decimalsByMint, tryEnter, counts,
+          );
           if (book.live_mode !== 'off') runLiveTargets();
         } catch (cause) {
           error = sanitizeSourceError(errorMessage(cause, 'Book processing failed'));
