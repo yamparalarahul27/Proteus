@@ -14,9 +14,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - The root checks are still green.
 - Both smoke scripts have printed real responses and `03-Contracts.md` §4 matches them.
 
-**Status:** in progress. B00 is done.
+**Status:** in progress. B00 and B01 are done.
 
 **Finished so far:**
+- B01 typed config, PostgreSQL migration and seeds, and append-only journal
 - B00 backend package and lockfile, folder skeleton, local PostgreSQL 16, backend gates and CI job, and root config excludes
 - Architecture docs and prompts in `backend/docs/`
 - `backend/AGENTS.md`
@@ -24,19 +25,19 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Left to do:**
 - [x] B00 backend package, root config excludes, CI job
-- [ ] B01 config, migrations, seed, journal
+- [x] B01 config, migrations, seed, journal
 - [ ] B02 core libs and fakes
 - [ ] B03 CoinGecko client, then run `smoke:coingecko`
 - [ ] B04 Jupiter and RPC clients, then run `smoke:jupiter`
 
-**Next step:** run `backend/docs/prompts/B01-config-db-journal.md` in a fresh Codex session.
+**Next step:** run `backend/docs/prompts/B02-core-libs.md` in a fresh Codex session.
 
 ## Status by prompt
 
 | Prompt | Status | Date | Tests passing | Notes |
 |---|---|---|---|---|
 | B00 Backend package | done | 2026-12-09 | SETUP-001 (3 unit, 1 integration) | Backend gates and root checks passed |
-| B01 Config, DB, journal | not started | | | |
+| B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–003 | 16 new tests passed, local `ltl` migrated and seeded |
 | B02 Core libs | not started | | | |
 | B03 CoinGecko client | not started | | | Smoke test pending |
 | B04 Jupiter + RPC | not started | | | Smoke test pending |
@@ -58,6 +59,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B01 typed config, migration, seeds, and append-only journal. All backend gates passed.
 - 2026-12-09 — B00 backend package, PostgreSQL setup, and CI job. Backend and root checks passed locally.
 
 ## Blockers and owner actions
@@ -67,11 +69,21 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B01 seeded the seven mint addresses specified in the B05 prompt to preserve the correct defaults on future seed runs. Missing known settings throw `ConfigError`.
+- Journal inserts use PostgreSQL statement time. Reads paginate after `fromSeq`, keep database sequence IDs as strings, and use UTC for daily boundaries.
+- Integration setup migrates `ltl_test` once per run. Test resets preserve the migration ledger and truncate the application tables.
 - Local Compose publishes port 5434 on loopback. `scripts/init-test-db.sql` creates `ltl_test` during container initialization and keeps application migrations in `migrations/` for B01.
 
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B01 config, DB, journal
+
+- **Changed:** added `config/env.ts`, `config/settings.ts`, `lib/errors.ts`, `migrations/001_init.sql`, `db/{pool,migrate,seed}.ts`, and `journal/journal.ts`. Added PostgreSQL test support and wired the setup into Vitest.
+- **Tests:** CFG-001–005, DB-001–002, and JRN-001–003 passed with 8 new unit and 8 new integration cases. JRN-002 also failed as expected when triggers were bypassed in the test session.
+- **Gates:** all passed on Node 22.17.0 with 11 unit and 9 integration cases, 0 skipped or todo. Ran the compiled migration and seed twice against local `ltl` and verified 3 books in `off` mode and 34 settings.
+- **Docs:** synced `CONFIG.md` and `04-Config.md` with parsed types, missing-setting behavior, and the seven mint addresses. B01 requires no new environment variables. **Next:** B02 core libraries and fakes.
 
 ### 2026-12-09 · Codex · B00 backend package
 
