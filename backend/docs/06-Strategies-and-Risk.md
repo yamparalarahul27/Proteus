@@ -57,7 +57,7 @@ Shared helpers (unit-tested on their own):
 
 - `avgDailyRangePct(candles, n)` = mean over the last `n` candles of `(high − low) / close × 100`. Returns null if there are fewer than `n` candles.
 - `changePct(candles, n)` = `(last.close − candles[len−1−n].close) / candles[len−1−n].close × 100`. Returns null if there aren't enough candles.
-- `avgVolume(candles, n)` = the mean `volume_usd` of the last `n` candles.
+- `avgVolume(candles, n)` = the mean `volume_usd` of the last `n` candles. Returns null if there are fewer than `n` candles.
 
 ### §3.1 Calm Rise — `calm-rise`
 <a id="s3_1"></a>

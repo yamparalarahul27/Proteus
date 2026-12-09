@@ -72,14 +72,14 @@ If there is no screen run yet, the regime is `RISK_OFF` with a breadth count of 
 
 For each enabled book, in id order:
 
-1. Insert `book_runs(book_id, slot)`. On a conflict, stop: this slot already ran.
-2. **Load candles.** For each passed token's main pool, load day candles (`limit = 30`) from the `candles` table. Use the cache if it contains yesterday's UTC candle or its newest day candle was fetched less than six hours ago. Otherwise fetch from CoinGecko and upsert only complete candles. Skip this step for `trending-control`.
+1. Insert `book_runs(book_id, slot)`. On a conflict, skip this book and continue to the next enabled book.
+2. **Load candles.** For each passed token's main pool, load day candles (`limit = 30`) from the `candles` table. Use the cache if it contains yesterday's UTC candle or its newest day candle was fetched less than six hours ago. Otherwise fetch from CoinGecko and upsert only complete candles. Skip failed candle loads and report one CoinGecko source error for the slot if any failed. Skip all candle loading for `trending-control`.
 3. Build the `RecipeInput` and run the recipe ([06 §3](06-Strategies-and-Risk.md#s3)).
 4. Go through the candidates in order, for each target, until the book is out of slots or the list ends:
    - **Paper** (always): run the entry checks ([06 §4.2](06-Strategies-and-Risk.md#s4_2)) with paper risk, then a paper fill (§2.5).
    - **Alert** (if `live_mode='alert'`): for each wallet subscribed to the book, run the checks with live risk scoped to that wallet (steps 1–6 only; the quote happens at prepare). If they pass, create a buy signal (§3.1).
    - **Auto** (if `live_mode='auto'` and `AUTO_MODE_ENABLED`): run the checks with live risk, then an auto fill (§4).
-5. Update `book_runs` counts and journal `BOOK_RUN`.
+5. Update `book_runs` counts and journal `BOOK_RUN` in the same transaction. If the recipe or entry processing threw, record the counts so far and the sanitized error, then continue to the next enabled book.
 
 ### §2.5 Paper fill (B10)
 <a id="s2_5"></a>

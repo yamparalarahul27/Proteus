@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B07 Regime and candles on `feat/backend-engine`.
+**Goal** — B08 Books on `feat/backend-engine`.
 
-**Status** — Done, including the quiet-pool cache fix. The regime job saves snapshots and publishes committed state changes. The daily cache reuses yesterday’s UTC candle or a newest candle fetched less than six hours ago. REG-001–004, CAN-001–003, and all backend gates passed.
+**Status** — Done, including the failure-isolation review. Failed candle loads skip individual tokens. Recipe and entry failures preserve the book's counts and journal the sanitized error before the next book runs. BOOK-001–010 and all backend gates passed.
 
-**Next goal** — [B08 Books](prompts/B08-books.md). Build the recipes and book slot runner.
+**Next goal** — [B09 Risk](prompts/B09-risk.md). Add sizing and ordered entry checks for the paper entry handler.
 
 ## Status by prompt
 
@@ -25,7 +25,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B05 Discovery | done | 2026-12-09 | DISC-001–010 (16 integration) | Fetches and RPC reads run outside transactions. The market commit and authority results have separate journal events. |
 | B06 Screen | done | 2026-12-09 | SCR-001–004 (15 unit), SCR-005–006 (5 integration) | A batched price fetch precedes the atomic run write. |
 | B07 Regime + candles | done | 2026-12-09 | REG-001–002 (7 unit), REG-003–004 and CAN-001–003 (7 integration) | Committed regime transitions and complete UTC day candles with a six-hour refresh window for quiet pools. |
-| B08 Books | not started | | | |
+| B08 Books | done | 2026-12-09 | BOOK-001–005 and BOOK-008 (18 unit), BOOK-006–007 and BOOK-009–010 (12 integration) | Ranked recipes, UTC slots, transactional counts and journal, and isolated candle and book failures. |
 | B09 Risk | not started | | | |
 | B10 Paper + positions | not started | | | |
 | B11 Scorecard, API, WS, contract | not started | | | |
@@ -40,6 +40,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B08 review isolated candle failures per token and recipe and entry failures per book, with partial counts and sanitized errors in the journal.
+- 2026-12-09 — B08 added the three recipes, UTC slot calculation, and idempotent book runs with an injected paper entry handler.
 - 2026-12-09 — B07 follow-up avoided repeated CoinGecko requests for quiet pools whose newest stored day candle was fetched less than six hours ago.
 - 2026-12-09 — B07 added regime calculation, transactional snapshots and change events, and a UTC daily candle cache.
 - 2026-12-09 — B06 review moved tracked-token reads and CoinGecko price fetching before the screen transaction.
@@ -62,6 +64,9 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- The slot's CoinGecko health report uses the last candle error. If that health write fails, each candle-based book still records `candle_failures` in its journal event.
+- Book claims commit before candle fetches and entry attempts. A later failure preserves the claim to prevent replaying a paper attempt. The final counts and `BOOK_RUN` commit together.
+- The runner shares one set of recipe inputs per slot invocation. Missing regime data uses `RISK_OFF`, rank ties retain screen mint order, and a zero candle denominator returns null.
 - The regime job uses the first snapshot as its baseline and serializes transition writes with a PostgreSQL advisory lock. An empty SOL chart raises `ExternalDataError`.
 - Regime history uses a rolling window from the injected clock, ordered oldest first. Snapshot IDs resolve timestamp ties. Candle upserts preserve rows written by newer refresh requests.
 - Latest screen run timestamp ties use the higher run ID. Passed-token reads join the token's current main pool.
@@ -82,6 +87,20 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B08 failure isolation
+
+- **Changed** `src/books/runner.ts` skips failed candle loads and reports CoinGecko health once per slot. Recipe and entry errors preserve partial counts and write a sanitized `BOOK_RUN` error before the next book runs.
+- **Tests** `test/integration/books.test.ts` reproduced the failures and passed BOOK-009 (3) and BOOK-010 (2), including a failed health write, partial entry counts, and recipe validation failure.
+- **Gates** Lint, typecheck, 156 unit tests, 50 PostgreSQL integration tests, and build passed with zero skips or todos. The updated test file passed strict TypeScript checks.
+- **Docs** `02-Data-Models.md` §4 documents `candle_failures` and optional `error`. `05-Lifecycle.md` §2.4 documents the recovery behavior, and `07-TDD.md` §8 lists the new IDs. No new blockers or environment variables. B09 Risk is next.
+
+### 2026-12-09 · Codex · B08 Books
+
+- **Changed** `src/books/{helpers,slots,runner}.ts`, `src/books/recipes/`, and `src/db/repos/{books,screen}.ts` for recipe ranking, UTC slots, book claims and completion. The runner reuses the daily candle cache and exposes the live-target hook for B14/B15.
+- **Tests** `test/unit/book-{helpers,recipes,slots}.test.ts` passed BOOK-001 (3), BOOK-002 (3), BOOK-003 (2), BOOK-004 (1), BOOK-005 (1), and BOOK-008 (8). `test/integration/books.test.ts` passed BOOK-006 (3) and BOOK-007 (4).
+- **Gates** Lint, typecheck, 156 unit tests, 45 PostgreSQL integration tests, and build passed with zero skips or todos. The four new test files passed strict TypeScript checks.
+- **Docs** Clarified the short-window return for `avgVolume` in `06-Strategies-and-Risk.md` §3. B08 has no blockers or new environment variables. B09 Risk is next.
 
 ### 2026-12-09 · Codex · B07 quiet-pool cache fix
 
@@ -136,21 +155,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Tests** JUP-006 passed 7 cases, including both live fixtures and their legacy ratio fields. JUP-002's two fixture assertions now check the signed value. Backend gates passed with 115 unit and 10 integration tests, zero skips or todos.
 - **Docs** `03-Contracts.md` §4.2, `06-Strategies-and-Risk.md` §4.2 check 8, and `07-TDD.md` §4 now specify the adverse cap and signed fill storage. No new environment variables. B05 Discovery is next. The BONK mint output still awaits confirmation.
 
-### 2026-12-09 · Codex · B04 impact magnitude and Memo polling
-
-- **Changed** `src/data/jupiter/schemas.ts`, `src/data/solana/{memo,rpc}.ts`, `src/lib/errors.ts`, and `test/unit/{jupiter,solana}.test.ts`. Memo uses the existing HTTP RPC and preserves the signature on expiry and deadline.
-- **Tests** JUP-006 (4) and RPC-007 (6) passed. Updated the two JUP-002 fixture assertions for the new magnitude contract. Backend gates passed with 112 unit and 10 integration tests, zero skips or todos.
-- **Docs** Added the IDs to `07-TDD.md` before writing tests. Updated `03-Contracts.md` §4.2–4.3. No new environment variables. The owner runs the live smoke before B05 Discovery.
-
-### 2026-12-09 · Codex · B04 Jupiter and Solana RPC clients
-
-- **Changed** `src/data/jupiter/{client,schemas}.ts`, `src/data/solana/{rpc,signature,memo,constants}.ts`, `src/config/{env,settings}.ts`, `scripts/smoke-jupiter.ts`, and `package.json`. Added `test/unit/{jupiter,solana}.test.ts`, `test/fakes/fake-{jupiter,rpc}.ts`, and fixtures under `test/fixtures/{jupiter,solana}/`.
-- **Tests** JUP-001 (3), JUP-002 (6), JUP-003 (2), JUP-004 (7), JUP-005 (2), RPC-001 (4), RPC-002 (4), RPC-003 (3), RPC-004 (6), RPC-005 (2), RPC-006 (1). The signed fixtures use generated keypairs. The offline smoke printed fixture order JSON and mint info after exactly one quote and one mint read.
-- **Gates** Backend lint, typecheck, 102 unit and 10 integration tests, build, and zero skips or todos passed. The smoke script and new tests also passed strict TypeScript checks.
-- **Docs** `03-Contracts.md` records Jupiter's field units and RPC behavior. `07-TDD.md` records the normalization rule, balance tests and Memo builder test. `04-Config.md` and `CONFIG.md` note the default Jupiter endpoint's key requirement. No new environment variables. Live smoke is the owner's next step before B05 Discovery.
-
 ### Older sessions
 
+- 2026-12-09 · Codex · B04 added JUP-006 impact coverage and RPC-007 HTTP Memo polling with signature preservation. Backend gates passed with 112 unit and 10 integration tests.
+- 2026-12-09 · Codex · B04 added Jupiter and Solana RPC clients, verification, Memo helpers, and an offline smoke command. JUP-001–005 and RPC-001–006 passed with 102 unit and 10 integration tests across the backend gates.
 - 2026-12-09 · Codex · B03 follow-up added partial pool validation. CG-012–013 passed with 62 unit and 10 integration cases across the backend gates. Live smoke priced 30 of 30 mints.
 - 2026-12-09 · Codex · B03 added the CoinGecko client, health tracking, and fixture-based smoke command. CG-001–011 passed with 58 unit and 10 integration cases across the backend gates.
 - 2026-12-09 · Codex · B02 added core libraries and the shared fake clock. LIB-001–007 and backend gates passed with 36 unit and 10 integration cases.

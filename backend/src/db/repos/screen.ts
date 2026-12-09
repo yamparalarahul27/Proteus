@@ -72,6 +72,8 @@ function readPool(pool: PoolColumns) {
   };
 }
 
+export type MainPool = ReturnType<typeof readPool>;
+
 export function createScreenRepo(db: Queryable) {
   return {
     async createRun(at: Date): Promise<ScreenRun> {

@@ -101,6 +101,8 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - BOOK-006 (I): a book run is idempotent per slot (second call does nothing) — [05 §2.4](05-Lifecycle.md#s2_4)
 - BOOK-007 (I): the runner stops at free slots and writes `book_runs` counts and `BOOK_RUN`
 - BOOK-008 (U): slot calculation for `book_interval_hours` 4 and 1, offset 5 minutes, across midnight UTC
+- BOOK-009 (I): a candle fetch error for one token skips that token and the slot completes for all books
+- BOOK-010 (I): an error inside one book still writes `BOOK_RUN` with its counts and the next book runs
 
 ## §9 Risk — B09
 <a id="s9"></a>
