@@ -195,12 +195,16 @@ Each client wraps responses with zod. A shape mismatch throws `ExternalDataError
 |---|---|---|
 | `trendingPools(page)` | `GET /onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=` | `data[].attributes.{address,name,pool_created_at,reserve_in_usd,base_token_price_usd,volume_usd.h24,price_change_percentage.h24}`, `data[].relationships.{base_token,quote_token,dex}.data.id`, `included[]` tokens `attributes.{address,symbol,name,decimals}` |
 | `newPools(page)` | `GET /onchain/networks/solana/new_pools?include=…&page=` | same |
-| `poolsMulti(addresses≤30)` | `GET /onchain/networks/solana/pools/multi/{comma-addresses}?include=base_token,quote_token,dex` | same |
+| `poolsMulti(addresses)` | `GET /onchain/networks/solana/pools/multi/{comma-addresses}?include=base_token,quote_token,dex` | same, up to 30 addresses per request |
 | `poolOhlcv(pool, 'day'\|'hour', limit)` | `GET /onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}?aggregate=1&limit=&currency=usd&token=base` | `data.attributes.ohlcv_list: [unix_s, o, h, l, c, volume_usd][]` (newest first: sort it) |
 | `tokenPrices(mints≤CG_PRICE_BATCH)` | `GET /onchain/simple/networks/solana/token_price/{comma-mints}` | `data.attributes.token_prices: { [mint]: string \| null }` |
 | `solMarketChart3d()` | `GET /coins/solana/market_chart?vs_currency=usd&days=3` | `prices: [ms, price][]` |
 
-Relationship ids look like `solana_<address>`; strip the `solana_` prefix. Numbers arrive as strings or numbers, so parse monetary values from both into `Decimal`. The B03 smoke command checks the `pools/multi` path and a 30-mint `token_price` request. If the real API differs, update this section and the fixtures in the same prompt.
+Relationship ids look like `solana_<address>`; strip the `solana_` prefix. Parse money from numeric strings or numbers into `Decimal`. The live `new_pools` response included high-precision USD prices in both fixed and scientific notation. The earlier smoke failure did not reproduce with diagnostics enabled across pages 1–5, so its exact field and value remain unknown. `new-pools-partial.json` uses the live envelope and representative malformed items to exercise recovery.
+
+All three pool methods return `{ pools, skipped }`. The envelope requires a `data` array and accepts an omitted `included` array. A malformed envelope throws `ExternalDataError` and reports a health failure. A valid envelope reports a healthy source even when some or all pool rows are skipped. `poolsMulti` sums skipped rows across its responses.
+
+A pool needs a nonempty address, a base-token relationship and matching included token metadata, a positive USD price, nonnegative USD liquidity, and a valid creation timestamp. Missing, null, or malformed optional volume, price change, token decimals, pool name, quote token, or DEX produces `null` for that field. Smoke diagnostics show the failing data paths and safely printable values. The smoke command uses both trending pages and new pools to gather mint addresses, and prints the actual size of the `token_price` request. The follow-up live run accepted 20 new pools with zero skips and priced all 30 mints in one request.
 
 ### §4.2 Jupiter Swap API v2 (B04)
 <a id="s4_2"></a>

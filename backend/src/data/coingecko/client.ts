@@ -1,30 +1,18 @@
 import type { Decimal } from 'decimal.js';
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { Env } from '../../config/env.js';
 import type { Clock } from '../../lib/clock.js';
 import { ExternalDataError, HttpError } from '../../lib/errors.js';
 import type { HttpOptions } from '../../lib/http.js';
-import { poolOhlcvSchema, poolsSchema, solMarketChartSchema, tokenPricesSchema } from './schemas.js';
+import { schemaIssues, type SchemaIssue } from './diagnostics.js';
+import { parsePoolList, type PoolList } from './pools.js';
+import { poolOhlcvSchema, poolsEnvelopeSchema, solMarketChartSchema, tokenPricesSchema } from './schemas.js';
+
+export type { PoolList, PoolRecord } from './pools.js';
 
 const networkPath = '/onchain/networks/solana';
 const poolInclude = 'base_token,quote_token,dex';
 const poolBatchSize = 30;
-
-export interface PoolRecord {
-  address: string;
-  tokenMint: string;
-  tokenSymbol: string;
-  tokenName: string;
-  tokenDecimals: number | null;
-  quoteMint: string;
-  dex: string;
-  name: string;
-  liquidityUsd: Decimal;
-  volume24hUsd: Decimal;
-  priceUsd: Decimal;
-  priceChange24hPct: Decimal | null;
-  poolCreatedAt: Date;
-}
 
 export interface Candle {
   ts: Date;
@@ -38,16 +26,12 @@ export interface Candle {
 export type Timeframe = 'day' | 'hour';
 
 export interface CoinGecko {
-  trendingPools(page: number): Promise<PoolRecord[]>;
-  newPools(page: number): Promise<PoolRecord[]>;
-  poolsMulti(addresses: readonly string[]): Promise<PoolRecord[]>;
+  trendingPools(page: number): Promise<PoolList>;
+  newPools(page: number): Promise<PoolList>;
+  poolsMulti(addresses: readonly string[]): Promise<PoolList>;
   poolOhlcv(pool: string, timeframe: Timeframe, limit: number): Promise<Candle[]>;
   tokenPrices(mints: readonly string[]): Promise<Map<string, Decimal | null>>;
   solMarketChart3d(): Promise<[Date, Decimal][]>;
-}
-
-function stripNetwork(id: string): string {
-  return id.replace(/^solana_/, '');
 }
 
 function* batches(values: readonly string[], size: number): Generator<string[]> {
@@ -60,36 +44,6 @@ function addressList(addresses: readonly string[]): string {
   return addresses.map(encodeURIComponent).join(',');
 }
 
-const poolRecordsSchema = poolsSchema.transform(({ data, included }, ctx): PoolRecord[] => {
-  const tokens = new Map(included.flatMap((resource) =>
-    'attributes' in resource ? [[resource.attributes.address, resource.attributes] as const] : [],
-  ));
-  return data.map(({ attributes, relationships }, index) => {
-    const tokenMint = stripNetwork(relationships.base_token.data.id);
-    const token = tokens.get(tokenMint);
-    if (!token) {
-      ctx.addIssue({ code: 'custom', path: ['data', index, 'relationships', 'base_token'], message: 'Missing base token metadata' });
-      return z.NEVER;
-    }
-
-    return {
-      address: attributes.address,
-      tokenMint,
-      tokenSymbol: token.symbol,
-      tokenName: token.name,
-      tokenDecimals: token.decimals,
-      quoteMint: stripNetwork(relationships.quote_token.data.id),
-      dex: stripNetwork(relationships.dex.data.id),
-      name: attributes.name,
-      liquidityUsd: attributes.reserve_in_usd,
-      volume24hUsd: attributes.volume_usd.h24,
-      priceUsd: attributes.base_token_price_usd,
-      priceChange24hPct: attributes.price_change_percentage.h24,
-      poolCreatedAt: attributes.pool_created_at,
-    };
-  });
-});
-
 interface CoinGeckoOptions {
   env: Pick<Env, 'COINGECKO_API_KEY' | 'COINGECKO_BASE_URL' | 'CG_PRICE_BATCH'>;
   http: { getJson(url: string, options: HttpOptions): Promise<unknown> };
@@ -97,6 +51,7 @@ interface CoinGeckoOptions {
   clock: Clock;
   onOk(source: 'coingecko', at: Date): void | Promise<void>;
   onError(source: 'coingecko', at: Date, message: string): void | Promise<void>;
+  onSchemaIssue?(operation: keyof CoinGecko, issue: SchemaIssue): void;
 }
 
 function describeFailure(error: unknown): string {
@@ -106,7 +61,7 @@ function describeFailure(error: unknown): string {
   return 'request failed';
 }
 
-export function createCoinGecko({ env, http, limiter, clock, onOk, onError }: CoinGeckoOptions): CoinGecko {
+export function createCoinGecko({ env, http, limiter, clock, onOk, onError, onSchemaIssue }: CoinGeckoOptions): CoinGecko {
   async function fail(operation: keyof CoinGecko, detail: string): Promise<never> {
     const message = `CoinGecko ${operation}: ${detail}`;
     try {
@@ -141,13 +96,20 @@ export function createCoinGecko({ env, http, limiter, clock, onOk, onError }: Co
     }
 
     const parsed = schema.safeParse(body);
-    if (!parsed.success) return fail(operation, 'response did not match its schema');
+    if (!parsed.success) {
+      if (onSchemaIssue) {
+        for (const issue of schemaIssues(parsed.error.issues, body)) onSchemaIssue(operation, issue);
+      }
+      return fail(operation, 'response did not match its schema');
+    }
     await onOk('coingecko', clock.now());
     return parsed.data;
   }
 
-  function listPools(operation: 'trendingPools' | 'newPools', path: string, page: number): Promise<PoolRecord[]> {
-    return request(operation, `${networkPath}/${path}`, poolRecordsSchema, { include: poolInclude, page: String(page) });
+  async function listPools(operation: 'trendingPools' | 'newPools' | 'poolsMulti', path: string, page?: number): Promise<PoolList> {
+    const params = { include: poolInclude, ...(page === undefined ? {} : { page: String(page) }) };
+    const envelope = await request(operation, `${networkPath}/${path}`, poolsEnvelopeSchema, params);
+    return parsePoolList(envelope, onSchemaIssue && ((issue) => onSchemaIssue(operation, issue)));
   }
 
   return {
@@ -157,13 +119,14 @@ export function createCoinGecko({ env, http, limiter, clock, onOk, onError }: Co
     newPools(page: number) {
       return listPools('newPools', 'new_pools', page);
     },
-    async poolsMulti(addresses: readonly string[]): Promise<PoolRecord[]> {
-      const pools: PoolRecord[] = [];
+    async poolsMulti(addresses: readonly string[]): Promise<PoolList> {
+      const result: PoolList = { pools: [], skipped: 0 };
       for (const batch of batches(addresses, poolBatchSize)) {
-        const path = `${networkPath}/pools/multi/${addressList(batch)}`;
-        pools.push(...await request('poolsMulti', path, poolRecordsSchema, { include: poolInclude }));
+        const { pools, skipped } = await listPools('poolsMulti', `pools/multi/${addressList(batch)}`);
+        result.pools.push(...pools);
+        result.skipped += skipped;
       }
-      return pools;
+      return result;
     },
     async poolOhlcv(pool: string, timeframe: Timeframe, limit: number): Promise<Candle[]> {
       const path = `${networkPath}/pools/${encodeURIComponent(pool)}/ohlcv/${timeframe}`;

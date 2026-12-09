@@ -22,10 +22,10 @@ it('CG-011 configures paged pools, pool lookups, candles, prices, and the chart 
   fake.setTokenPrices(new Map([[pool.tokenMint, pool.priceUsd]]));
   fake.setSolMarketChart3d([[start, d('123.45')]]);
 
-  await expect(cg.trendingPools(1)).resolves.toEqual([]);
-  await expect(cg.trendingPools(2)).resolves.toEqual([pool]);
-  await expect(cg.newPools(1)).resolves.toEqual([pool]);
-  await expect(cg.poolsMulti(['missing', pool.address])).resolves.toEqual([pool]);
+  await expect(cg.trendingPools(1)).resolves.toEqual({ pools: [], skipped: 0 });
+  await expect(cg.trendingPools(2)).resolves.toEqual({ pools: [pool], skipped: 0 });
+  await expect(cg.newPools(1)).resolves.toEqual({ pools: [pool], skipped: 0 });
+  await expect(cg.poolsMulti(['missing', pool.address])).resolves.toEqual({ pools: [pool], skipped: 0 });
   await expect(cg.poolOhlcv(pool.address, 'hour', 2)).resolves.toEqual([older, newer]);
   await expect(cg.poolOhlcv(pool.address, 'hour', 1)).resolves.toEqual([newer]);
   await expect(cg.poolOhlcv(pool.address, 'day', 2)).resolves.toEqual([]);
@@ -43,5 +43,5 @@ it('CG-011 can simulate and clear a source failure', async () => {
   await expect(fake.solMarketChart3d()).rejects.toBe(failure);
 
   fake.setError(null);
-  await expect(fake.trendingPools(1)).resolves.toEqual([]);
+  await expect(fake.trendingPools(1)).resolves.toEqual({ pools: [], skipped: 0 });
 });

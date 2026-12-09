@@ -3,6 +3,7 @@ import { Decimal } from 'decimal.js';
 import { expect, it, vi } from 'vitest';
 import { loadCoinGeckoEnv } from '../../src/config/env.js';
 import { createCoinGecko } from '../../src/data/coingecko/client.js';
+import { formatSchemaIssue } from '../../src/data/coingecko/diagnostics.js';
 import { ExternalDataError } from '../../src/lib/errors.js';
 import { getJson, type HttpOptions } from '../../src/lib/http.js';
 import { FakeClock } from '../fakes/fake-clock.js';
@@ -18,6 +19,7 @@ function harness(respond: (url: URL) => Response = () => Response.json(fixture('
   const limiter = { take: vi.fn(async () => {}) };
   const onOk = vi.fn();
   const onError = vi.fn();
+  const onSchemaIssue = vi.fn();
   const env = {
     COINGECKO_API_KEY: 'fixture-only',
     COINGECKO_BASE_URL: 'https://market.example.invalid/custom/v3/',
@@ -30,8 +32,9 @@ function harness(respond: (url: URL) => Response = () => Response.json(fixture('
     clock,
     onOk,
     onError,
+    onSchemaIssue,
   });
-  return { cg, fetch, limiter, clock, onOk, onError };
+  return { cg, fetch, limiter, clock, onOk, onError, onSchemaIssue };
 }
 
 it('CG-001 uses the configured API base and Pro auth header', async () => {
@@ -56,8 +59,9 @@ it('CG-001 loads CoinGecko config independently for the smoke command', () => {
 
 it('CG-002 joins trending pool base-token metadata and strips relationship prefixes', async () => {
   const { cg } = harness();
-  const pools = await cg.trendingPools(1);
+  const { pools, skipped } = await cg.trendingPools(1);
 
+  expect(skipped).toBe(0);
   expect(pools).toHaveLength(2);
   expect(pools[0]).toMatchObject({
     address: '9wFFmDfhf2q2ApTswQ4qpzTK4Tz8GPvYt8MEGtcQ98CY',
@@ -75,35 +79,36 @@ it('CG-002 joins trending pool base-token metadata and strips relationship prefi
 
 it('CG-002 fetches and parses the new pool page with nullable token decimals', async () => {
   const { cg, fetch } = harness(() => Response.json(fixture('new-pools')));
-  const pools = await cg.newPools(3);
+  const { pools, skipped } = await cg.newPools(3);
   const url = new URL(String(fetch.mock.calls[0]?.[0]));
 
   expect(url.pathname).toBe('/custom/v3/onchain/networks/solana/new_pools');
   expect(url.searchParams.get('page')).toBe('3');
   expect(url.searchParams.get('include')).toBe('base_token,quote_token,dex');
+  expect(skipped).toBe(0);
   expect(pools).toHaveLength(2);
   expect(pools[0]).toMatchObject({ tokenSymbol: 'BONK', tokenName: 'Bonk', tokenDecimals: null });
 });
 
 it('CG-003 preserves mixed numeric values as Decimal and keeps a null price change', async () => {
   const { cg } = harness();
-  const [sol, jup] = await cg.trendingPools(1);
+  const { pools: [sol, jup] } = await cg.trendingPools(1);
   expect(sol?.liquidityUsd).toBeInstanceOf(Decimal);
   expect(sol?.liquidityUsd.toFixed()).toBe('950719925.4740993123456789');
-  expect(sol?.volume24hUsd.toFixed()).toBe('4256192.48');
+  expect(sol?.volume24hUsd?.toFixed()).toBe('4256192.48');
   expect(sol?.priceChange24hPct?.toFixed()).toBe('-1.253');
   expect(jup?.priceUsd.toFixed()).toBe('0.415764');
-  expect(jup?.volume24hUsd.toFixed()).toBe('157900.76');
+  expect(jup?.volume24hUsd?.toFixed()).toBe('157900.76');
   expect(jup?.priceChange24hPct).toBeNull();
 });
 
 it.each(['NaN', 'Infinity', '0xff', ''])(
-  'CG-003 rejects %j as an invalid decimal value',
+  'CG-003 skips the pool whose required decimal is %j',
   async (value) => {
     const response = fixture('trending-pools') as { data: { attributes: { reserve_in_usd: string } }[] };
     response.data[0]!.attributes.reserve_in_usd = value;
     const { cg } = harness(() => Response.json(response));
-    await expect(cg.trendingPools(1)).rejects.toBeInstanceOf(ExternalDataError);
+    await expect(cg.trendingPools(1)).resolves.toMatchObject({ pools: [{ tokenSymbol: 'JUP' }], skipped: 1 });
   },
 );
 
@@ -116,9 +121,9 @@ it('CG-004 splits pools/multi into requests of at most 30 and joins their result
     return Response.json({ ...response, data: response.data.filter((pool) => requested?.includes(pool.attributes.address)) });
   });
 
-  expect(await cg.poolsMulti([])).toEqual([]);
+  expect(await cg.poolsMulti([])).toEqual({ pools: [], skipped: 0 });
   expect(fetch).not.toHaveBeenCalled();
-  const pools = await cg.poolsMulti(addresses);
+  const { pools, skipped } = await cg.poolsMulti(addresses);
   const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
 
   expect(urls.map((url) => url.pathname)).toEqual([
@@ -126,6 +131,7 @@ it('CG-004 splits pools/multi into requests of at most 30 and joins their result
     `/custom/v3/onchain/networks/solana/pools/multi/${lastPool}`,
   ]);
   expect(urls.map((url) => url.searchParams.get('include'))).toEqual(['base_token,quote_token,dex', 'base_token,quote_token,dex']);
+  expect(skipped).toBe(0);
   expect(pools.map((pool) => pool.address)).toEqual([firstPool, lastPool]);
 });
 
@@ -183,7 +189,7 @@ it('CG-007 reads the three-day SOL market chart as Date and Decimal pairs', asyn
 });
 
 it('CG-008 reports a schema failure and throws an ExternalDataError without response details', async () => {
-  const { cg, clock, onOk, onError } = harness(() => Response.json({ data: [{ attributes: 'unexpected-fixture' }] }));
+  const { cg, clock, onOk, onError } = harness(() => Response.json({ data: { attributes: 'unexpected-fixture' } }));
 
   const error = await cg.trendingPools(1).catch((error: unknown) => error);
   expect(error).toBeInstanceOf(ExternalDataError);
@@ -233,4 +239,64 @@ it('CG-009 takes a limiter slot before each fetch, including retries and batch r
 
   expect(events).toEqual(Array.from({ length: 9 }, () => ['take', 'fetch']).flat());
   expect(onOk).toHaveBeenCalledTimes(8);
+});
+
+it('CG-012 newPools skips invalid items and keeps valid ones', async () => {
+  const { cg, clock, onOk, onError, onSchemaIssue } = harness(() => Response.json(fixture('new-pools-partial')));
+
+  const { pools, skipped } = await cg.newPools(1);
+
+  expect(skipped).toBe(2);
+  expect(pools.map(({ address }) => address)).toEqual(['fixture-new-one', 'fixture-new-two']);
+  expect(pools[0]).toMatchObject({
+    tokenMint: 'fixture-one', tokenDecimals: null, volume24hUsd: null, priceChange24hPct: null,
+    priceUsd: new Decimal('7.7681520904424694881297890422322918138243463819916337122733224e-7'),
+  });
+  expect(pools[1]).toMatchObject({
+    tokenDecimals: 6, quoteMint: null, dex: null, name: null, volume24hUsd: null,
+    priceChange24hPct: new Decimal('20.152'),
+  });
+  expect(onSchemaIssue.mock.calls).toEqual([
+    ['newPools', { path: ['data', 1, 'attributes', 'base_token_price_usd'], value: null }],
+    ['newPools', { path: ['data', 2, 'relationships', 'base_token', 'data'], value: null }],
+  ]);
+  expect(onOk).toHaveBeenCalledExactlyOnceWith('coingecko', clock.now());
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it('CG-012 poolsMulti sums skipped items across batches and keeps valid envelopes healthy', async () => {
+  const response = fixture('new-pools-partial') as { data: unknown[]; included: unknown[] };
+  const { cg, onOk, onError } = harness((url) => Response.json({
+    ...response, data: url.pathname.endsWith('/last-pool') ? response.data.slice(1, 3) : response.data,
+  }));
+  const addresses = [...Array.from({ length: 30 }, (_, i) => `pool-${i}`), 'last-pool'];
+
+  await expect(cg.poolsMulti(addresses)).resolves.toMatchObject({
+    pools: [{ address: 'fixture-new-one' }, { address: 'fixture-new-two' }], skipped: 4,
+  });
+  expect(onOk).toHaveBeenCalledTimes(2);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it('CG-013 envelope mismatch still throws ExternalDataError', async () => {
+  const { cg, clock, onOk, onError, onSchemaIssue } = harness(() => Response.json({ data: 'invalid-array' }));
+
+  await expect(cg.newPools(1)).rejects.toBeInstanceOf(ExternalDataError);
+  expect(onSchemaIssue).toHaveBeenCalledExactlyOnceWith('newPools', { path: ['data'], value: 'invalid-array' });
+  expect(onError).toHaveBeenCalledExactlyOnceWith('coingecko', clock.now(), expect.stringMatching(/schema/));
+  expect(onOk).not.toHaveBeenCalled();
+});
+
+it('CG-013 smoke schema diagnostics expose only safe paths and offending values', () => {
+  const format = (path: PropertyKey[], value: unknown) => JSON.parse(formatSchemaIssue({ path, value }, 'fixture-auth-value'));
+
+  expect(format(['data', 0, 'attributes', 'reserve_in_usd'], null)).toEqual({
+    path: ['data', 0, 'attributes', 'reserve_in_usd'], value: null,
+  });
+  expect(format(['data'], { headers: { authorization: 'fixture-auth-value' } })).toEqual({ path: ['data'], value: '[object]' });
+  expect(format(['data', 'https://example.invalid/private'], 'fixture-auth-value')).toEqual({
+    path: ['data', '[redacted]'], value: '[redacted]',
+  });
+  expect(format(['authorization'], 'Bearer another-fixture-value')).toEqual({ path: ['[redacted]'], value: '[redacted]' });
+  expect(format(['missing'], undefined)).toEqual({ path: ['missing'], value: '[missing]' });
 });

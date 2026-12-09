@@ -30,16 +30,18 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 ## §3 CoinGecko client — B03
 <a id="s3"></a>
 - CG-001 (U): sends `x-cg-pro-api-key` and the base URL from config — [03 §4.1](03-Contracts.md#s4_1)
-- CG-002 (U): `trendingPools` parses the fixture into `PoolRecord[]` with token symbol, name and decimals from `included`, and strips `solana_` prefixes
+- CG-002 (U): `trendingPools` returns `{ pools, skipped }` with token symbol, name and decimals from `included`, and strips `solana_` prefixes
 - CG-003 (U): numbers as strings or numbers both parse to Decimal; a null `price_change_percentage.h24` becomes null
 - CG-004 (U): `poolsMulti` splits more than 30 addresses into batches
 - CG-005 (U): `poolOhlcv` returns candles sorted oldest first
 - CG-006 (U): `tokenPrices` batches by `CG_PRICE_BATCH` and maps a missing or null price to null
 - CG-007 (U): `solMarketChart3d` returns `[Date, Decimal][]`
-- CG-008 (U): a shape mismatch throws `ExternalDataError` and reports the failure to health
+- CG-008 (U): a response envelope mismatch throws `ExternalDataError` and reports the failure to health
 - CG-009 (U): every call goes through the limiter
 - CG-010 (U): source health writes both timestamps, redacts errors, and marks missing or old successes stale
 - CG-011 (U): the in-memory CoinGecko fake implements the client interface with configurable data and failures
+- CG-012 (U): newPools skips invalid items and keeps valid ones
+- CG-013 (U): envelope mismatch still throws ExternalDataError
 
 ## §4 Jupiter and Solana clients — B04
 <a id="s4"></a>

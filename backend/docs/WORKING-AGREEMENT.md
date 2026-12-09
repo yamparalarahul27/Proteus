@@ -14,9 +14,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - The root checks are still green.
 - Both smoke scripts have printed real responses and `03-Contracts.md` §4 matches them.
 
-**Status:** in progress. B00–B03 are done. The live CoinGecko smoke run is pending.
+**Status:** in progress. B00–B03 are done. The live CoinGecko smoke run passed.
 
 **Finished so far:**
+- B03 follow-up added per-pool validation, safe smoke diagnostics, and live verification of the 30-mint price batch
 - B03 typed CoinGecko client, source health, local fixtures and fake, and the CoinGecko smoke command
 - B02 exact money conversion and formatting, system and fake clocks, token bucket, HTTP JSON helpers, and prefixed ULIDs
 - B01 typed config, PostgreSQL migration and seeds, and append-only journal with caller-supplied timestamps
@@ -30,10 +31,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - [x] B01 config, migrations, seed, journal
 - [x] B02 core libs and fakes
 - [x] B03 CoinGecko client and smoke command
-- [ ] Owner runs the live CoinGecko smoke command and checks the response against §4.1 of `03-Contracts.md`
+- [x] Run the live CoinGecko smoke command and check the response against §4.1 of `03-Contracts.md`
 - [ ] B04 Jupiter and RPC clients, then run `smoke:jupiter`
 
-**Next step:** owner runs `npm run smoke:coingecko --prefix backend`. The next build prompt is `backend/docs/prompts/B04-jupiter-rpc-clients.md`.
+**Next step:** run `backend/docs/prompts/B04-jupiter-rpc-clients.md` in a fresh session.
 
 ## Status by prompt
 
@@ -42,7 +43,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B00 Backend package | done | 2026-12-09 | SETUP-001 (3 unit, 1 integration) | Backend gates and root checks passed |
 | B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–004 | 17 new tests passed, local `ltl` migrated and seeded |
 | B02 Core libs | done | 2026-12-09 | LIB-001–007 (25 unit) | All backend gates passed |
-| B03 CoinGecko client | done | 2026-12-09 | CG-001–011 (22 unit) | All backend gates passed. Owner live smoke pending. |
+| B03 CoinGecko client | done | 2026-12-09 | CG-001–013 (26 unit) | Backend gates and live smoke passed with 30 of 30 mints priced. |
 | B04 Jupiter + RPC | not started | | | Smoke test pending |
 | B05 Discovery | not started | | | |
 | B06 Screen | not started | | | |
@@ -62,6 +63,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B03 follow-up verified per-pool recovery on fixtures and confirmed the live 30-mint batch.
 - 2026-12-09 — B03 CoinGecko client and source health. Backend gates and a fixture-based smoke dry run passed.
 - 2026-12-09 — B02 core libraries and shared fake clock. All backend gates passed.
 - 2026-12-09 — B01 follow-up verified injected journal timestamps and UTC day lookup.
@@ -70,14 +72,13 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
-- [ ] Set `COINGECKO_API_KEY` in `backend/.env` and run `npm run smoke:coingecko --prefix backend`. Check `pools/multi` and the 30-mint price batch against the contract.
 - [ ] Set `SOLANA_RPC_URL` and, optionally, `JUPITER_API_KEY` in `backend/.env` before the B04 smoke run. The file is ignored by Git.
 - [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
 
 ## Decisions not covered by the docs
 
 - B03 throttles each batch and retry. Pool responses require included metadata for each base token. Health returns all three sources and preserves the timestamps of the latest success and latest error independently. Missing sources start stale.
-- The smoke command validates only CoinGecko config. It reports a 30-mint batch when the pool lists supply 30 distinct mints and the configured batch limit permits a single request of that size.
+- The smoke command validates only CoinGecko config. It uses two trending pages and up to five new-pool pages to collect distinct mints. It reports a smaller request as successful when it returns prices while keeping the 30-mint target unverified.
 - B02 queues token acquisitions in call order and gives fractional rates a bucket that can hold at least one token. HTTP timeouts cover each attempt through body reads and end the request. `Retry-After` seconds set a minimum delay alongside exponential backoff.
 - B01 seeded the seven mint addresses specified in the B05 prompt to preserve the correct defaults on future seed runs. Missing known settings throw `ConfigError`.
 - Journal `at` comes from the injected clock (JRN-004). Reads paginate after `fromSeq`, keep database sequence IDs as strings, and use UTC for daily boundaries.
@@ -87,6 +88,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B03 pool validation and live smoke
+
+- **Changed** CoinGecko `client.ts`, `schemas.ts`, and new `pools.ts` and `diagnostics.ts`, plus `scripts/smoke-coingecko.ts` and `test/fakes/fake-coingecko.ts`. Pool lists now return `{ pools, skipped }`. CoinGecko stays healthy when the envelope parses.
+- **Tests** CG-012 (2) and CG-013 (2) passed using `new-pools-partial.json` and malformed-envelope inputs. Offline smoke verified both 30-mint and 24-mint reporting.
+- **Gates and live** Backend gates passed with 62 unit and 10 integration tests, 0 skipped or todo. Diagnostic probes found no schema issues across new-pool pages 1–5. The final live run accepted 20 new pools with 0 skips, returned 30 pools from `pools/multi`, and priced 30 of 30 mints in one request.
+- **Docs** Updated `03-Contracts.md` §4.1 and `07-TDD.md` §3. The earlier live schema mismatch did not reproduce and its cause remains unknown. No new environment variables or B03 blockers. B04 is next.
 
 ### 2026-12-09 · Codex · B03 CoinGecko client and source health
 

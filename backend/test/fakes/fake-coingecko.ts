@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js';
-import type { Candle, CoinGecko, PoolRecord, Timeframe } from '../../src/data/coingecko/client.js';
+import type { Candle, CoinGecko, PoolList, PoolRecord, Timeframe } from '../../src/data/coingecko/client.js';
 
 export class FakeCoinGecko implements CoinGecko {
   private readonly trending = new Map<number, PoolRecord[]>();
@@ -42,24 +42,24 @@ export class FakeCoinGecko implements CoinGecko {
     if (this.error) throw this.error;
   }
 
-  async trendingPools(page: number): Promise<PoolRecord[]> {
+  async trendingPools(page: number): Promise<PoolList> {
     this.checkError();
-    return [...this.trending.get(page) ?? []];
+    return { pools: [...this.trending.get(page) ?? []], skipped: 0 };
   }
 
-  async newPools(page: number): Promise<PoolRecord[]> {
+  async newPools(page: number): Promise<PoolList> {
     this.checkError();
-    return [...this.recent.get(page) ?? []];
+    return { pools: [...this.recent.get(page) ?? []], skipped: 0 };
   }
 
-  async poolsMulti(addresses: readonly string[]): Promise<PoolRecord[]> {
+  async poolsMulti(addresses: readonly string[]): Promise<PoolList> {
     this.checkError();
     const pools: PoolRecord[] = [];
     for (const address of addresses) {
       const pool = this.pools.get(address);
       if (pool) pools.push(pool);
     }
-    return pools;
+    return { pools, skipped: 0 };
   }
 
   async poolOhlcv(pool: string, timeframe: Timeframe, limit: number): Promise<Candle[]> {

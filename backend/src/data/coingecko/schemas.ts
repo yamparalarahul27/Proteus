@@ -5,40 +5,47 @@ const decimal = z.union([z.number(), z.string().trim().regex(/^[+-]?(?:\d+(?:\.\
   .transform(d)
   .refine((value) => value.isFinite());
 const natural = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.int().nonnegative());
-const relationship = z.object({ data: z.object({ id: z.string().min(1) }) });
+const identifier = z.string().trim().min(1);
+const relationship = z.object({ data: z.object({ id: identifier.refine((id) => id !== 'solana_') }) });
+const optionalValue = z.unknown().optional();
 
 function epochDate(msPerUnit: number) {
   return natural.transform((time) => new Date(time * msPerUnit)).refine((date) => Number.isFinite(date.getTime()));
 }
 
-const pool = z.object({
+export const poolItemSchema = z.object({
   attributes: z.object({
-    address: z.string().min(1),
-    name: z.string(),
+    address: identifier,
+    name: optionalValue,
     pool_created_at: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
-    reserve_in_usd: decimal,
-    base_token_price_usd: decimal,
-    volume_usd: z.object({ h24: decimal }),
-    price_change_percentage: z.object({ h24: decimal.nullable() }),
+    reserve_in_usd: decimal.refine((value) => value.gte(0)),
+    base_token_price_usd: decimal.refine((value) => value.gt(0)),
+    volume_usd: optionalValue,
+    price_change_percentage: optionalValue,
   }),
-  relationships: z.object({ base_token: relationship, quote_token: relationship, dex: relationship }),
+  relationships: z.object({ base_token: relationship, quote_token: optionalValue, dex: optionalValue }),
 });
 
-const includedToken = z.object({
+export const includedResourceSchema = z.object({ type: z.string() });
+
+export const includedTokenSchema = z.object({
   type: z.literal('token'),
   attributes: z.object({
-    address: z.string().min(1),
+    address: identifier,
     symbol: z.string(),
     name: z.string(),
-    decimals: natural.nullable(),
+    decimals: optionalValue,
   }),
 });
 
-const otherResource = z.object({ type: z.string().refine((type) => type !== 'token') });
+export const poolNameSchema = z.string().nullish();
+export const poolMetricSchema = z.object({ h24: decimal.nullish() }).nullish();
+export const optionalRelationshipSchema = relationship.nullish();
+export const tokenDecimalsSchema = natural.nullish();
 
-export const poolsSchema = z.object({
-  data: z.array(pool),
-  included: z.array(z.union([includedToken, otherResource])).default([]),
+export const poolsEnvelopeSchema = z.object({
+  data: z.array(z.unknown()),
+  included: z.array(z.unknown()).default([]),
 });
 
 export const poolOhlcvSchema = z.object({
