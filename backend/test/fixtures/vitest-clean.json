@@ -1,0 +1,10 @@
+{
+  "numTotalTests": 1,
+  "numPassedTests": 1,
+  "numFailedTests": 0,
+  "numPendingTests": 0,
+  "numTodoTests": 0,
+  "testResults": [
+    { "assertionResults": [{ "title": "passing test", "status": "passed" }] }
+  ]
+}
