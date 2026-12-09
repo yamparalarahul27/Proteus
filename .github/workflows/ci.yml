@@ -30,3 +30,36 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL_TEST: postgres://ltl:ltl@127.0.0.1:5434/ltl_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ltl
+          POSTGRES_PASSWORD: ltl
+          POSTGRES_DB: ltl_test
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ltl -d ltl_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
+      - name: Run backend gates
+        run: npm --prefix backend run gates
