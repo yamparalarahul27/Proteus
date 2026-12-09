@@ -1,0 +1,196 @@
+# Lifecycle — startup, jobs, flows
+
+## §1 Process and scheduler
+<a id="s1"></a>
+
+### §1.1 Startup (`main.ts`, B12)
+<a id="s1_1"></a>
+
+1. Parse env ([04 §1](04-Config.md#s1)). On error, exit 1 with the variable name.
+2. Connect to Postgres, run migrations, and seed (`ON CONFLICT DO NOTHING`).
+3. Build the clients (CoinGecko, Jupiter, RPC, Telegram or a no-op), the repositories and the modules, all injected.
+4. Start the API (REST + WS) on `PORT`.
+5. Start the scheduler. It runs `discovery` once right away, then `regime`, then normal timing. Books never run before the first screen and regime have finished.
+6. Log `{"msg":"ready"}` with the version and mode flags (`auto_mode_enabled`, `proof_enabled`, `telegram_enabled`). Never log secrets.
+
+### §1.2 Shutdown
+<a id="s1_2"></a>
+
+On SIGTERM or SIGINT: stop scheduling new job runs, wait up to 20 s for running jobs, close WS clients (code 1001), close the HTTP server, end the DB pool, exit 0.
+
+### §1.3 Scheduler rules (`scheduler/scheduler.ts`)
+<a id="s1_3"></a>
+
+| Job | Timing | Module |
+|---|---|---|
+| `discovery` (then `screen`) | every `discovery_interval_sec` | §2.1–2.2 |
+| `regime` | every `regime_interval_sec` | §2.3 |
+| `books` | slots at `HH:{offset}` UTC where `HH % book_interval_hours == 0` | §2.4 |
+| `positions` | every `positions_interval_sec` | §2.6 |
+| `signal-expiry` | every `signal_expiry_interval_sec` | §3.4 |
+| `reconcile` | every 15 s while any signal is `submitted` | §3.3 |
+| `proof` | daily at `proof_time_utc` for the previous UTC day | §2.7 |
+
+Rules:
+
+- **One run at a time per job.** If a run is still going when the next is due, skip the new one and log at debug level.
+- **Errors never crash the process.** Catch them, journal `JOB_FAILED { job, error: message }`, and continue.
+- **Book slots are idempotent.** `book_runs (book_id, slot)` is unique. After a restart, a slot that already ran is skipped. A slot missed by less than 30 minutes is run once on startup; older missed slots are skipped.
+- **Testability:** the scheduler uses the injected clock. `runDue(now)` is exported so tests step time with `FakeClock`.
+
+## §2 Jobs
+<a id="s2"></a>
+
+### §2.1 Discovery (B05)
+<a id="s2_1"></a>
+
+1. Fetch `trending_pages` pages of trending pools and `new_pages` pages of new pools. Record each pool's trending rank (1-based, across pages).
+2. Keep pools on Solana whose base token is not in `excluded_mints`. Upsert the tokens (setting `last_seen_at = now`) and pools. Clear `trending_rank` on pools not trending in this run.
+3. Refresh tracked pools: the main pool of every token with `last_seen_at ≥ now − track_days`, fetched with `poolsMulti` in batches of 30. Update liquidity, volume, price, change and `updated_at`.
+4. Set each token's `main_pool` to its highest-liquidity pool.
+5. Read the authorities: for tokens with `authority_checked_at` null or older than `screen_authority_recheck_hours`, call `getMintInfo`. Store the decimals and authorities. Per-token failures leave them unchanged, and the screen will say `AUTHORITY_UNKNOWN`.
+6. Mark `coingecko` (and `rpc` if any mint read succeeded) healthy. Journal `DISCOVERY_RUN`.
+7. If a CoinGecko call fails, the whole run fails (`JOB_FAILED`), and `source_health.coingecko` records the error. Data from earlier runs stays.
+
+### §2.2 Screen (B06)
+<a id="s2_2"></a>
+
+Runs right after a successful discovery.
+
+1. Create a `screen_runs` row.
+2. Fetch aggregated prices for all tracked tokens (`tokenPrices`, batched).
+3. Apply [06 §1](06-Strategies-and-Risk.md#s1) to each tracked token and insert the `screen_results`.
+4. Journal `SCREEN_RUN`.
+
+### §2.3 Regime (B07)
+<a id="s2_3"></a>
+
+1. Fetch `solMarketChart3d`.
+2. Take the latest screen run's passed tokens.
+3. Apply [06 §2](06-Strategies-and-Risk.md#s2), insert the snapshot, and journal `REGIME_CHANGED` if the state changed. Broadcast `regime.changed` on a change.
+
+If there is no screen run yet, the regime is `RISK_OFF` with a breadth count of 0.
+
+### §2.4 Book run (B08 + B09 + B10)
+<a id="s2_4"></a>
+
+For each enabled book, in id order:
+
+1. Insert `book_runs(book_id, slot)`. On a conflict, stop: this slot already ran.
+2. **Load candles.** For each passed token's main pool, load day candles (`limit = 30`) from the `candles` table. Re-fetch from CoinGecko when there is no stored candle for yesterday (UTC), then upsert. Today's partial candle is never stored. Skip this step for `trending-control`.
+3. Build the `RecipeInput` and run the recipe ([06 §3](06-Strategies-and-Risk.md#s3)).
+4. Go through the candidates in order, for each target, until the book is out of slots or the list ends:
+   - **Paper** (always): run the entry checks ([06 §4.2](06-Strategies-and-Risk.md#s4_2)) with paper risk, then a paper fill (§2.5).
+   - **Alert** (if `live_mode='alert'`): for each wallet subscribed to the book, run the checks with live risk scoped to that wallet (steps 1–6 only; the quote happens at prepare). If they pass, create a buy signal (§3.1).
+   - **Auto** (if `live_mode='auto'` and `AUTO_MODE_ENABLED`): run the checks with live risk, then an auto fill (§4).
+5. Update `book_runs` counts and journal `BOOK_RUN`.
+
+### §2.5 Paper fill (B10)
+<a id="s2_5"></a>
+
+1. Quote USDC → token at the notional (already done in check 7, so reuse that quote).
+2. Apply the buy maths ([06 §4.3](06-Strategies-and-Risk.md#s4_3)).
+3. In one transaction: insert the position (`mode='paper'`, `status='open'`, with the stop and trail params copied from the candidate), insert the fill (`tx_signature` null), and journal `ENTRY_FILLED`.
+4. Broadcast `position.opened` and notify Telegram.
+
+### §2.6 Position manager (B10)
+<a id="s2_6"></a>
+
+1. Load all `open` and `closing` positions. Fetch prices for their mints in one batched `tokenPrices` call.
+2. For `open` positions, apply [06 §5](06-Strategies-and-Risk.md#s5). Save the price, high and trail updates. Broadcast `position.updated` only when the price moved by ≥ 0.1% or the trail or status changed.
+3. For `closing` positions, by mode:
+   - **Paper:** quote token → USDC for `qty_raw`. Apply the sell maths. In one transaction: close the position, insert the fill, and journal `EXIT_FILLED`. Broadcast `position.closed` and notify. On a quote failure, journal `EXIT_RETRY`.
+   - **Auto:** §4.2.
+   - **Alert:** if there is no live sell signal for this position, create one (§3.1).
+
+### §2.7 Daily proof (B13)
+<a id="s2_7"></a>
+
+1. If `PROOF_WALLET_SECRET` is absent, log `proof disabled` once and do nothing.
+2. If `daily_proofs` already has D with status `posted`, stop.
+3. Compute the hash ([06 §6.2](06-Strategies-and-Risk.md#s6)) and upsert the row as `pending`.
+4. Send the memo. On success, set `posted` and the signature, journal `PROOF_POSTED`, broadcast it and notify. On failure, set `failed` and retry at the next hourly check: the proof job also runs hourly for any `failed` or `pending` day in the last 3 days.
+
+## §3 Alert mode (B14)
+<a id="s3"></a>
+
+### §3.1 Signal creation
+<a id="s3_1"></a>
+
+- **Buy signal:** `notional_usd` from live sizing, `reason` = recipe id, `expires_at = now + signal_ttl_min`.
+- **Sell signal:** `position_id` set, `reason` = exit reason.
+
+Both journal `SIGNAL_CREATED`, broadcast `signal.created` to that wallet, and notify Telegram. A wallet has at most one live (`pending`, `prepared` or `submitted`) signal per (book, token, side).
+
+### §3.2 Prepare and submit
+<a id="s3_2"></a>
+
+**Prepare** (`POST /api/signals/:id/prepare`, by the signal's wallet only):
+
+1. The signal must be `pending` or `prepared` and not expired.
+2. For a buy, re-run entry checks 1–8 with live risk for that wallet. For a sell, skip the checks.
+3. Call `quote(…, taker = wallet)`. A buy uses `notional_usd` in USDC; a sell uses the position's `qty_raw`.
+4. Save `request_id`, `quote_in_raw`, `quote_out_raw` and `quote_impact_pct`, and set the status to `prepared`. Return `PreparedSignal`.
+
+**Submit** (`POST /api/signals/:id/submit`):
+
+1. The signal must be `prepared`, and the `request_id` must match.
+2. `sig = signatureOf(signed_transaction)`. Check that the transaction's fee payer is the signal's wallet; otherwise return 403.
+3. Save `tx_signature = sig` and set the status to `submitted`. Commit this **before** calling Jupiter.
+4. Call `execute`.
+   - `Success`: apply the fill maths with the result amounts and open or close the position (`mode='alert'`, `wallet` set) with a fill carrying `tx_signature`. Set the signal to `filled`, journal, broadcast and notify.
+   - `Failed`: set the signal to `failed` (journal `SIGNAL_FAILED`). A sell's position stays `closing`, so a new sell signal is issued.
+   - **Timeout or network error:** leave it `submitted` and return 202 `{ signal }`. Reconcile decides.
+
+### §3.3 Reconcile
+<a id="s3_3"></a>
+
+For each `submitted` signal, call `getSignatureStatus(tx_signature)`:
+
+- `confirmed` or `finalized` with no error: treat it as `Success`, using `quote_in_raw`, `quote_out_raw` and `quote_impact_pct` saved on the signal at prepare.
+- An error: `failed`.
+- Not found after 90 s from `updated_at`: `failed` with `reject_reason='NOT_LANDED'`.
+
+### §3.4 Expiry and skip
+<a id="s3_4"></a>
+
+- `pending` or `prepared` signals past `expires_at` become `expired` (journal it and broadcast `signal.updated`).
+- Skip sets `skipped`.
+- For a sell, the position stays `closing`, and §2.6 issues a fresh sell signal on the next tick.
+
+## §4 Auto mode (B15)
+<a id="s4"></a>
+
+Auto mode is only active when `AUTO_MODE_ENABLED=true` and `AUTO_WALLET_SECRET` is set. Otherwise every auto path is a no-op, logged once.
+
+### §4.1 Entry
+<a id="s4_1"></a>
+
+1. Run the entry checks with live risk (book-scoped, `wallet = burner address`).
+2. Check balances: SOL ≥ `auto_min_sol_lamports` and USDC ≥ notional. Otherwise reject with `INSUFFICIENT_BALANCE`.
+3. `quote(…, taker = burner)`, sign the transaction with the burner signer, `sig = signatureOf`. Persist a `submitted` signal row (side `buy`, wallet = burner) for crash safety, then call `execute`.
+4. Apply the same outcomes and reconcile rules as §3.2–3.3. The position has `mode='auto'`.
+
+### §4.2 Exit
+<a id="s4_2"></a>
+
+A `closing` auto position sells `qty_raw` with the same quote, sign and execute flow. If a submitted sell signal already exists for the position, don't create another one; reconcile handles it.
+
+### §4.3 Kill switch
+<a id="s4_3"></a>
+
+`POST /api/admin/kill-switch {on:true}`:
+
+1. Set the setting and journal `KILL_SWITCH`.
+2. Every open auto position gets `exit_reason='KILL'` and is set to `closing` immediately.
+3. The position manager sells them on its next tick.
+
+New entries in every mode are blocked by check 1.
+
+## §5 Source health
+<a id="s5"></a>
+
+- Every client call reports success or failure to `data/health.ts`, which upserts `source_health`.
+- `stale` = `last_ok_at` is null or older than `stale_after_sec`.
+- `Health.status` = `ok` when no source is stale; otherwise `degraded`.
+- Broadcast `health.changed` when `status` or any source's `stale` value flips.

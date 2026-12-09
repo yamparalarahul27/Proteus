@@ -1,0 +1,187 @@
+# TDD Checklist
+
+Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test first (RED), then the code (GREEN). U = unit test, I = integration test (test DB). A prompt is done only when all its IDs pass and the gates are green.
+
+## §1 Setup and config — B00, B01
+<a id="s1"></a>
+- SETUP-001 (U): `npm run gates` script exists and fails when any step fails or any test is skipped — [01 §7](01-Conventions.md#s7)
+- CFG-001 (U): env parse fails with `ConfigError` naming a missing required variable and never printing its value — [04 §1](04-Config.md#s1)
+- CFG-002 (U): `WEB_ORIGIN` parses a comma-separated list; `AUTO_MODE_ENABLED` accepts only `true`/`false`
+- CFG-003 (U): `AUTO_MODE_ENABLED=true` without `AUTO_WALLET_SECRET` fails startup
+- CFG-004 (I): settings seed inserts every default in [04 §2](04-Config.md#s2) and doesn't overwrite existing rows
+- CFG-005 (I): `getSettings` returns typed values; a wrong JSON type throws `ConfigError`
+- DB-001 (I): migrations apply in order, are recorded in `schema_migrations`, and a second run is a no-op — [02 §1](02-Data-Models.md#s1)
+- DB-002 (I): the three books are seeded with the params in [06 §3](06-Strategies-and-Risk.md#s3)
+- JRN-001 (I): `journal.append(tx, kind, …)` inserts inside the caller's transaction; a rollback removes it
+- JRN-002 (I): UPDATE and DELETE on `journal` raise an error
+- JRN-003 (U): payload sanitizer rejects keys named `secret`, `token`, `signed_transaction` and `private_key`
+
+## §2 Core libs — B02
+<a id="s2"></a>
+- LIB-001 (U): `toRaw` / `fromRaw` round-trip for decimals 0, 6 and 9 with no float error
+- LIB-002 (U): `fmtUsd` gives 2 dp; `fmtPrice` gives ≤ 10 significant digits with no exponent notation
+- LIB-003 (U): limiter allows N per minute and waits after that (fake clock)
+- LIB-004 (U): `getJson` retries 429 and 5xx with backoff, honors `Retry-After`, doesn't retry 4xx, and times out
+- LIB-005 (U): POST isn't retried unless `retryPost: true`
+- LIB-006 (U): `FakeClock.advance` and `set` work
+
+## §3 CoinGecko client — B03
+<a id="s3"></a>
+- CG-001 (U): sends `x-cg-pro-api-key` and the base URL from config — [03 §4.1](03-Contracts.md#s4_1)
+- CG-002 (U): `trendingPools` parses the fixture into `PoolRecord[]` with token symbol, name and decimals from `included`, and strips `solana_` prefixes
+- CG-003 (U): numbers as strings or numbers both parse to Decimal; a null `price_change_percentage.h24` becomes null
+- CG-004 (U): `poolsMulti` splits more than 30 addresses into batches
+- CG-005 (U): `poolOhlcv` returns candles sorted oldest first
+- CG-006 (U): `tokenPrices` batches by `CG_PRICE_BATCH` and maps a missing or null price to null
+- CG-007 (U): `solMarketChart3d` returns `[Date, Decimal][]`
+- CG-008 (U): a shape mismatch throws `ExternalDataError` and reports the failure to health
+- CG-009 (U): every call goes through the limiter
+
+## §4 Jupiter and Solana clients — B04
+<a id="s4"></a>
+- JUP-001 (U): `quote` builds the `/order` URL with mints, amount, `slippageBps` and an optional `taker`; adds `x-api-key` when set — [03 §4.2](03-Contracts.md#s4_2)
+- JUP-002 (U): price impact is read from `priceImpactPct` or `priceImpact` and normalized to percent (fraction × 100 when < 1 and the field is a fraction; see the smoke result)
+- JUP-003 (U): `transaction` is present only when a taker is given
+- JUP-004 (U): `execute` posts `{signedTransaction, requestId}`, is never retried, and maps `Success` / `Failed`
+- JUP-005 (U): an `execute` timeout throws `ExecuteTimeoutError` (distinct from `Failed`)
+- RPC-001 (U): `getMintInfo` parses decimals and authorities; null means revoked — [03 §4.3](03-Contracts.md#s4_3)
+- RPC-002 (U): `signatureOf` returns the base58 first signature of a signed transaction (fixture made with a test keypair)
+- RPC-003 (U): `feePayerOf` returns the transaction's fee payer
+- RPC-004 (U): `getSignatureStatus` maps confirmed, finalized, error and not found
+
+## §5 Discovery — B05
+<a id="s5"></a>
+- DISC-001 (I): trending plus new pools upsert tokens and pools; `trending_rank` is set across pages and cleared for pools no longer trending — [05 §2.1](05-Lifecycle.md#s2_1)
+- DISC-002 (I): excluded mints are not stored
+- DISC-003 (I): tracked tokens (`last_seen_at` within `track_days`) are refreshed through `poolsMulti`; older ones aren't
+- DISC-004 (I): `main_pool` is the highest-liquidity pool
+- DISC-005 (I): mint info is read when unchecked or stale; a per-token RPC failure leaves the old values
+- DISC-006 (I): a CoinGecko failure journals `JOB_FAILED`, records `source_health`, and keeps earlier data
+- DISC-007 (I): `DISCOVERY_RUN` is journalled with counts
+
+## §6 Screen — B06
+<a id="s6"></a>
+- SCR-001 (U): each of the 10 reason codes fails alone with the matching input — [06 §1](06-Strategies-and-Risk.md#s1)
+- SCR-002 (U): several failures return all reasons in table order
+- SCR-003 (U): `PRICE_GAP` is skipped when `NO_PRICE`
+- SCR-004 (U): boundary values (exactly at a minimum) pass
+- SCR-005 (I): a screen run stores results for every tracked token and journals `SCREEN_RUN`
+
+## §7 Regime and candles — B07
+<a id="s7"></a>
+- REG-001 (U): `RISK_ON` only when SOL is above its 3-day average, breadth count ≥ min, and breadth > min pct — [06 §2](06-Strategies-and-Risk.md#s2)
+- REG-002 (U): breadth exactly 50% is `RISK_OFF`; a count below the minimum is `RISK_OFF`
+- REG-003 (I): a snapshot is saved every run; `REGIME_CHANGED` is journalled and broadcast only on a change
+- REG-004 (I): no screen run yet gives `RISK_OFF` with a count of 0
+- CAN-001 (I): candles are fetched when missing or stale, upserted, and the partial current day is dropped
+- CAN-002 (I): fresh candles aren't refetched
+
+## §8 Books — B08
+<a id="s8"></a>
+- BOOK-001 (U): `avgDailyRangePct`, `changePct` and `avgVolume` return correct values and null when data is short
+- BOOK-002 (U): Calm Rise returns `[]` in `RISK_OFF`; keeps the calmest third (ceil); requires price > 3-day mean; ranks calmest first — [06 §3.1](06-Strategies-and-Risk.md#s3_1)
+- BOOK-003 (U): Steady Climber keeps only tokens up over 1 day and 7 days with volume above average; ranks by 7-day change — [06 §3.2](06-Strategies-and-Risk.md#s3_2)
+- BOOK-004 (U): Trending Control ignores the regime and returns the top N by rank — [06 §3.3](06-Strategies-and-Risk.md#s3_3)
+- BOOK-005 (U): candidates carry the stop and trail params from the book params
+- BOOK-006 (I): a book run is idempotent per slot (second call does nothing) — [05 §2.4](05-Lifecycle.md#s2_4)
+- BOOK-007 (I): the runner stops at free slots and writes `book_runs` counts and `BOOK_RUN`
+- BOOK-008 (U): slot calculation for `book_interval_hours` 4 and 1, offset 5 minutes, across midnight UTC
+
+## §9 Risk — B09
+<a id="s9"></a>
+- RISK-001 (U): sizing gives $625 for paper at 8% and $25 for live at 8%; rounds down to cents — [06 §4.1](06-Strategies-and-Risk.md#s4_1)
+- RISK-002 (U): paper below the minimum is `TOO_SMALL`; live is raised to the minimum
+- RISK-003 (U): a pot cap below the minimum is `POT_FULL`; otherwise the size is capped
+- RISK-004 (U): checks run in the exact order; the first failure is the code returned — [06 §4.2](06-Strategies-and-Risk.md#s4_2)
+- RISK-005 (U): `STALE_DATA` when any source is null or older than `stale_after_sec`
+- RISK-006 (I): `LOSS_BRAKE` uses realized PnL of positions closed today (UTC) in that book and mode (and wallet for alert); journals `LOSS_BRAKE_TRIPPED` once per day
+- RISK-007 (U): `IMPACT_TOO_HIGH` above the cap; exactly at the cap passes
+- RISK-008 (I): every reject journals `RISK_REJECT` with the code; `NO_SLOT` and `LOSS_BRAKE` end the run
+
+## §10 Paper execution and positions — B10
+<a id="s10"></a>
+- PAPER-001 (U): buy maths gives qty, cost (with fee) and entry price; sell maths gives proceeds (minus fee), exit price and PnL — [06 §4.3](06-Strategies-and-Risk.md#s4_3)
+- PAPER-002 (I): a paper entry inserts the position, the fill and `ENTRY_FILLED` in one transaction; a failure inserts nothing
+- PAPER-003 (I): the unique index blocks a second open position in the same token, book, mode and wallet
+- POS-001 (U): the high price only rises; the trail arms at the trigger and only moves up — [06 §5](06-Strategies-and-Risk.md#s5)
+- POS-002 (U): exit priority is KILL (auto), then TRAIL, then STOP, then TIME
+- POS-003 (U): `trail_trigger_pct=0` never arms
+- POS-004 (I): a stop hit makes the position `closing`, then the paper sell closes it with the fill, PnL and `EXIT_FILLED`
+- POS-005 (I): a sell-quote failure journals `EXIT_RETRY` and keeps `closing`; the next tick closes it
+- POS-006 (I): a missing price keeps the last price; `TIME` still applies
+- POS-007 (I): prices for all open mints come from one batched call per tick (≤ batch size)
+
+## §11 Scorecard, API, WebSocket — B11
+<a id="s11"></a>
+- SCORE-001 (U): trades, wins, win rate, net, average, drawdown (peak − trough) and the equity curve from fixed positions — [06 §6.1](06-Strategies-and-Risk.md#s6)
+- SCORE-002 (U): no trades gives zeros, not NaN
+- API-001 (I): every §2.1 endpoint returns the exact `api.ts` shape (zod schema in the test) — [03 §2.1](03-Contracts.md#s2_1)
+- API-002 (I): pagination defaults and the 200 cap; bad query parameters give 400 `BAD_REQUEST`
+- API-003 (I): unknown id gives 404 `NOT_FOUND`; an internal error gives 500 with no stack trace
+- API-004 (I): CORS allows only `WEB_ORIGIN`
+- API-005 (I): `/api/proofs/:day/rows` returns rows whose recomputed hash equals the stored hash
+- WS-001 (I): `public` subscribers get paper position and regime events; they don't get wallet events — [03 §3](03-Contracts.md#s3)
+- WS-002 (I): ping every 25 s; bad JSON closes with 1003
+
+## §12 Scheduler and main — B12
+<a id="s12"></a>
+- SCHED-001 (U): jobs don't overlap; an overlapping tick is skipped — [05 §1.3](05-Lifecycle.md#s1_3)
+- SCHED-002 (U): a job error journals `JOB_FAILED` and the scheduler keeps running
+- SCHED-003 (U): book slots fire at the right UTC times; a slot missed by less than 30 minutes runs once at startup
+- SCHED-004 (U): books don't run before the first screen and regime finish
+- MAIN-001 (I): startup order migrate, seed, API, scheduler; shutdown closes cleanly within 20 s
+- E2E-001 (I): with fakes and a fake clock, a full day: discovery → screen → regime `RISK_ON` → Calm Rise opens a paper position → price drops → `STOP` → closed with PnL; the journal has the expected kinds in order and `/api/books` shows the scorecard
+
+## §13 Daily proof — B13
+<a id="s13"></a>
+- PROOF-001 (U): `canonical()` sorts keys recursively and is stable — [06 §6.2](06-Strategies-and-Risk.md#s6)
+- PROOF-002 (U): the hash of a known fixture equals a hard-coded expected hex; the empty day equals SHA-256 of ""
+- PROOF-003 (U): memo text format exact
+- PROOF-004 (I): a day already posted is skipped; failed and pending days in the last 3 days are retried
+- PROOF-005 (I): no `PROOF_WALLET_SECRET` means a no-op with one log line
+
+## §14 Auth and alert mode — B14
+<a id="s14"></a>
+- AUTH-001 (I): a nonce expires after 5 min and is single-use — [03 §2.2](03-Contracts.md#s2_2)
+- AUTH-002 (U): signature verification against the exact message (valid, wrong wallet, wrong message)
+- AUTH-003 (I): sessions store only `sha256(token)`; an expired token gives 401
+- AUTH-004 (I): a wallet can read and act only on its own signals and positions (403 otherwise)
+- SIG-001 (U): only the transitions in [02 §3](02-Data-Models.md#s3) are allowed
+- ALERT-001 (I): a book with `live_mode='alert'` creates one buy signal per subscribed wallet that passes checks 1–6 — [05 §3.1](05-Lifecycle.md#s3_1)
+- ALERT-002 (I): prepare re-runs the checks, saves the request id and quote, and returns a base64 transaction
+- ALERT-003 (I): submit stores the signature before `execute`; a fee payer that isn't the signal's wallet gives 403
+- ALERT-004 (I): `Success` opens an alert position with the fill and tx signature; `Failed` sets the signal to `failed`
+- ALERT-005 (I): an execute timeout leaves the signal `submitted`; reconcile confirms → filled, error → failed, not found after 90 s → failed `NOT_LANDED`
+- ALERT-006 (I): expiry and skip work; a closing alert position gets a fresh sell signal next tick
+- ALERT-007 (I): no duplicate live signal per (wallet, book, token, side)
+
+## §15 Auto mode and kill switch — B15
+<a id="s15"></a>
+- AUTO-001 (U): every auto path is a no-op unless the flag and the key are both set — [05 §4](05-Lifecycle.md#s4)
+- AUTO-002 (I): an insufficient SOL or USDC balance rejects with `INSUFFICIENT_BALANCE`
+- AUTO-003 (I): an entry signs with the burner, persists a submitted row before execute, and opens a position on success
+- AUTO-004 (I): an exit sells the full `qty_raw`; no duplicate sell while one is submitted
+- KILL-001 (I): admin kill switch on blocks all entries, marks auto positions `KILL`/`closing`, and journals it
+- KILL-002 (I): admin endpoints require `ADMIN_TOKEN` (401 otherwise)
+
+## §16 Telegram — B16
+<a id="s16"></a>
+- TG-001 (U): each template renders exactly as in [03 §4.4](03-Contracts.md#s4_4)
+- TG-002 (U): the limiter allows 20/min, queues the rest, caps the queue at 200 and drops the oldest
+- TG-003 (U): a send failure never throws to the caller
+- TG-004 (U): disabled (no token) means a no-op notifier
+
+## §17 Frontend integration — B19 (Rahul's Next.js app; `node --test`, as the repo already uses)
+<a id="s17"></a>
+- INT-001 (U): `src/lib/lab/api.ts` maps every backend response (validated with the `backend/src/contract` schemas) into the existing frontend types `Book`, `Position`, `ScreenToken` without changing those types — [03 §1](03-Contracts.md#s1)
+- INT-002 (U): exit reasons map STOP → "Stop hit", TRAIL → "Trailing stop", TIME → "Time limit", KILL → "Kill switch", MANUAL → "Manual"
+- INT-003 (U): screen reason codes map to the labels the screener already shows ("Low liquidity", "Mint authority active", "Freeze authority active", "Pool too young", "Low volume", "Price gap over 2%", …)
+- INT-004 (U): with `NEXT_PUBLIC_LAB_API_URL` unset, the app uses the existing fixtures and labels them as sample data; with it set, live data, and a failed request shows an error state, never fixtures silently
+- INT-005 (U): no CoinGecko key or backend secret is read by client code; only `NEXT_PUBLIC_LAB_API_URL` and `NEXT_PUBLIC_LAB_WS_URL`
+- INT-006: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` pass at the repo root
+
+## §18 Deploy and handoff — B17, B18
+<a id="s18"></a>
+- DEP-001 (I): the production Docker image starts, runs migrations and answers `/api/health`
+- DEP-002 (U): the frontend bundle has no `COINGECKO`, `JUPITER_API_KEY`, `SECRET` or `RPC_URL` strings (script check)
+- HAND-001: secret scan clean; README covers judges' steps; all gates green
