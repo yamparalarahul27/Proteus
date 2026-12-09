@@ -14,27 +14,28 @@ The living status of the backend. Every agent reads this first and updates it la
 - The root checks are still green.
 - Both smoke scripts have printed real responses and `03-Contracts.md` §4 matches them.
 
-**Status:** not started
+**Status:** in progress. B00 is done.
 
 **Finished so far:**
+- B00 backend package and lockfile, folder skeleton, local PostgreSQL 16, backend gates and CI job, and root config excludes
 - Architecture docs and prompts in `backend/docs/`
 - `backend/AGENTS.md`
 - Root `AGENTS.md` Long-Tail Lab section
 
 **Left to do:**
-- [ ] B00 backend package, root config excludes, CI job
+- [x] B00 backend package, root config excludes, CI job
 - [ ] B01 config, migrations, seed, journal
 - [ ] B02 core libs and fakes
 - [ ] B03 CoinGecko client, then run `smoke:coingecko`
 - [ ] B04 Jupiter and RPC clients, then run `smoke:jupiter`
 
-**Next step:** run `backend/docs/prompts/B00-repo-setup.md` in a fresh Codex session.
+**Next step:** run `backend/docs/prompts/B01-config-db-journal.md` in a fresh Codex session.
 
 ## Status by prompt
 
 | Prompt | Status | Date | Tests passing | Notes |
 |---|---|---|---|---|
-| B00 Backend package | not started | | | |
+| B00 Backend package | done | 2026-12-09 | SETUP-001 (3 unit, 1 integration) | Backend gates and root checks passed |
 | B01 Config, DB, journal | not started | | | |
 | B02 Core libs | not started | | | |
 | B03 CoinGecko client | not started | | | Smoke test pending |
@@ -57,7 +58,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
-_(none yet)_
+- 2026-12-09 — B00 backend package, PostgreSQL setup, and CI job. Backend and root checks passed locally.
 
 ## Blockers and owner actions
 
@@ -66,11 +67,18 @@ _(none yet)_
 
 ## Decisions not covered by the docs
 
-_(none yet)_
+- Local Compose publishes port 5434 on loopback. `scripts/init-test-db.sql` creates `ltl_test` during container initialization and keeps application migrations in `migrations/` for B01.
 
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B00 backend package
+
+- **Changed:** added the backend npm package and lockfile, TypeScript, ESLint and Vitest configs, folder placeholders, Compose and init SQL, gate scripts, and test fixtures. The shared contract folder has a fixture placeholder for B11. Added the backend CI job and both root excludes.
+- **Tests:** SETUP-001 passed with 3 unit tests and 1 PostgreSQL integration test, 0 skipped or todo. A bad `DATABASE_URL_TEST` failed the gates before build.
+- **Gates:** clean backend install, `db:up`, and all gates passed on Node 22.17.0. Root lint, typecheck, all 8 tests, and build passed. The root build emitted a filesystem-tracing warning in `src/lib/ops/store.ts`.
+- **Docs:** added `CONFIG.md` from `04-Config.md` and the environment example. B00 needs no owner-supplied variables. **Next:** B01 config, DB, and journal.
 
 ### 2026-12-09 · Claude (chat) · setup
 - **Changed:** added `backend/docs/` (spec and prompts B00–B19), `backend/AGENTS.md`, this file, and the Long-Tail Lab section in the root `AGENTS.md`.
