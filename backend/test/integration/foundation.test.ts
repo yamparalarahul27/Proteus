@@ -9,8 +9,11 @@ import { withTransaction } from '../../src/db/pool.js';
 import { seed } from '../../src/db/seed.js';
 import { append, listJournal, rowsForDay } from '../../src/journal/journal.js';
 import { ConfigError } from '../../src/lib/errors.js';
+import { FakeClock } from '../fakes/clock.js';
 import { createTestPool } from '../support/db-setup.js';
 import { db } from '../support/db.js';
+
+const journalClock = new FakeClock(new Date('2026-01-02T00:00:00Z'));
 
 it('DB-001 applies migrations in order, rolls back a failed migration, and reruns safely', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ltl-migrations-'));
@@ -146,7 +149,13 @@ it('DB-002 seeds three books with the documented params and preserves edits', as
 });
 
 it('JRN-001 appends inside the caller transaction and lists committed rows by sequence', async () => {
-  const input = { kind: 'BOOK_RUN', book_id: 'calm-rise', position_id: 'fixture-position', payload: { entries: 0 } };
+  const input = {
+    at: journalClock.now(),
+    kind: 'BOOK_RUN',
+    book_id: 'calm-rise',
+    position_id: 'fixture-position',
+    payload: { entries: 0 },
+  };
   const rollback = new Error('roll back journal fixture');
   await expect(withTransaction(db, async (tx) => {
     const row = await append(tx, input);
@@ -165,7 +174,11 @@ it('JRN-001 appends inside the caller transaction and lists committed rows by se
 
   const [first, second, third] = await withTransaction(db, async (tx) => {
     const first = await append(tx, input);
-    const second = await append(tx, { kind: 'JOB_FAILED', payload: { job: 'fixture', error: 'fixture' } });
+    const second = await append(tx, {
+      at: journalClock.now(),
+      kind: 'JOB_FAILED',
+      payload: { job: 'fixture', error: 'fixture' },
+    });
     const third = await append(tx, input);
     return [first, second, third] as const;
   });
@@ -192,7 +205,18 @@ it.each([
   ['UPDATE', "UPDATE journal SET kind = 'changed' WHERE seq = $1"],
   ['DELETE', 'DELETE FROM journal WHERE seq = $1'],
 ])('JRN-002 rejects %s on a journal row', async (_operation, sql) => {
-  const row = await withTransaction(db, (tx) => append(tx, { kind: 'BOOK_RUN', payload: {} }));
+  const row = await withTransaction(db, (tx) => append(tx, { at: journalClock.now(), kind: 'BOOK_RUN', payload: {} }));
   await expect(db.query(sql, [row.seq])).rejects.toThrow('journal is append-only');
   expect(await listJournal(db, { fromSeq: 0, limit: 1 })).toEqual([row]);
+});
+
+it('JRN-004 journal.at equals the injected clock time', async () => {
+  const instant = new Date('2026-01-02T03:04:05.678Z');
+  const clock = new FakeClock(instant);
+  const entry = { at: clock.now(), kind: 'BOOK_RUN', payload: { entries: 0 } };
+  const row = await withTransaction(db, (tx) => append(tx, entry));
+
+  const [stored] = await listJournal(db, { fromSeq: 0, limit: 1 });
+  expect(stored?.at).toEqual(instant);
+  expect(await rowsForDay(db, '2026-01-02')).toEqual([row]);
 });

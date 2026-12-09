@@ -17,7 +17,7 @@ The living status of the backend. Every agent reads this first and updates it la
 **Status:** in progress. B00 and B01 are done.
 
 **Finished so far:**
-- B01 typed config, PostgreSQL migration and seeds, and append-only journal
+- B01 typed config, PostgreSQL migration and seeds, and append-only journal with caller-supplied timestamps
 - B00 backend package and lockfile, folder skeleton, local PostgreSQL 16, backend gates and CI job, and root config excludes
 - Architecture docs and prompts in `backend/docs/`
 - `backend/AGENTS.md`
@@ -37,7 +37,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | Prompt | Status | Date | Tests passing | Notes |
 |---|---|---|---|---|
 | B00 Backend package | done | 2026-12-09 | SETUP-001 (3 unit, 1 integration) | Backend gates and root checks passed |
-| B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–003 | 16 new tests passed, local `ltl` migrated and seeded |
+| B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–004 | 17 new tests passed, local `ltl` migrated and seeded |
 | B02 Core libs | not started | | | |
 | B03 CoinGecko client | not started | | | Smoke test pending |
 | B04 Jupiter + RPC | not started | | | Smoke test pending |
@@ -59,6 +59,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B01 follow-up verified injected journal timestamps and UTC day lookup.
 - 2026-12-09 — B01 typed config, migration, seeds, and append-only journal. All backend gates passed.
 - 2026-12-09 — B00 backend package, PostgreSQL setup, and CI job. Backend and root checks passed locally.
 
@@ -70,13 +71,19 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Decisions not covered by the docs
 
 - B01 seeded the seven mint addresses specified in the B05 prompt to preserve the correct defaults on future seed runs. Missing known settings throw `ConfigError`.
-- Journal inserts use PostgreSQL statement time. Reads paginate after `fromSeq`, keep database sequence IDs as strings, and use UTC for daily boundaries.
+- Journal `at` comes from the injected clock (JRN-004). Reads paginate after `fromSeq`, keep database sequence IDs as strings, and use UTC for daily boundaries.
 - Integration setup migrates `ltl_test` once per run. Test resets preserve the migration ledger and truncate the application tables.
 - Local Compose publishes port 5434 on loopback. `scripts/init-test-db.sql` creates `ltl_test` during container initialization and keeps application migrations in `migrations/` for B01.
 
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B01 journal timestamps
+
+- `src/journal/journal.ts` now inserts the caller's `at` value. The journal tests pass timestamps from `test/fakes/clock.ts`.
+- JRN-004 was added to `07-TDD.md` and `test/integration/foundation.test.ts`. It failed with PostgreSQL statement time and passed with the exact fake-clock instant and UTC day lookup.
+- All backend gates passed on Node 22.17.0 with 11 unit and 10 integration cases, 0 skipped or todo. B02 is next. No new environment variables are required.
 
 ### 2026-12-09 · Codex · B01 config, DB, journal
 

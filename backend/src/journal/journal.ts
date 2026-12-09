@@ -4,6 +4,7 @@ import type { Queryable } from '../db/pool.js';
 const forbiddenPayloadKeys = new Set(['secret', 'token', 'signed_transaction', 'private_key']);
 
 interface JournalInput {
+  at: Date;
   kind: string;
   book_id?: string;
   position_id?: string;
@@ -36,9 +37,9 @@ export async function append(client: PoolClient, entry: JournalInput): Promise<J
   const payload = sanitizePayload(entry.payload);
   const { rows } = await client.query<JournalRow>(`
     INSERT INTO journal (at, kind, book_id, position_id, payload)
-    VALUES (statement_timestamp(), $1, $2, $3, $4::jsonb)
+    VALUES ($1, $2, $3, $4, $5::jsonb)
     RETURNING *
-  `, [entry.kind, entry.book_id ?? null, entry.position_id ?? null, payload]);
+  `, [entry.at, entry.kind, entry.book_id ?? null, entry.position_id ?? null, payload]);
 
   const row = rows[0];
   if (!row) throw new Error('Journal insert returned no row');

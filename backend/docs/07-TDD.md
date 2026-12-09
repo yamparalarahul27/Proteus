@@ -15,6 +15,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - JRN-001 (I): `journal.append(tx, kind, …)` inserts inside the caller's transaction; a rollback removes it
 - JRN-002 (I): UPDATE and DELETE on `journal` raise an error
 - JRN-003 (U): payload sanitizer rejects keys named `secret`, `token`, `signed_transaction` and `private_key`
+- JRN-004 (I): `journal.at` equals the injected clock time to the millisecond, and `rowsForDay` finds the row on that UTC day
 
 ## §2 Core libs — B02
 <a id="s2"></a>
