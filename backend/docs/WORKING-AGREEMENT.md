@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B06 Screen on `feat/backend-engine`.
+**Goal** — B07 Regime and candles on `feat/backend-engine`.
 
-**Status** — Done, including the review fix. The screen reads tracked tokens and fetches prices before committing the run, results, and `SCREEN_RUN` together. SCR-001–006 and all backend gates passed.
+**Status** — Done, including the quiet-pool cache fix. The regime job saves snapshots and publishes committed state changes. The daily cache reuses yesterday’s UTC candle or a newest candle fetched less than six hours ago. REG-001–004, CAN-001–003, and all backend gates passed.
 
-**Next goal** — [B07 Regime and candles](prompts/B07-regime-candles.md). Compute regime from the latest screen run and cache complete daily candles.
+**Next goal** — [B08 Books](prompts/B08-books.md). Build the recipes and book slot runner.
 
 ## Status by prompt
 
@@ -24,7 +24,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B04 Jupiter + RPC | done | 2026-12-09 | JUP-001–006, RPC-001–007 (53 unit) | Backend gates passed. Two live quotes and the BONK mint read verified. |
 | B05 Discovery | done | 2026-12-09 | DISC-001–010 (16 integration) | Fetches and RPC reads run outside transactions. The market commit and authority results have separate journal events. |
 | B06 Screen | done | 2026-12-09 | SCR-001–004 (15 unit), SCR-005–006 (5 integration) | A batched price fetch precedes the atomic run write. |
-| B07 Regime + candles | not started | | | |
+| B07 Regime + candles | done | 2026-12-09 | REG-001–002 (7 unit), REG-003–004 and CAN-001–003 (7 integration) | Committed regime transitions and complete UTC day candles with a six-hour refresh window for quiet pools. |
 | B08 Books | not started | | | |
 | B09 Risk | not started | | | |
 | B10 Paper + positions | not started | | | |
@@ -40,6 +40,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B07 follow-up avoided repeated CoinGecko requests for quiet pools whose newest stored day candle was fetched less than six hours ago.
+- 2026-12-09 — B07 added regime calculation, transactional snapshots and change events, and a UTC daily candle cache.
 - 2026-12-09 — B06 review moved tracked-token reads and CoinGecko price fetching before the screen transaction.
 - 2026-12-09 — B06 added the safety screen, transactional screen job, and repository reads for the latest run, passed tokens, and all results.
 - 2026-12-09 — B05 review restricted authority reads to tracked tokens, moved network calls outside transactions, and added RPC health and authority outcome journaling.
@@ -60,6 +62,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- The regime job uses the first snapshot as its baseline and serializes transition writes with a PostgreSQL advisory lock. An empty SOL chart raises `ExternalDataError`.
+- Regime history uses a rolling window from the injected clock, ordered oldest first. Snapshot IDs resolve timestamp ties. Candle upserts preserve rows written by newer refresh requests.
 - Latest screen run timestamp ties use the higher run ID. Passed-token reads join the token's current main pool.
 - Discovery counts distinct accepted pool addresses in each feed and counts only tracked pools actually updated. Trending keeps the first source rank when an address repeats. Main-pool liquidity ties use address order.
 - Discovery stores zero for missing volume. Missing pool text keeps the previous value when available and starts empty otherwise. RPC supplies stored token decimals.
@@ -78,6 +82,20 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B07 quiet-pool cache fix
+
+- **Changed** `src/data/candles.ts` reuses complete day candles when the newest stored day candle was fetched less than six hours ago.
+- **Tests** `test/integration/candles.test.ts` reproduced the duplicate fetch and passed CAN-003 (1). All four candle cases passed, including refresh at six hours when yesterday’s candle is missing.
+- **Gates** Lint, typecheck, 138 unit tests, 38 PostgreSQL integration tests, and build passed with zero skips or todos. The changed test passed strict TypeScript checks.
+- **Docs** Added CAN-003 to `07-TDD.md` §7 and documented the cache rule in `05-Lifecycle.md` §2.4. No new blockers or environment variables. B08 Books is next.
+
+### 2026-12-09 · Codex · B07 Regime and candles
+
+- **Changed** `src/regime/{regime,run}.ts`, `src/db/repos/regime.ts`, and `src/data/candles.ts` for Decimal calculations, transactional snapshots, post-commit broadcasts, history, and daily candle caching.
+- **Tests** `test/unit/regime.test.ts` passed REG-001 (4) and REG-002 (3). `test/integration/{regime,candles}.test.ts` passed REG-003 (2), REG-004 (1), CAN-001 (2), and CAN-002 (1).
+- **Gates** Lint, typecheck, 138 unit tests, 37 PostgreSQL integration tests, and build passed with zero skips or todos. The three new test files also passed strict TypeScript checks.
+- **Docs** Updated this agreement. B07 has no blockers or new environment variables. B08 Books is next.
 
 ### 2026-12-09 · Codex · B06 transaction review
 
@@ -131,22 +149,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Backend lint, typecheck, 102 unit and 10 integration tests, build, and zero skips or todos passed. The smoke script and new tests also passed strict TypeScript checks.
 - **Docs** `03-Contracts.md` records Jupiter's field units and RPC behavior. `07-TDD.md` records the normalization rule, balance tests and Memo builder test. `04-Config.md` and `CONFIG.md` note the default Jupiter endpoint's key requirement. No new environment variables. Live smoke is the owner's next step before B05 Discovery.
 
-### 2026-12-09 · Codex · B03 pool validation and live smoke
-
-- **Changed** CoinGecko `client.ts`, `schemas.ts`, and new `pools.ts` and `diagnostics.ts`, plus `scripts/smoke-coingecko.ts` and `test/fakes/fake-coingecko.ts`. Pool lists now return `{ pools, skipped }`. CoinGecko stays healthy when the envelope parses.
-- **Tests** CG-012 (2) and CG-013 (2) passed using `new-pools-partial.json` and malformed-envelope inputs. Offline smoke verified both 30-mint and 24-mint reporting.
-- **Gates and live** Backend gates passed with 62 unit and 10 integration tests, 0 skipped or todo. Diagnostic probes found no schema issues across new-pool pages 1–5. The final live run accepted 20 new pools with 0 skips, returned 30 pools from `pools/multi`, and priced 30 of 30 mints in one request.
-- **Docs** Updated `03-Contracts.md` §4.1 and `07-TDD.md` §3. The earlier live schema mismatch did not reproduce and its cause remains unknown. No new environment variables or B03 blockers. B04 is next.
-
-### 2026-12-09 · Codex · B03 CoinGecko client and source health
-
-- **Changed** `src/data/coingecko/{client,schemas}.ts`, `src/data/health.ts`, `src/lib/http.ts`, `src/config/env.ts`, `scripts/smoke-coingecko.ts`, and `package.json`. Added six endpoint fixtures under `test/fixtures/coingecko/` and `test/fakes/fake-coingecko.ts`.
-- **Tests** `test/unit/{coingecko,health,fake-coingecko}.test.ts` added 22 passing cases. CG-001 (2), CG-002 (2), CG-003 (5), CG-004–007 (1 each), CG-008 (3), CG-009 (1), CG-010 (3), CG-011 (2). The smoke script exercised all six methods with fake fetch in a local dry run.
-- **Gates** `npm --prefix backend run gates` passed with 58 unit and 10 integration tests, 0 skipped or todo. Typechecked the smoke script separately.
-- **Docs** `03-Contracts.md`, `04-Config.md` and `CONFIG.md` clarify the smoke check for 30 mints. `07-TDD.md` adds health and fake coverage. No new environment variables. The owner runs live smoke with the existing `COINGECKO_API_KEY`. B04 is next.
-
 ### Older sessions
 
+- 2026-12-09 · Codex · B03 follow-up added partial pool validation. CG-012–013 passed with 62 unit and 10 integration cases across the backend gates. Live smoke priced 30 of 30 mints.
+- 2026-12-09 · Codex · B03 added the CoinGecko client, health tracking, and fixture-based smoke command. CG-001–011 passed with 58 unit and 10 integration cases across the backend gates.
 - 2026-12-09 · Codex · B02 added core libraries and the shared fake clock. LIB-001–007 and backend gates passed with 36 unit and 10 integration cases.
 - 2026-12-09 · Codex · B01 verified injected journal timestamps and UTC day lookup with JRN-004. Backend gates passed with 11 unit and 10 integration cases.
 - 2026-12-09 · Codex · B01 added typed config, migrations, idempotent seeds, and the append-only journal. CFG-001–005, DB-001–002, JRN-001–003, and backend gates passed.

@@ -89,6 +89,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - REG-004 (I): no screen run yet gives `RISK_OFF` with a count of 0
 - CAN-001 (I): candles are fetched when missing or stale, upserted, and the partial current day is dropped
 - CAN-002 (I): fresh candles aren't refetched
+- CAN-003 (I): a pool fetched within 6 h is not refetched even if yesterday's candle is missing
 
 ## §8 Books — B08
 <a id="s8"></a>

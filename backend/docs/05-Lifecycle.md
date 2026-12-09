@@ -73,7 +73,7 @@ If there is no screen run yet, the regime is `RISK_OFF` with a breadth count of 
 For each enabled book, in id order:
 
 1. Insert `book_runs(book_id, slot)`. On a conflict, stop: this slot already ran.
-2. **Load candles.** For each passed token's main pool, load day candles (`limit = 30`) from the `candles` table. Re-fetch from CoinGecko when there is no stored candle for yesterday (UTC), then upsert. Today's partial candle is never stored. Skip this step for `trending-control`.
+2. **Load candles.** For each passed token's main pool, load day candles (`limit = 30`) from the `candles` table. Use the cache if it contains yesterday's UTC candle or its newest day candle was fetched less than six hours ago. Otherwise fetch from CoinGecko and upsert only complete candles. Skip this step for `trending-control`.
 3. Build the `RecipeInput` and run the recipe ([06 §3](06-Strategies-and-Risk.md#s3)).
 4. Go through the candidates in order, for each target, until the book is out of slots or the list ends:
    - **Paper** (always): run the entry checks ([06 §4.2](06-Strategies-and-Risk.md#s4_2)) with paper risk, then a paper fill (§2.5).
