@@ -9,7 +9,7 @@ import { withTransaction } from '../../src/db/pool.js';
 import { seed } from '../../src/db/seed.js';
 import { append, listJournal, rowsForDay } from '../../src/journal/journal.js';
 import { ConfigError } from '../../src/lib/errors.js';
-import { FakeClock } from '../fakes/clock.js';
+import { FakeClock } from '../fakes/fake-clock.js';
 import { createTestPool } from '../support/db-setup.js';
 import { db } from '../support/db.js';
 

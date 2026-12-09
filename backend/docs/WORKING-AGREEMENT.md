@@ -14,9 +14,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - The root checks are still green.
 - Both smoke scripts have printed real responses and `03-Contracts.md` §4 matches them.
 
-**Status:** in progress. B00 and B01 are done.
+**Status:** in progress. B00, B01, and B02 are done.
 
 **Finished so far:**
+- B02 exact money conversion and formatting, system and fake clocks, token bucket, HTTP JSON helpers, and prefixed ULIDs
 - B01 typed config, PostgreSQL migration and seeds, and append-only journal with caller-supplied timestamps
 - B00 backend package and lockfile, folder skeleton, local PostgreSQL 16, backend gates and CI job, and root config excludes
 - Architecture docs and prompts in `backend/docs/`
@@ -26,11 +27,11 @@ The living status of the backend. Every agent reads this first and updates it la
 **Left to do:**
 - [x] B00 backend package, root config excludes, CI job
 - [x] B01 config, migrations, seed, journal
-- [ ] B02 core libs and fakes
+- [x] B02 core libs and fakes
 - [ ] B03 CoinGecko client, then run `smoke:coingecko`
 - [ ] B04 Jupiter and RPC clients, then run `smoke:jupiter`
 
-**Next step:** run `backend/docs/prompts/B02-core-libs.md` in a fresh Codex session.
+**Next step:** run `backend/docs/prompts/B03-coingecko-client.md` in a fresh Codex session.
 
 ## Status by prompt
 
@@ -38,7 +39,7 @@ The living status of the backend. Every agent reads this first and updates it la
 |---|---|---|---|---|
 | B00 Backend package | done | 2026-12-09 | SETUP-001 (3 unit, 1 integration) | Backend gates and root checks passed |
 | B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–004 | 17 new tests passed, local `ltl` migrated and seeded |
-| B02 Core libs | not started | | | |
+| B02 Core libs | done | 2026-12-09 | LIB-001–007 (25 unit) | All backend gates passed |
 | B03 CoinGecko client | not started | | | Smoke test pending |
 | B04 Jupiter + RPC | not started | | | Smoke test pending |
 | B05 Discovery | not started | | | |
@@ -59,6 +60,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-09 — B02 core libraries and shared fake clock. All backend gates passed.
 - 2026-12-09 — B01 follow-up verified injected journal timestamps and UTC day lookup.
 - 2026-12-09 — B01 typed config, migration, seeds, and append-only journal. All backend gates passed.
 - 2026-12-09 — B00 backend package, PostgreSQL setup, and CI job. Backend and root checks passed locally.
@@ -70,6 +72,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B02 queues token acquisitions in call order and gives fractional rates a bucket that can hold at least one token. HTTP timeouts cover each attempt through body reads and end the request. `Retry-After` seconds set a minimum delay alongside exponential backoff.
 - B01 seeded the seven mint addresses specified in the B05 prompt to preserve the correct defaults on future seed runs. Missing known settings throw `ConfigError`.
 - Journal `at` comes from the injected clock (JRN-004). Reads paginate after `fromSeq`, keep database sequence IDs as strings, and use UTC for daily boundaries.
 - Integration setup migrates `ltl_test` once per run. Test resets preserve the migration ledger and truncate the application tables.
@@ -78,6 +81,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-09 · Codex · B02 core libraries and fakes
+
+- **Changed** `src/lib/{money,clock,rate-limiter,http,id,errors}.ts` and moved the shared clock to `test/fakes/fake-clock.ts`. Updated the existing journal test imports.
+- **Tests** `test/unit/{money,clock,rate-limiter,http,id}.test.ts` added 25 passing cases. LIB-001 (4), LIB-002 (2), LIB-006 (3), LIB-003 (3), LIB-004 (8), LIB-005 (4), LIB-007 (1). HTTP tests used fake fetch, sleep, and timers.
+- **Gates** `npm --prefix backend run gates` passed with 36 unit and 10 integration tests, 0 skipped or todo, after running with access to PostgreSQL on port 5434.
+- **Docs** Added LIB-007 for `newId` to `07-TDD.md`. B02 requires no new environment variables and has no blockers. B03 is next.
 
 ### 2026-12-09 · Codex · B01 journal timestamps
 

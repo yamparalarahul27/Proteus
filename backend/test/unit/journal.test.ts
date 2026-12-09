@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { expect, it, vi } from 'vitest';
 import { append, sanitizePayload } from '../../src/journal/journal.js';
-import { FakeClock } from '../fakes/clock.js';
+import { FakeClock } from '../fakes/fake-clock.js';
 
 const clock = new FakeClock(new Date('2026-01-02T00:00:00Z'));
 

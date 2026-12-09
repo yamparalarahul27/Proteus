@@ -6,6 +6,16 @@ export class ExternalDataError extends Error {
   override name = 'ExternalDataError';
 }
 
+export class HttpError extends Error {
+  override name = 'HttpError';
+  readonly body: string;
+
+  constructor(readonly status: number, body: string) {
+    super(`HTTP ${status}`);
+    this.body = body.slice(0, 500);
+  }
+}
+
 export class ExecuteTimeoutError extends Error {
   override name = 'ExecuteTimeoutError';
 }

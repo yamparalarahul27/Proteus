@@ -25,6 +25,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - LIB-004 (U): `getJson` retries 429 and 5xx with backoff, honors `Retry-After`, doesn't retry 4xx, and times out
 - LIB-005 (U): POST isn't retried unless `retryPost: true`
 - LIB-006 (U): `FakeClock.advance` and `set` work
+- LIB-007 (U): `newId` joins its prefix and a valid ULID with an underscore
 
 ## §3 CoinGecko client — B03
 <a id="s3"></a>
