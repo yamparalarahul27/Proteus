@@ -54,7 +54,8 @@ export function createScheduler({ clock, jobs, journal, log }: SchedulerOptions)
   function armTimer() {
     if (!running) return;
     clearTimeout(timer);
-    const nextAt = Math.min(...states.map((state) => state.retry?.retryAt ?? state.nextAt));
+    const nextAt = Math.min(...states.map((state) => state.retry?.retryAt ?? state.nextAt)
+      .filter(Number.isFinite));
     if (!Number.isFinite(nextAt)) return;
     const delay = Math.min(MAX_TIMER_DELAY_MS, Math.max(0, nextAt - clock.now().getTime()));
     timer = setTimeout(() => { void runDue(clock.now()); }, delay);
@@ -87,12 +88,13 @@ export function createScheduler({ clock, jobs, journal, log }: SchedulerOptions)
     }
   }
 
-  async function runDue(now: Date): Promise<void> {
+  async function runDue(now: Date, onlyJob?: string): Promise<void> {
     if (!accepting) return;
     const at = now.getTime();
     const launched: Promise<void>[] = [];
 
     for (const state of states) {
+      if (onlyJob !== undefined && state.job.name !== onlyJob) continue;
       const scheduledAt = takeDueOccurrence(state, at);
       if (scheduledAt === undefined) continue;
       if (state.active) {
