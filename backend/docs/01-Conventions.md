@@ -129,13 +129,14 @@ Test rules:
 
 - Dev DB: `postgres://ltl:ltl@127.0.0.1:5434/ltl`. Test DB: `postgres://ltl:ltl@127.0.0.1:5434/ltl_test`. Both come from `backend/docker-compose.yml`.
 - `npm --prefix backend run gates` runs `backend/scripts/gates.sh`: `npm run lint && npm run typecheck && npm run test:unit && npm run test:integration && npm run build`. It must print a summary and exit non-zero on any failure or any skipped test.
-- Production: one VM with `docker-compose.prod.yml` running Postgres and the backend, with Caddy for HTTPS ([B17](prompts/B17-deploy.md)). The frontend stays wherever Rahul deploys the Next.js app; it reaches the backend through `NEXT_PUBLIC_LAB_API_URL` (B19).
+- `DOCKER_IMAGE_TEST=1 npm --prefix backend run gates` also runs DEP-001 against a production image and a throwaway PostgreSQL 16 container.
+- Production runs Postgres, the backend and Caddy for HTTPS on one VM. Use the [deployment runbook](../DEPLOY.md) for the laptop cutover and operations. The frontend reaches the backend through `NEXT_PUBLIC_LAB_API_URL` (B19).
 - CI: B00 adds a `backend` job to `.github/workflows/ci.yml` with a Postgres 16 service on 5434 that runs the backend gates. Rahul's existing `checks` job is unchanged.
 
 ## §8 Git, branches and secrets
 <a id="s8"></a>
 
-- `backend/.gitignore` includes `.env`, `.env.*`, `!.env.example`, `node_modules`, `dist`, `coverage`, `.reports` and `*.keypair.json`. The root `.gitignore` already ignores Rahul's env files.
+- `backend/.gitignore` includes `.env`, `.env.*`, `!.env.example`, `!.env.prod.example`, `node_modules`, `dist`, `coverage`, `.reports` and `*.keypair.json`. The root `.gitignore` already ignores Rahul's env files.
 - Branches: one short branch per milestone off an up-to-date `main`, merged by PR when CI is green. See `backend/docs/README.md` "Git workflow".
 - Before the repo goes public, `gitleaks detect` (or `npx secretlint`) must report nothing ([B18](prompts/B18-final-handoff.md)).
 - The owner commits after each prompt passes its gates: `git add -A && git commit -m "B05 discovery"`.

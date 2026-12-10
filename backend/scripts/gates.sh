@@ -22,3 +22,7 @@ run_step test:unit npm run test:unit
 run_step test:integration npm run test:integration
 run_step build npm run build
 run_step check-no-skips node scripts/check-no-skips.mjs
+
+if [[ ${DOCKER_IMAGE_TEST:-0} == 1 ]]; then
+  run_step DEP-001 bash scripts/test-image.sh
+fi

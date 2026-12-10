@@ -35,6 +35,8 @@ There are two kinds of configuration:
 
 `WEB_ORIGIN` loads as a list of origins. `AUTO_MODE_ENABLED` accepts the literal strings `true` and `false` and loads as a boolean. The wallet variables load as `Uint8Array` values after validation of the 64 JSON bytes.
 
+Production Compose loads two additional variables from `.env.prod`. `API_DOMAIN` is the public Caddy hostname, and `POSTGRES_PASSWORD` initializes the PostgreSQL `ltl` role. Both are required. Set `DATABASE_URL` to use the same password and the `postgres` service as its host. The [deployment runbook](DEPLOY.md) sets up the production file from the example.
+
 ## §2 Settings (table `settings`, seeded by B01)
 <a id="s2"></a>
 
