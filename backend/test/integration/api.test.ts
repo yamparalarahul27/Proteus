@@ -89,13 +89,16 @@ it('API-002 applies pagination, open and mode defaults, filtering, and the 200 l
     ['status=all&book=calm-rise&limit=200', ['paper-closed', 'paper-open']],
     ['status=all&limit=1&offset=1', ['paper-open']],
     ['status=closed', ['paper-closed']],
-    ['mode=alert', ['alert-open']],
     ['offset=500', []],
   ] as const) {
     const page = schemas.positionsResponseSchema.parse((await app.inject(`/api/positions?${query}`)).json());
     expect(page.items.map(({ id }) => id)).toEqual(expectedIds);
     expect(page.total).toBe(query.includes('status=all') ? 2 : 1);
   }
+
+  const privateMode = await app.inject('/api/positions?mode=alert');
+  expect(privateMode.statusCode).toBe(403);
+  expect(schemas.apiErrorSchema.parse(privateMode.json()).error.code).toBe('FORBIDDEN');
 
   const failed = schemas.screenerResponseSchema.parse((await app.inject('/api/screener?passed=false')).json());
   expect(failed.rows.map(({ mint }) => mint)).toEqual(['no-pool-mint']);

@@ -122,7 +122,7 @@ export function createProofJob({ db, rpc, clock, env, journal, broadcast, notify
     let pending = await findProof(db, day);
     if (pending?.status === 'posted') return serializeProof(pending);
     if (!pending?.tx_signature) {
-      const hash = hashDay(await rowsForDay(db, day));
+      const hash = hashDay(await rowsForDay(db, day, true));
       pending = await upsertPendingProof(db, { day, ...hash, memo: memoText(day, hash) }, clock.now());
       if (!pending) return current(day);
     }

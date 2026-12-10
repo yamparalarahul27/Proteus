@@ -199,7 +199,7 @@ Computed per book from `mode='paper'` positions.
 
 For UTC day D:
 
-1. Rows = journal rows with `at` in [D 00:00, D+1 00:00), ordered by `seq`.
+1. Rows = public journal rows with `at` in [D 00:00, D+1 00:00), ordered by `seq`.
 2. `canonical(row)` = JSON of `{ seq, at, kind, book_id, position_id, payload }`, with object keys sorted recursively in lexicographic order (including numeric-looking keys), no extra whitespace, numeric `seq`, and `at` as an ISO string with milliseconds. Array order is preserved.
 3. `sha256` = hex SHA-256 of the canonical rows joined with `\n`. With no rows, it is the SHA-256 of the empty string.
 4. `memo` = `LTL proof v1 {D} sha256={sha256} rows={n} seq={first}-{last}` (with `seq=none` when empty).

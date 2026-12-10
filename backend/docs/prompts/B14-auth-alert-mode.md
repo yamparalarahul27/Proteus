@@ -10,7 +10,7 @@ Read AGENTS.md, backend/AGENTS.md, backend/docs/WORKING-AGREEMENT.md, backend/do
 Goal: a user signs in with their wallet, subscribes to a book, gets buy and sell signals, and signs real Jupiter swaps from the dashboard.
 
 Build:
-1. backend/migrations/002_auth.sql exactly from backend/docs/02 §2.
+1. backend/migrations/004_auth.sql exactly from backend/docs/02 §2. Migration 003 already exists.
 2. backend/src/auth/: nonce.ts (create: random 16 bytes hex, message exactly per backend/docs/03 §2.2, 5 min expiry; consume once), verify.ts (tweetnacl detached verify, bs58 decode), session.ts (token = 32 random bytes base64url, store sha256 only, 24 h expiry), and a Fastify preHandler requireWallet.
 3. backend/src/execution/signals.ts: state machine guard assertTransition(from, to) per backend/docs/02 §3; createBuySignals(book, candidate, ctx) for every subscribed wallet passing checks 1–6 with live limits scoped to that wallet; createSellSignal(position); no duplicate live signal per (wallet, book, token, side).
 4. backend/src/execution/alert.ts: prepare(signalId, wallet) and submit(signalId, wallet, { request_id, signed_transaction }) exactly per backend/docs/05 §3.2 (store tx_signature before execute; 403 if feePayerOf ≠ wallet; on Success open or close the alert position with fill math from B10; on ExecuteTimeoutError or ANY other execute error (network, HTTP, schema mismatch, unknown status) return 202 and leave it submitted, because the swap may have landed; reconcile decides from the on-chain signature).

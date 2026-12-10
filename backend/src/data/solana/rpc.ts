@@ -29,7 +29,7 @@ export const signatureStatusSchema = z.object({
   if (!status) return 'not_found';
   if (status.err !== null) return 'failed';
   return status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized'
-    ? status.confirmationStatus : 'not_found';
+    ? status.confirmationStatus : 'processed';
 });
 const balanceSchema = z.object({ value: z.bigint().nonnegative() });
 const usdcAccountsSchema = z.object({
@@ -54,7 +54,7 @@ export interface MintInfo {
   freezeAuthority: Address | null;
 }
 
-export type SignatureStatus = 'confirmed' | 'finalized' | 'failed' | 'not_found';
+export type SignatureStatus = 'processed' | 'confirmed' | 'finalized' | 'failed' | 'not_found';
 
 export interface Balances {
   lamports: bigint;
@@ -63,7 +63,7 @@ export interface Balances {
 
 export interface SolanaRpc {
   getMintInfo(mint: string): Promise<MintInfo>;
-  getSignatureStatus(sig: string): Promise<SignatureStatus>;
+  getSignatureStatus(sig: string, options?: { includeProcessed?: boolean }): Promise<SignatureStatus>;
   getBalances(owner: string): Promise<Balances>;
 }
 
@@ -104,10 +104,11 @@ export function createRpc({ rpc, onOk, onError }: RpcOptions): SolanaRpc {
         rpc.getAccountInfo(key, { encoding: 'jsonParsed' }).send());
       return result.value.data.parsed.info;
     },
-    async getSignatureStatus(sig) {
+    async getSignatureStatus(sig, options) {
       const key = signature(sig);
-      return request('getSignatureStatus', signatureStatusSchema, () =>
+      const status = await request('getSignatureStatus', signatureStatusSchema, () =>
         rpc.getSignatureStatuses([key], { searchTransactionHistory: true }).send());
+      return status === 'processed' && !options?.includeProcessed ? 'not_found' : status;
     },
     async getBalances(owner) {
       const key = address(owner);

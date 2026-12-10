@@ -41,7 +41,7 @@ LongTail-Coingecko/
 +   docker-compose.prod.yml      postgres + backend + caddy (B17)
 +   .env.example                 every env var, empty values
 +   scripts/gates.sh             runs all backend gates
-+   migrations/                  001_init.sql, 002_auth.sql
++   migrations/                  001_init.sql, 003_proof_attempt_lifetime.sql, 004_auth.sql, 005_alert_execution.sql
 +   src/
 +     main.ts                    startup + shutdown
 +     config/                    env.ts, settings.ts
