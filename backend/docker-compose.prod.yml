@@ -1,0 +1,84 @@
+name: long-tail-lab-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+# These services use the same env file. Keep backend credentials out of both.
+x-backend-credentials: &backend-credentials
+  DATABASE_URL: ''
+  DATABASE_URL_TEST: ''
+  COINGECKO_API_KEY: ''
+  COINGECKO_BASE_URL: ''
+  JUPITER_API_KEY: ''
+  JUPITER_BASE_URL: ''
+  SOLANA_RPC_URL: ''
+  PROOF_WALLET_SECRET: ''
+  AUTO_WALLET_SECRET: ''
+  ADMIN_TOKEN: ''
+  TELEGRAM_BOT_TOKEN: ''
+
+services:
+  postgres:
+    image: postgres:16
+    env_file: .env.prod
+    environment:
+      <<: *backend-credentials
+      POSTGRES_USER: ltl
+      POSTGRES_DB: ltl
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'ltl', '-d', 'ltl']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    build: .
+    env_file: .env.prod
+    environment:
+      NODE_ENV: production
+      PORT: '8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:8080:8080'
+    networks: [default, database]
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    env_file: .env.prod
+    environment:
+      <<: *backend-credentials
+      POSTGRES_PASSWORD: ''
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

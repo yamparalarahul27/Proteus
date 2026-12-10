@@ -214,6 +214,6 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 
 ## §18 Deploy and handoff — B17, B18
 <a id="s18"></a>
-- DEP-001 (I): the production Docker image starts, runs migrations and answers `/api/health`
+- DEP-001 (I): the production Docker image starts with throwaway PostgreSQL 16, returns HTTP 200 from `/api/health`, and records every SQL migration in `schema_migrations`. Run with `DOCKER_IMAGE_TEST=1 npm --prefix backend run gates`.
 - DEP-002 (U): the frontend bundle has no `COINGECKO`, `JUPITER_API_KEY`, `SECRET` or `RPC_URL` strings (script check)
 - HAND-001: secret scan clean; README covers judges' steps; all gates green

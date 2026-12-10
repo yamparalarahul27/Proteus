@@ -1,0 +1,16 @@
+(block_admin) {
+	@admin path /api/admin /api/admin/*
+	respond @admin 404
+}
+
+http://{$API_DOMAIN} {
+	route {
+		import block_admin
+		redir https://{$API_DOMAIN}{uri} 308
+	}
+}
+
+{$API_DOMAIN} {
+	import block_admin
+	reverse_proxy backend:8080
+}

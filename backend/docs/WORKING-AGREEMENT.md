@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B16 Public Telegram notifications.
+**Goal** — B17 Production deployment.
 
-**Status** — Done. Paper and auto fills and brakes, kill-switch changes, and posted proofs enqueue after commit. The worker rate-limits delivery, honors Telegram cooldowns, and aborts at shutdown. Alert activity stays private.
+**Status** — Done. The production Compose stack runs private PostgreSQL 16, the non-root backend, and Caddy. DEP-001 and the local Compose cutover rehearsal passed.
 
-**Next step** — B18 Final handoff is next in the live-trading build order. B17 deployment remains on a separate track.
+**Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. B19 also needs PR 27 merged. B18 final handoff follows in the run order.
 
 ## Status by prompt
 
@@ -30,7 +30,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B10 Paper + positions | done | 2026-12-10 | PAPER-001–003, POS-001–007 (4 unit, 9 integration) | Atomic fills and journal events, batched marks, stop and trail handling, and paper exit retries |
 | B11 Scorecard, API, WS, contract | done | 2026-12-10 | SCORE-001–002 (2 unit), API-001–005 and WS-001–002 (9 integration) | All 11 public routes, 24 fixtures, and backend and root checks passed |
 | B12 Scheduler, main, E2E | done | 2026-12-10 | SCHED-001–004 (7 unit), MAIN-001 (4 unit), E2E-001 (1 integration) | Merged. First live paper entries on 2026-12-10 (3 Trending Control fills, 2 `IMPACT_TOO_HIGH` rejects) |
-| B17 Deploy | not started | | | |
+| B17 Deploy | done | 2026-12-10 | DEP-001 (1 Docker integration) | Local Compose HTTPS, admin block, WebSocket and PostgreSQL dump/restore passed |
 | B19 Wire the dashboard | not started | | | Needs PR 27 merged; Rahul reviews |
 | B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
 | B14 Auth + alert mode | done | 2026-12-10 | SIG-001, AUTH-002 (2 unit), AUTH-001/003/004 and ALERT-001–007 (21 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. |
@@ -40,6 +40,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-10 — B17 added the production Docker image, Compose stack, Caddy TLS and admin isolation, and the VM cutover and backups runbook.
 - 2026-12-10 — B16 added asynchronous public Telegram messages for paper and auto buys, sells and brakes, admin kill toggles, and proofs.
 - 2026-12-10 — B15 added burner execution, public journal and proof coverage, and an admin switch that pauses new entries across all modes.
 - 2026-12-10 — B14 shipped wallet-scoped subscriptions and signals, signed alert swaps with replay protection, and on-chain recovery.
@@ -72,6 +73,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] B17 VM cutover and public certificate check. Configure `.env.prod` with `API_DOMAIN`, the generated `POSTGRES_PASSWORD` and `ADMIN_TOKEN`, the production API credentials and `WEB_ORIGIN`. Keep auto mode off. Stop the laptop backend, restore its dump, and verify public `/api/health` before handing the API URL to Rahul.
 - [ ] B16 owner live check. Add the bot as a channel admin, configure the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and confirm the next paper fill appears. No new environment variables.
 - B15 has no new environment variables. Keep `AUTO_MODE_ENABLED=false` on the public server. Configure the existing `ADMIN_TOKEN` to use the admin routes. An operator-run auto environment also needs the existing `AUTO_WALLET_SECRET` and a funded burner.
 - B14 dashboard sign-in and signing UI remain with Rahul under B19. The wallet route and WS contract is in `03-Contracts.md` §2.2 and §3. Enable an alert book when testing the client. Existing Jupiter and Solana configuration covers live execution.
@@ -81,6 +83,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B17 uses Ubuntu 24.04 in the runbook. The backend binds VM port 8080 on loopback for SSH forwarding. Caddy has a separate network from Postgres and returns 404 on admin paths over HTTP and HTTPS.
 - B16 uses a 12-character proof digest prefix and book display names. A zero-balance auto close journals `EXIT_FAILED` and keeps its position broadcast. Telegram SELL requires an executed fill.
 - B15 preserves B14 signal rows as alert rows in migration 006. Reconcile polls legacy submitted signals for a status. If they have no saved blockhash and RPC still finds no signature, they stay submitted for operator review.
 - B15 latches a kill request on submitted auto buys. A buy that confirms after the switch is turned off still enters closing with reason `KILL`. An auto position with zero tokens closes with zero proceeds and a public `EXIT_FAILED` event.
@@ -120,6 +123,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-10 · Codex · B17 deployment
+
+- **Changed** `Dockerfile`, `.dockerignore`, `.gitignore`, `.env.prod.example`, `docker-compose.prod.yml`, `deploy/Caddyfile`, and `scripts/{gates,test-image}.sh`.
+- **Tests** DEP-001 passed (1), including HTTP 200, Docker health and all five SQL migrations. A throwaway Compose stack with a restrictive checkout verified local TLS, HTTP and HTTPS admin 404s, the loopback admin route, WebSocket upgrade, and a PostgreSQL dump/restore with both expected settings.
+- **Gates** Backend lint, typecheck, 237 unit tests, 138 PostgreSQL integration tests, build, zero skips and DEP-001 passed. Root lint, typecheck, 8 tests and build passed with existing Turbopack warnings.
+- **Docs** Added `DEPLOY.md` and updated `CONFIG.md`, `01-Conventions.md`, `04-Config.md` and `07-TDD.md`. The owner still runs the live VM cutover.
 
 ### 2026-12-10 · Codex · B16 Telegram
 
@@ -184,15 +194,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Backend lint, typecheck, 199 unit tests, 87 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, all 8 tests, and build passed. Root build retained the existing Turbopack lockfile and filesystem tracing warnings.
 - **Docs** Updated `03-Contracts.md`, `05-Lifecycle.md`, and `06-Strategies-and-Risk.md` with B11 response and health behavior. B11 has no blockers or new environment variables. B12 is next.
 
-### 2026-12-10 · Codex · B10 Paper + positions
-
-- **Changed** `src/execution/{fill-math,paper}.ts`, `src/db/repos/positions.ts`, `src/positions/{events,manager,stops}.ts`, `src/books/runner.ts`, and `src/risk/{checks,paper-adapter}.ts` for paper entry, management, and exit.
-- **Tests** `test/unit/paper-positions.test.ts` passed PAPER-001 and POS-001–003 (4). `test/integration/paper-positions.test.ts` passed PAPER-002 (2), PAPER-003 (1), POS-004 (3), and POS-005–007 (3). Updated the RISK-008 and RISK-010 book runner cases to exercise committed entries.
-- **Gates** Lint, typecheck, 197 unit tests, 78 PostgreSQL integration tests, and build passed with zero skips or todos. Changed tests passed strict TypeScript checks. Root lint, typecheck, all 8 tests, and build passed. The root build emitted Turbopack warnings for the parent lockfile and Proteus filesystem tracing.
-- **Docs** Updated this agreement. B10 has no blockers or new environment variables. B11 Scorecard, API, WS, and contract is next.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B10 added paper fills and exits, passed PAPER-001–003 and POS-001–007, and passed backend and root gates with 197 unit and 78 integration tests.
 - 2026-12-09 · Codex · B09 review added entry freshness and scoped brake coverage. RISK-005/009–011 passed with 193 unit and 69 integration tests and green build gates.
 - 2026-12-09 · Codex · B09 added Decimal sizing, scoped exposure and PnL, ordered checks and paper runner wiring. RISK-001–008 and gates passed with 188 unit and 67 integration tests.
 - 2026-12-09 · Codex · B08 isolated candle failures and book errors, passed BOOK-009–010, and passed gates with 156 unit and 50 integration tests.
