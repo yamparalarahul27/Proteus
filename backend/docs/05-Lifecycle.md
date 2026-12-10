@@ -79,7 +79,7 @@ For each enabled book, in id order:
 4. Go through the candidates in order, for each target, until the book is out of slots or the list ends:
    - **Paper** (always): run the entry checks ([06 §4.2](06-Strategies-and-Risk.md#s4_2)) with paper risk, then a paper fill (§2.5).
    - **Alert** (if `live_mode='alert'`): for each wallet subscribed to the book, run the checks with live risk scoped to that wallet (steps 1–6 only; the quote happens at prepare). If they pass, create a buy signal (§3.1).
-   - **Auto** (if `live_mode='auto'` and `AUTO_MODE_ENABLED`): run the checks with live risk, then an auto fill (§4).
+   - **Auto** (if `live_mode='auto'` and the burner is enabled): run the checks with live risk, then an auto fill (§4).
 5. Update `book_runs` counts and journal `BOOK_RUN` in the same transaction, including the regime state and snapshot time the recipes used. If the recipe or entry processing threw, record the counts so far and the sanitized error, then continue to the next enabled book.
 
 ### §2.5 Paper fill (B10)
@@ -135,7 +135,7 @@ Both journal `SIGNAL_CREATED` in the insert transaction and broadcast `signal.cr
 
 1. The signal must be unexpired and `prepared`, and its `request_id` must match.
 2. Check that the transaction's fee payer is the signal's wallet and return 403 for a different payer. Match the prepared message hash and verify the fee payer's signature. Use that signature as the transaction ID.
-3. Save `tx_signature = sig` and set the status to `submitted`. Commit this **before** calling Jupiter.
+3. For a buy, check the kill switch again before writing the submission. Save `tx_signature = sig` and the recent blockhash decoded from the signed message, then set the status to `submitted`. Commit this **before** calling Jupiter.
 4. Call `execute`.
    - `Success`: apply the fill maths with the result amounts and open or close the position (`mode='alert'`, `wallet` set) with a fill carrying `tx_signature`. Set the signal to `filled`, journal, broadcast and notify.
    - `Failed`: set the signal to `failed` (journal `SIGNAL_FAILED`). A sell's position stays `closing`, so a new sell signal is issued.
@@ -148,8 +148,9 @@ For each `submitted` signal, call `getSignatureStatus(tx_signature)`:
 
 - `confirmed` or `finalized` with no error: treat it as `Success`, using `quote_in_raw`, `quote_out_raw` and `quote_impact_pct` saved on the signal at prepare.
 - An error: `failed`.
-- Not found after 90 s from `updated_at`: `failed` with `reject_reason='NOT_LANDED'`.
-- A processed status or an RPC failure leaves the signal submitted for another poll. The local reconciler waits for in-flight execute requests to finish before applying the fallback amounts. Each signal settles at most once.
+- If the signature is missing, call `isBlockhashValid` with the saved recent blockhash. If the blockhash is invalid, check the signature again and mark the signal `failed` with `reject_reason='NOT_LANDED'` only if it is still missing. Apply the observed status if the second lookup finds it.
+- A processed status, a valid blockhash, or an RPC failure leaves the signal submitted for another poll. A pre-migration submission without a saved blockhash can still settle from its signature status. A missing signature status for such a submission leaves it submitted pending operator review.
+- The local reconciler waits for in-flight execute requests to finish before applying the fallback amounts. Each signal settles at most once.
 
 ### §3.4 Expiry and skip
 <a id="s3_4"></a>
@@ -161,20 +162,20 @@ For each `submitted` signal, call `getSignatureStatus(tx_signature)`:
 ## §4 Auto mode (B15)
 <a id="s4"></a>
 
-Auto mode is only active when `AUTO_MODE_ENABLED=true` and `AUTO_WALLET_SECRET` is set. Otherwise every auto path is a no-op, logged once.
+Auto entry and exit are active only when `AUTO_MODE_ENABLED=true` and `AUTO_WALLET_SECRET` is set. Startup logs the enabled state once. Reconciliation still settles previously submitted swaps. Auto signal, position, and fill events are public and included in the journal and daily proof.
 
 ### §4.1 Entry
 <a id="s4_1"></a>
 
-1. Run the entry checks with live risk (book-scoped, `wallet = burner address`).
+1. Run the entry checks with live risk (book-scoped, `wallet = burner address`). Submitted auto buys reserve a slot and their quoted cost until settled.
 2. Check balances: SOL ≥ `auto_min_sol_lamports` and USDC ≥ notional. Otherwise reject with `INSUFFICIENT_BALANCE`.
-3. `quote(…, taker = burner)`, sign the transaction with the burner signer, `sig = signatureOf`. Persist a `submitted` signal row (side `buy`, wallet = burner) for crash safety, then call `execute`.
+3. Request the quote with the burner as taker and sign the transaction locally. Balance reads, Jupiter quotes and signing happen before the write transaction. Recheck the kill switch, the book and its exposure in that transaction. Save the quote amounts, recent blockhash and signature on a `submitted` buy signal for the burner. Call `execute` after commit.
 4. Apply the same outcomes and reconcile rules as §3.2–3.3. The position has `mode='auto'`.
 
 ### §4.2 Exit
 <a id="s4_2"></a>
 
-A `closing` auto position sells `qty_raw` with the same quote, sign and execute flow. If a submitted sell signal already exists for the position, don't create another one; reconcile handles it.
+A `closing` auto position sells the smaller of `qty_raw` and the burner's current raw token balance. Reconciliation can record quoted quantities that differ from the amount received. Fetch the balance outside the write transaction, then use the same quote, sign and execute flow. Leave submitted sells for reconciliation. If the balance is zero, close with zero proceeds, record the full entry cost as a loss and journal `EXIT_FAILED` with reason `ZERO_TOKEN_BALANCE`. A failed balance read or quote leaves the position closing for the next tick.
 
 ### §4.3 Kill switch
 <a id="s4_3"></a>
@@ -182,10 +183,10 @@ A `closing` auto position sells `qty_raw` with the same quote, sign and execute 
 `POST /api/admin/kill-switch {on:true}`:
 
 1. Set the setting and journal `KILL_SWITCH`.
-2. Every open auto position gets `exit_reason='KILL'` and is set to `closing` immediately.
-3. The position manager sells them on its next tick.
+2. In the same transaction, move every open auto position to `closing` with `exit_reason='KILL'`. Mark submitted auto buys so a late confirmation also opens the position in `closing` with reason `KILL`.
+3. The position manager sells them on its next tick. Existing exits continue in every mode.
 
-New entries in every mode are blocked by check 1.
+Check 1 blocks new entries in every mode. This pauses new trades on the public paper scorecard while existing paper positions can still close. Turning the switch off journals `KILL_SWITCH` with `on=false` and allows future entries. Positions already marked for exit continue closing.
 
 ## §5 Source health
 <a id="s5"></a>

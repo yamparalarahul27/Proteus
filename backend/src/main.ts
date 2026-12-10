@@ -22,6 +22,8 @@ import { createRegimeRepo } from './db/repos/regime.js';
 import { createScreenRepo } from './db/repos/screen.js';
 import { seed } from './db/seed.js';
 import { createAlertExecution } from './execution/alert.js';
+import { createSubmittedExecution } from './execution/alert-fill.js';
+import { createAutoExecution, enabled as autoEnabled } from './execution/auto.js';
 import { createReconciler } from './execution/reconcile.js';
 import { createSignalService } from './execution/signals.js';
 import { append } from './journal/journal.js';
@@ -44,7 +46,8 @@ type BackendOptions = {
   discoveryCg?: CoinGecko;
   jup: Jupiter;
   rpc: SolanaRpc & ProofRpc;
-  env: Parameters<typeof buildServer>[0]['env'] & Pick<Env, 'PROOF_WALLET_SECRET'>;
+  env: Parameters<typeof buildServer>[0]['env'] & Pick<Env, 'PROOF_WALLET_SECRET'>
+    & Partial<Pick<Env, 'AUTO_MODE_ENABLED' | 'AUTO_WALLET_SECRET'>>;
 };
 
 export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, env }: BackendOptions) {
@@ -58,14 +61,19 @@ export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, 
   const regime = createRegimeJob({ ...jobDeps, broadcast });
   const alertDeps = { ...positionDeps, getSettings: settings, health: { getHealth } };
   const signals = createSignalService(alertDeps);
-  const alert = createAlertExecution(alertDeps);
-  const reconcile = createReconciler({ ...alertDeps, rpc, isExecuting: alert.isExecuting });
+  const execution = createSubmittedExecution(alertDeps);
+  const alert = createAlertExecution(alertDeps, execution);
+  const auto = await createAutoExecution({ ...alertDeps, rpc, execution }, env);
+  const reconcile = createReconciler({ ...alertDeps, rpc, isExecuting: execution.isExecuting });
   const books = createBookRunner({
     ...jobDeps,
     tryEnter: createPaperAdapter(alertDeps),
     alertHook: signals.createBuySignals,
+    autoHook: auto?.enterAuto,
   });
-  const positions = createPositionManager({ ...jobDeps, ...positionDeps, alertHook: signals.createSellSignal });
+  const positions = createPositionManager({
+    ...jobDeps, ...positionDeps, alertHook: signals.createSellSignal, autoHook: auto?.exitAuto,
+  });
   const app = buildServer({ deps: { db, clock }, env, walletActions: { alert, signals } });
   const proof = createProofJob({ db, rpc, clock, env, journal, broadcast, log: (message) => app.log.info(message) });
   const screenRepo = createScreenRepo(db);
@@ -264,7 +272,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     assemble,
     ready: (env) => logger.info({
       version,
-      auto_mode_enabled: env.AUTO_MODE_ENABLED,
+      auto_mode_enabled: autoEnabled(env),
       proof_enabled: Boolean(env.PROOF_WALLET_SECRET),
       telegram_enabled: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID),
     }, 'ready'),

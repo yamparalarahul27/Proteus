@@ -3,7 +3,7 @@ import { ApiRequestError } from '../api/errors.js';
 import { broadcast as broadcastWs } from '../api/ws.js';
 import type { Candidate, EntryParams } from '../books/recipes/index.js';
 import type { PaperEntryContext } from '../books/runner.js';
-import type { Settings } from '../config/settings.js';
+import { lockKillSwitch, type Settings } from '../config/settings.js';
 import type { Signal, SignalStatus, WsEvent } from '../contract/api.js';
 import { withTransaction } from '../db/pool.js';
 import type { Book } from '../db/repos/books.js';
@@ -13,7 +13,7 @@ import type { append } from '../journal/journal.js';
 import type { Clock } from '../lib/clock.js';
 import { NotFoundError } from '../lib/errors.js';
 import { newId } from '../lib/id.js';
-import { checkEntryEligibility, type EntryCheckDeps } from '../risk/checks.js';
+import { appendEntryRejection, checkEntryEligibility, killSwitchRejection, type EntryCheckDeps } from '../risk/checks.js';
 
 
 const transitions: Record<SignalStatus, readonly SignalStatus[]> = {
@@ -28,7 +28,7 @@ export function assertTransition(from: SignalStatus, to: SignalStatus): void {
 }
 
 export function ownedSignal(row: SignalRow | null, wallet: string): SignalRow {
-  if (!row) throw new NotFoundError('Signal not found');
+  if (!row || row.mode !== 'alert') throw new NotFoundError('Signal not found');
   if (row.wallet !== wallet) throw new ApiRequestError('FORBIDDEN', 'Signal belongs to a different wallet');
   return row;
 }
@@ -50,14 +50,18 @@ export async function journalSignal(
   tx: PoolClient, { journal }: SignalDeps, row: SignalRow, at: Date, kind: SignalEventKind,
 ) {
   await journal.append(tx, {
-    at, kind, book_id: row.book_id, position_id: row.position_id ?? undefined, private_wallet: row.wallet,
-    payload: { signal_id: row.id, wallet: row.wallet, side: row.side, token_mint: row.token_mint },
+    at, kind, book_id: row.book_id, position_id: row.position_id ?? undefined,
+    ...(row.mode === 'alert' ? { private_wallet: row.wallet } : {}),
+    payload: { signal_id: row.id, wallet: row.wallet, side: row.side, token_mint: row.token_mint,
+      ...(row.mode === 'auto' ? { mode: row.mode, tx_signature: row.tx_signature,
+        ...(row.reject_reason ? { reason: row.reject_reason } : {}) } : {}) },
   });
 }
 
 export async function publishSignal(
   { broadcast = broadcastWs, notifySignal }: SignalDeps, row: SignalRow, type: 'signal.created' | 'signal.updated',
 ) {
+  if (row.mode !== 'alert') return;
   const signal = serializeSignal(row);
   await Promise.allSettled([
     Promise.resolve().then(() => broadcast({ type, at: row.updated_at.toISOString(), data: signal })),
@@ -66,10 +70,12 @@ export async function publishSignal(
 }
 
 export async function reportSignalFailure(
-  { db, clock, journal }: SignalDeps, job: string, scope: { wallet: string; book_id: string }, error: string,
+  { db, clock, journal }: SignalDeps, job: string, scope: { wallet: string; book_id: string; mode?: SignalRow['mode'] }, error: string,
 ) {
   await withTransaction(db, (tx) => journal.append(tx, {
-    at: clock.now(), kind: 'JOB_FAILED', book_id: scope.book_id, private_wallet: scope.wallet, payload: { job, error },
+    at: clock.now(), kind: 'JOB_FAILED', book_id: scope.book_id,
+    ...(scope.mode === 'auto' ? {} : { private_wallet: scope.wallet }),
+    payload: { job, error, ...(scope.mode === 'auto' ? { mode: scope.mode } : {}) },
   })).catch(() => undefined);
 }
 
@@ -106,7 +112,7 @@ export function createSignalService(deps: SignalServiceDeps) {
       INSERT INTO signals (id, book_id, wallet, side, token_mint, position_id, notional_usd, reason,
         status, created_at, expires_at, updated_at, entry_params)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10, $9, $11)
-      ON CONFLICT (wallet, book_id, token_mint, side) WHERE status IN ('pending', 'prepared', 'submitted') DO NOTHING
+      ON CONFLICT (mode, wallet, book_id, token_mint, side) WHERE status IN ('pending', 'prepared', 'submitted') DO NOTHING
     `, [id, fields.book_id, fields.wallet, fields.side, fields.token_mint, fields.position_id ?? null,
       fields.notional ?? null, fields.reason, at, expires, fields.entry_params ?? null]);
     if (!result.rowCount) return null;
@@ -125,14 +131,21 @@ export function createSignalService(deps: SignalServiceDeps) {
       const { token_mint, stop_pct, trail_trigger_pct, trail_pct, max_hold_hours } = candidate;
       for (const { wallet } of rows) {
         try {
-          const result = await checkEntryEligibility({ ...deps, settings: ctx.settings }, {
-            book, candidate, tokenDecimals: ctx.tokenDecimals, dataTimes: ctx.dataTimes, mode: 'alert', wallet,
-          });
+          const target = {
+            book, candidate, tokenDecimals: ctx.tokenDecimals, dataTimes: ctx.dataTimes, mode: 'alert' as const, wallet,
+          };
+          const result = await checkEntryEligibility({ ...deps, settings: ctx.settings }, target);
           if (!result.ok) continue;
-          const signal = await withTransaction(db, (tx) => insert(tx, {
-            book_id: book.id, wallet, side: 'buy', token_mint, reason: book.recipe,
-            notional: result.notional.toFixed(), entry_params: { stop_pct, trail_trigger_pct, trail_pct, max_hold_hours },
-          }, ctx.settings.signal_ttl_min));
+          const signal = await withTransaction(db, async (tx) => {
+            if (await lockKillSwitch(tx)) {
+              await appendEntryRejection(tx, deps.journal, target, killSwitchRejection, clock.now());
+              return null;
+            }
+            return insert(tx, {
+              book_id: book.id, wallet, side: 'buy', token_mint, reason: book.recipe,
+              notional: result.notional.toFixed(), entry_params: { stop_pct, trail_trigger_pct, trail_pct, max_hold_hours },
+            }, ctx.settings.signal_ttl_min);
+          });
           if (signal) await publishSignal(deps, signal, 'signal.created');
         } catch {
           await reportSignalFailure(deps, 'books', { wallet, book_id: book.id }, 'Buy signal creation failed');

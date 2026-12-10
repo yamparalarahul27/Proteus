@@ -40,6 +40,7 @@ type BookRunnerOptions = PositionEvents & {
   getSettings(): Settings | Promise<Settings>;
   journal: { append: typeof append };
   alertHook?(book: Book, candidate: Candidate, ctx: PaperEntryContext): void | Promise<void>;
+  autoHook?(candidate: Candidate, ctx: PaperEntryContext): void | Promise<void>;
 } & ({ tryEnter: TryEnter } | { tryEnter?: undefined; jup: Pick<Jupiter, 'quote'> });
 
 function registerRecipe<Params extends EntryParams>(
@@ -83,7 +84,7 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 export function createBookRunner(options: BookRunnerOptions) {
-  const { db, cg, clock, getSettings, journal, alertHook } = options;
+  const { db, cg, clock, getSettings, journal, alertHook, autoHook } = options;
   const tryEnter = options.tryEnter ?? createPaperAdapter({ ...options, health: { getHealth } });
   const books = createBooksRepo(db);
   const screen = createScreenRepo(db);
@@ -156,12 +157,16 @@ export function createBookRunner(options: BookRunnerOptions) {
             error = sanitizeSourceError(errorMessage(cause, 'Paper entry failed'));
           }
 
-          if (book.live_mode === 'alert' && alertHook) {
+          const liveHook = book.live_mode === 'alert' && alertHook
+            ? (candidate: Candidate, ctx: PaperEntryContext) => alertHook(book, candidate, ctx)
+            : book.live_mode === 'auto' ? autoHook : undefined;
+          if (liveHook) {
             for (const candidate of candidates) {
               try {
-                await alertHook(book, candidate, { ...context, tokenDecimals: input.decimalsByMint.get(candidate.token_mint) ?? null });
+                await liveHook(candidate, { ...context, tokenDecimals: input.decimalsByMint.get(candidate.token_mint) ?? null });
               } catch (cause) {
-                error ??= sanitizeSourceError(errorMessage(cause, 'Alert signal creation failed'));
+                error ??= book.live_mode === 'auto' ? 'Auto entry failed'
+                  : sanitizeSourceError(errorMessage(cause, 'Alert signal creation failed'));
               }
             }
           }

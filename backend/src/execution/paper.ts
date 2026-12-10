@@ -1,7 +1,7 @@
 import type { Decimal } from 'decimal.js';
 import type { Pool } from 'pg';
 import type { Candidate, EntryParams } from '../books/recipes/index.js';
-import type { Settings } from '../config/settings.js';
+import { lockKillSwitch, type Settings } from '../config/settings.js';
 import { sanitizeSourceError } from '../data/health.js';
 import type { Jupiter, QuoteResult } from '../data/jupiter/client.js';
 import { USDC_DECIMALS, USDC_MINT } from '../data/solana/constants.js';
@@ -10,10 +10,11 @@ import type { Book } from '../db/repos/books.js';
 import { createPositionsRepo, type PositionRow } from '../db/repos/positions.js';
 import type { append } from '../journal/journal.js';
 import type { Clock } from '../lib/clock.js';
-import { ConfigError, ExternalDataError } from '../lib/errors.js';
+import { ConfigError, ExternalDataError, RiskRejectError } from '../lib/errors.js';
 import { newId } from '../lib/id.js';
 import { d, fromRaw } from '../lib/money.js';
 import { publishPosition, type PositionEvents } from '../positions/events.js';
+import { appendEntryRejection, killSwitchRejection } from '../risk/checks.js';
 import { buyFill, sellFill } from './fill-math.js';
 
 interface PaperContext extends PositionEvents {
@@ -41,9 +42,13 @@ export async function enterPaper(ctx: PaperContext, { book, candidate, notional,
     notional, outAmountRaw: quote.outAmountRaw, decimals: token.decimals, txFeeUsd,
   });
   const stopPrice = entryPrice.times(d(1).minus(d(stop_pct).div(100)));
-  const id = newId('pos');
+  const id = newId('pos', at);
   const impactPct = quote.priceImpactPct.toFixed();
   const position = await withTransaction(ctx.db, async (tx) => {
+    if (await lockKillSwitch(tx)) {
+      await appendEntryRejection(tx, ctx.journal, { book, candidate, mode: 'paper', wallet: null }, killSwitchRejection, at);
+      return null;
+    }
     const positions = createPositionsRepo(tx);
     const row = await positions.insertPosition({
       id, book_id: book.id, mode: 'paper', wallet: null, token_mint, qty_raw: qtyRaw,
@@ -64,6 +69,7 @@ export async function enterPaper(ctx: PaperContext, { book, candidate, notional,
     return row;
   });
 
+  if (!position) throw new RiskRejectError('KILL_SWITCH');
   await publishPosition(ctx, 'position.opened', at, position);
   return position;
 }

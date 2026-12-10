@@ -175,7 +175,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - ALERT-002 (I): prepare re-runs the checks, saves the request id and quote, and returns a base64 transaction
 - ALERT-003 (I): submit commits the signature before `execute`. A different payer gives 403, an unrelated transaction is rejected, and a concurrent submit executes once.
 - ALERT-004 (I): `Success` opens an alert position with the fill and tx signature; `Failed` sets the signal to `failed`
-- ALERT-005 (I): ambiguous execute errors leave the signal `submitted` with HTTP 202. Reconciliation uses saved quote amounts on confirmation, fails on an on-chain error or after 90 s of absence, and isolates RPC failures.
+- ALERT-005 (I): ambiguous execute errors leave the signal `submitted` with HTTP 202. Reconciliation uses saved quote amounts on confirmation, fails on an on-chain error or a still-missing signature after blockhash expiry, and isolates RPC failures.
 - ALERT-006 (I): expiry and skip work; a closing alert position gets a fresh sell signal next tick
 - ALERT-007 (I): no duplicate live signal per (wallet, book, token, side)
 
@@ -183,10 +183,13 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 <a id="s15"></a>
 - AUTO-001 (U): every auto path is a no-op unless the flag and the key are both set — [05 §4](05-Lifecycle.md#s4)
 - AUTO-002 (I): an insufficient SOL or USDC balance rejects with `INSUFFICIENT_BALANCE`
-- AUTO-003 (I): an entry signs with the burner, persists a submitted row before execute, and opens a position on success
-- AUTO-004 (I): an exit sells the full `qty_raw`; no duplicate sell while one is submitted
-- KILL-001 (I): admin kill switch on blocks all entries, marks auto positions `KILL`/`closing`, and journals it
-- KILL-002 (I): admin endpoints require `ADMIN_TOKEN` (401 otherwise)
+- AUTO-003 (I): an entry signs with the burner, commits the submitted signal before execute, and opens a position on success. A failed balance read leaves other book runs eligible.
+- AUTO-004 (I): an exit sells the full `qty_raw` when the balance covers it. A submitted sell blocks duplicate orders and can settle through reconciliation.
+- KILL-001 (I): the switch blocks paper, alert and auto entries, including in-flight quotes and prepared alert buys. It marks open auto positions and late auto buy fills `KILL`/`closing`, keeps exits running and journals both toggles.
+- KILL-002 (I): both admin routes require the configured bearer token. Book changes validate fields and journal the update.
+- AUTO-005 (I): auto entry and exit events appear in the public journal, proof rows and daily proof hash. Alert activity stays private.
+- AUTO-006 (I): a missing signature with a valid blockhash stays submitted. A signature found on the second lookup after blockhash expiry still settles.
+- AUTO-007 (I): an auto exit caps quantity at the RPC balance. Zero balance closes with `EXIT_FAILED`, and a failed balance read leaves the rest of the tick running.
 
 ## §16 Telegram — B16
 <a id="s16"></a>

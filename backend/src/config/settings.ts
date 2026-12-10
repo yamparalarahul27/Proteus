@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Queryable } from '../db/pool.js';
 import { ConfigError } from '../lib/errors.js';
@@ -76,13 +77,22 @@ export async function getSettings(db: Queryable): Promise<Settings> {
   return parsed.data;
 }
 
-export async function setSetting<K extends keyof Settings>(db: Queryable, key: K, value: Settings[K]): Promise<void> {
+export async function setSetting<K extends keyof Settings>(db: Queryable, key: K, value: Settings[K], at?: Date): Promise<void> {
   const parsed = settingsSchema.shape[key].unwrap().safeParse(value);
   if (!parsed.success) throw new ConfigError(`Invalid setting: ${key}`);
 
   const result = await db.query(
-    'UPDATE settings SET value = $2::jsonb, updated_at = now() WHERE key = $1',
-    [key, JSON.stringify(parsed.data)],
+    'UPDATE settings SET value = $2::jsonb, updated_at = COALESCE($3::timestamptz, now()) WHERE key = $1',
+    [key, JSON.stringify(parsed.data), at ?? null],
   );
   if (result.rowCount === 0) throw new ConfigError(`Missing setting: ${key}`);
+}
+
+// Run inside the entry transaction so an admin write cannot overtake a new entry's commit.
+export async function lockKillSwitch(tx: PoolClient): Promise<boolean> {
+  const { rows: [row] } = await tx.query<{ value: unknown }>(
+    "SELECT value FROM settings WHERE key = 'kill_switch' FOR SHARE",
+  );
+  if (typeof row?.value !== 'boolean') throw new ConfigError('Invalid or missing kill_switch setting');
+  return row.value;
 }

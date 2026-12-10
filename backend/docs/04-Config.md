@@ -26,9 +26,9 @@ There are two kinds of configuration:
 | `JUP_RATE_PER_SEC` | no | `0.5` | Raise only with a key |
 | `SOLANA_RPC_URL` | yes | — | Paid RPC (Helius/QuickNode). Secret if the key is in the URL. |
 | `PROOF_WALLET_SECRET` | no | — | JSON array of 64 bytes; pays for daily Memos. Proof job is skipped if absent. |
-| `AUTO_MODE_ENABLED` | no | `false` | Must be `true` for any auto trade. **Never true on the public demo.** |
+| `AUTO_MODE_ENABLED` | no | `false` | Enables auto trades when the burner key is configured. **Keep this false on the public server.** |
 | `AUTO_WALLET_SECRET` | if auto | — | JSON array of 64 bytes, burner wallet |
-| `ADMIN_TOKEN` | yes in production | — | ≥ 32 random chars; admin API |
+| `ADMIN_TOKEN` | yes in production | — | ≥ 32 random chars. Send as a Bearer credential in the Authorization header. Admin requests return 401 when unset. |
 | `TELEGRAM_BOT_TOKEN` | no | — | Notifier disabled if absent |
 | `TELEGRAM_CHAT_ID` | no | — | Channel id, e.g. `@longtaillab` |
 | `LOG_LEVEL` | no | `info` | |
@@ -105,7 +105,7 @@ Discovery excludes pools when their base mint appears in `excluded_mints`. The s
 | `slippage_bps` | `100` | Sent to Jupiter |
 | `tx_fee_usd` | `0.01` | Added to costs per fill (paper and live) |
 | `signal_ttl_min` | `10` | Alert signal lifetime |
-| `kill_switch` | `false` | |
+| `kill_switch` | `false` | Blocks new entries in paper, alert and auto. Auto positions are queued for exit when the switch is turned on. |
 | `auto_min_sol_lamports` | `10000000` | 0.01 SOL kept for fees |
 
 ### §2.5 Book params (in `books.params`, see [06 §3](06-Strategies-and-Risk.md#s3))

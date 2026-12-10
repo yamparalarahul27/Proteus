@@ -5,6 +5,8 @@ type FakeRpcOptions = {
   mintInfos?: Readonly<Record<string, MintInfo>>;
   statuses?: Readonly<Record<string, SignatureStatus>>;
   balances?: Readonly<Record<string, Balances>>;
+  tokenBalances?: Readonly<Record<string, Readonly<Record<string, bigint>>>>;
+  blockhashValidity?: Readonly<Record<string, boolean>>;
 };
 
 export function createFakeRpc(options: FakeRpcOptions = {}): SolanaRpc {
@@ -19,6 +21,12 @@ export function createFakeRpc(options: FakeRpcOptions = {}): SolanaRpc {
     },
     async getBalances(owner) {
       return { ...(options.balances?.[owner] ?? { lamports: 0n, usdcRaw: 0n }) };
+    },
+    async getTokenBalance(owner, mint) {
+      return options.tokenBalances?.[owner]?.[mint] ?? 0n;
+    },
+    async isBlockhashValid(hash) {
+      return options.blockhashValidity?.[hash] ?? true;
     },
   };
 }

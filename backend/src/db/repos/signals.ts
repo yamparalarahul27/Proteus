@@ -4,6 +4,7 @@ import { fmtUsd } from '../../lib/money.js';
 import type { Queryable } from '../pool.js';
 
 export interface SignalRow extends Omit<Signal, 'token' | 'created_at' | 'expires_at'> {
+  mode: 'alert' | 'auto';
   token_mint: string;
   symbol: string;
   name: string;
@@ -20,6 +21,8 @@ export interface SignalRow extends Omit<Signal, 'token' | 'created_at' | 'expire
   prepared_message_hash: string | null;
   prepared_decimals: number | null;
   prepared_fee_usd: string | null;
+  recent_blockhash: string | null;
+  kill_requested: boolean;
 }
 
 const joined = 'SELECT s.*, t.symbol, t.name, t.decimals FROM signals s JOIN tokens t ON t.mint = s.token_mint';
@@ -33,9 +36,16 @@ export async function readSignal(db: Queryable, id: string, lock = false) {
 
 export async function listSignals(db: Queryable, wallet: string, status?: SignalStatus) {
   const { rows } = await db.query<SignalRow>(`
-    ${joined} WHERE s.wallet = $1 AND ($2::text IS NULL OR s.status = $2) ORDER BY s.created_at DESC, s.id DESC
+    ${joined} WHERE s.mode = 'alert' AND s.wallet = $1 AND ($2::text IS NULL OR s.status = $2) ORDER BY s.created_at DESC, s.id DESC
   `, [wallet, status ?? null]);
   return rows.map(serializeSignal);
+}
+
+export async function hasSubmittedAutoSell(db: Queryable, positionId: string) {
+  const { rowCount } = await db.query(`
+    SELECT 1 FROM signals WHERE mode = 'auto' AND side = 'sell' AND status = 'submitted' AND position_id = $1
+  `, [positionId]);
+  return Boolean(rowCount);
 }
 
 export async function submittedSignals(db: Queryable) {

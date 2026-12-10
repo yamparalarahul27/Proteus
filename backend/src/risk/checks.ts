@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { Candidate } from '../books/recipes/index.js';
 import type { Settings } from '../config/settings.js';
 import type { Source, SourceHealth } from '../data/health.js';
@@ -40,9 +40,11 @@ interface EntryTarget extends Pick<PositionScope, 'mode' | 'wallet'> {
 }
 
 type RejectCode = 'KILL_SWITCH' | 'STALE_DATA' | 'LOSS_BRAKE' | 'NO_SLOT' | 'ALREADY_HOLDING'
-  | SizingReject | 'QUOTE_FAILED' | 'IMPACT_TOO_HIGH';
+  | SizingReject | 'QUOTE_FAILED' | 'IMPACT_TOO_HIGH' | 'INSUFFICIENT_BALANCE';
 type Rejected = { ok: false; code: RejectCode; detail: string };
-type EntryCheckResult = { ok: true; notional: Decimal; quote: QuoteResult } | Rejected;
+type Eligible = { ok: true; notional: Decimal };
+type EntryCheckResult = (Eligible & { quote: QuoteResult }) | Rejected;
+export const killSwitchRejection = { ok: false, code: 'KILL_SWITCH', detail: 'The kill switch is on' } as const;
 
 async function latestEntryDataTimes(db: Queryable, clock: Clock): Promise<EntryDataTimes> {
   const [screen, regime] = await Promise.all([
@@ -57,33 +59,41 @@ function isFresh(at: string | Date | null | undefined, now: Date, maxAgeSec: num
 
 export function entryRejection(
   { db, clock, journal }: Pick<EntryCheckDeps, 'db' | 'clock' | 'journal'>,
-  { book, candidate, mode, wallet }: EntryTarget,
+  target: EntryTarget,
   now = clock.now(),
 ) {
   return async (code: RejectCode, detail: string, brake?: { pnl: Decimal; limit: Decimal }): Promise<Rejected> => {
+    const { book, mode, wallet } = target;
     await withTransaction(db, async (tx) => {
-      await journal.append(tx, {
-        at: now, kind: 'RISK_REJECT', book_id: book.id,
-        ...(mode === 'alert' ? { private_wallet: wallet } : {}),
-        payload: { token_mint: candidate.token_mint, code, detail },
-      });
+      await appendEntryRejection(tx, journal, target, { code, detail }, now);
       if (brake) await appendBrakeTrip(tx, journal.append, { bookId: book.id, mode, wallet, now, ...brake });
     });
     return { ok: false, code, detail };
   };
 }
 
+export function appendEntryRejection(
+  tx: PoolClient, journal: EntryCheckDeps['journal'],
+  { book, candidate, mode, wallet }: Pick<EntryTarget, 'book' | 'mode' | 'wallet'> & { candidate: Pick<Candidate, 'token_mint'> },
+  { code, detail }: Pick<Rejected, 'code' | 'detail'>, at: Date,
+) {
+  return journal.append(tx, {
+    at, kind: 'RISK_REJECT', book_id: book.id,
+    ...(mode === 'alert' ? { private_wallet: wallet } : {}),
+    payload: { token_mint: candidate.token_mint, code, detail },
+  });
+}
+
 export async function checkEntryEligibility(
   deps: Omit<EntryCheckDeps, 'jup'>, target: EntryTarget,
-): Promise<{ ok: true; notional: Decimal } | Rejected> {
+): Promise<Eligible | Rejected> {
   const { db, clock, settings, health } = deps;
-  const { book, candidate, mode, wallet, dataTimes } = target;
+  const { book, mode, wallet, dataTimes } = target;
   const now = clock.now();
-  const tokenMint = candidate.token_mint;
   const scope = { bookId: book.id, mode, wallet };
   const reject = entryRejection(deps, target, now);
 
-  if (settings.kill_switch) return reject('KILL_SWITCH', 'The kill switch is on');
+  if (settings.kill_switch) return reject(killSwitchRejection.code, killSwitchRejection.detail);
 
   const [{ coingecko }, { screenRunAt, regimeSnapshotAt }] = await Promise.all([
     health.getHealth(db, now, settings.stale_after_sec), dataTimes ?? latestEntryDataTimes(db, clock),
@@ -104,9 +114,21 @@ export async function checkEntryEligibility(
     return reject('LOSS_BRAKE', detail, { pnl, limit });
   }
 
-  const exposure = await createPositionsRepo(db).openExposure(book.id, mode, wallet, tokenMint);
-  if (exposure.open_count >= limits.maxOpen) return reject('NO_SLOT', `The limit is ${limits.maxOpen} open or closing positions`);
-  if (exposure.holding) return reject('ALREADY_HOLDING', 'This token already has an open or closing position');
+  const result = await checkEntryExposure(db, settings, target);
+  return result.ok ? result : reject(result.code, result.detail);
+}
+
+export async function checkEntryExposure(
+  db: Queryable, settings: EntryCheckDeps['settings'], { book, candidate, mode, wallet }: EntryTarget,
+): Promise<Eligible | Rejected> {
+  const limits = limitsFor(mode, settings);
+  const exposure = await createPositionsRepo(db).openExposure(book.id, mode, wallet, candidate.token_mint);
+  if (exposure.open_count >= limits.maxOpen) {
+    return { ok: false, code: 'NO_SLOT', detail: `The limit is ${limits.maxOpen} open or closing positions` };
+  }
+  if (exposure.holding) {
+    return { ok: false, code: 'ALREADY_HOLDING', detail: 'This token already has an open or closing position' };
+  }
 
   const sized = size({
     riskUsd: limits.riskUsd, stopPct: candidate.stop_pct, minNotional: settings.min_notional_usd,
@@ -115,7 +137,7 @@ export async function checkEntryEligibility(
   if ('reject' in sized) {
     const detail = sized.reject === 'POT_FULL' ? 'The remaining pot is below the minimum notional'
       : 'Risk sizing could not meet the minimum notional';
-    return reject(sized.reject, detail);
+    return { ok: false, code: sized.reject, detail };
   }
 
   return { ok: true, notional: sized.notional };
