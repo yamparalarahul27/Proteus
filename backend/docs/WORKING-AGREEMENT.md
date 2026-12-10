@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B09 Risk on `feat/backend-engine`.
+**Goal** — B10 Paper + positions on `feat/backend-engine`.
 
-**Status** — Done, including the review fix. Entry freshness uses the CoinGecko success, screen run, and regime snapshot. The daily loss-brake journal event is scoped by book, mode, and wallet. RISK-001–011 and all backend gates passed.
+**Status** — Done. The book runner opens paper positions with the approved Jupiter quote. The position manager batches marks, applies exits, and retries paper sells that fail. Closed PnL includes both transaction fees. PAPER-001–003, POS-001–007, and all backend gates passed.
 
-**Next goal** — [B10 Paper + positions](prompts/B10-paper-execution-positions.md). Replace the paper adapter's `NOT_IMPLEMENTED` result with a fill that reuses the approved notional and quote, then add position management.
+**Next goal** — [B11 Scorecard, API, WS, contract](prompts/B11-scorecard-api-ws.md). Expose persisted position state and paper results through the shared contract.
 
 ## Status by prompt
 
@@ -27,7 +27,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B07 Regime + candles | done | 2026-12-09 | REG-001–002 (7 unit), REG-003–004 and CAN-001–003 (7 integration) | Committed regime transitions and complete UTC day candles with a six-hour refresh window for quiet pools. |
 | B08 Books | done | 2026-12-09 | BOOK-001–005 and BOOK-008 (18 unit), BOOK-006–007 and BOOK-009–010 (12 integration) | Ranked recipes, UTC slots, transactional counts and journal, and isolated candle and book failures. |
 | B09 Risk | done | 2026-12-09 | RISK-001–011 (37 unit, 19 integration) | Eight ordered checks, decision input freshness, scoped daily brake journaling, and paper runner wiring. |
-| B10 Paper + positions | not started | | | |
+| B10 Paper + positions | done | 2026-12-10 | PAPER-001–003, POS-001–007 (4 unit, 9 integration) | Atomic fills and journal events, batched marks, stop and trail handling, and paper exit retries |
 | B11 Scorecard, API, WS, contract | not started | | | |
 | B12 Scheduler, main, E2E | not started | | | Backend ready after this |
 | B17 Deploy | not started | | | |
@@ -40,6 +40,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-10 — B10 wired paper entry to risk approval and added tick-based position management with fee-inclusive PnL.
 - 2026-12-09 — B09 review fixed entry freshness and scoped `LOSS_BRAKE_TRIPPED` by book, mode, and wallet each UTC day.
 - 2026-12-09 — B09 added Decimal sizing, mode limits, ordered entry checks, and a journaled UTC loss brake wired into the paper runner.
 - 2026-12-09 — B08 review isolated candle failures per token and recipe and entry failures per book, with partial counts and sanitized errors in the journal.
@@ -66,6 +67,9 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B10 uses a retained mark for STOP and TRAIL only while it is fresh. Missing prices and CoinGecko request failures preserve the mark timestamp and allow TIME and auto KILL to apply. Closing positions keep their trigger while awaiting a fill.
+- Paper sells with zero quote output or missing token decimals stay closing and journal `EXIT_RETRY`. A missing decimal count also blocks paper entry. The guarded closing update lets concurrent paper quotes commit at most one sell fill.
+- Position broadcasts and open or close notifications are best-effort callbacks after commit. They receive the persisted position row. B11 owns the WebSocket contract mapping.
 - B09 spec change. Entry freshness checks the CoinGecko success and screen run against `stale_after_sec` and the regime snapshot against `2 × regime_interval_sec`. The runner passes the screen and regime timestamps it actually used. Jupiter liveness comes from the quote, and RPC authority data comes from the token screen.
 - B09 spec change. The first brake rejection in each `(book, mode, wallet)` scope per UTC day appends `LOSS_BRAKE_TRIPPED` in the same transaction as `RISK_REJECT`. An advisory lock serializes writes for that scope and day. Scoped deduplication uses events that carry the mode and wallet.
 - Sizing returns `TOO_SMALL` for a nonpositive or nonfinite stop. A parsed Jupiter quote with zero token output returns `QUOTE_FAILED`.
@@ -92,6 +96,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-10 · Codex · B10 Paper + positions
+
+- **Changed** `src/execution/{fill-math,paper}.ts`, `src/db/repos/positions.ts`, `src/positions/{events,manager,stops}.ts`, `src/books/runner.ts`, and `src/risk/{checks,paper-adapter}.ts` for paper entry, management, and exit.
+- **Tests** `test/unit/paper-positions.test.ts` passed PAPER-001 and POS-001–003 (4). `test/integration/paper-positions.test.ts` passed PAPER-002 (2), PAPER-003 (1), POS-004 (3), and POS-005–007 (3). Updated the RISK-008 and RISK-010 book runner cases to exercise committed entries.
+- **Gates** Lint, typecheck, 197 unit tests, 78 PostgreSQL integration tests, and build passed with zero skips or todos. Changed tests passed strict TypeScript checks. Root lint, typecheck, all 8 tests, and build passed. The root build emitted Turbopack warnings for the parent lockfile and Proteus filesystem tracing.
+- **Docs** Updated this agreement. B10 has no blockers or new environment variables. B11 Scorecard, API, WS, and contract is next.
 
 ### 2026-12-09 · Codex · B09 review fix
 
@@ -156,15 +167,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Backend lint, typecheck, 116 unit tests, 26 integration tests, build, and zero skips or todos passed. Strict TypeScript checks passed for the discovery tests.
 - **Docs** Added IDs to `07-TDD.md` before writing tests. `05-Lifecycle.md` §2.1 and `02-Data-Models.md` §4 document the phases and journal payloads. No new environment variables or B05 blockers. B06 Screen is next.
 
-### 2026-12-09 · Codex · B05 Discovery
-
-- **Changed** `src/db/repos/market.ts`, `src/data/discovery.ts`, `src/data/coingecko/{client,pools,schemas}.ts`, and `src/data/health.ts`.
-- **Tests** DISC-001–007 passed 10 cases in `test/integration/discovery.test.ts`. Added a CG-012 case for foreign pools and checked raw page positions in `test/unit/coingecko.test.ts`.
-- **Gates** Backend lint, typecheck, 116 unit tests, 20 integration tests, build, and zero skips or todos passed on Node 24.2.0. The changed test files passed strict TypeScript checks.
-- **Docs** Updated `03-Contracts.md`, `04-Config.md`, and `CONFIG.md`. The existing seed already has the exact seven mints and reseeding preserves overrides. B05 has no blockers or new environment variables. B06 Screen is next.
-
 ### Older sessions
 
+- 2026-12-09 · Codex · B05 added the market repository and discovery job, passed DISC-001–007 and backend gates with 116 unit and 20 integration tests, and documented discovery settings and contracts.
 - 2026-12-09 · Owner + Claude (chat) · Verified the foundation with the BONK mint read and two live $25 USDC → BONK quotes (signed impact −0.158 and +0.132, `feeBps` 10).
 - 2026-12-09 · Codex · B04 specified signed Jupiter impact and the adverse cap, added two live quote fixtures, and passed JUP-006 (7) plus backend gates with 115 unit and 10 integration tests.
 - 2026-12-09 · Codex · B04 added JUP-006 impact coverage and RPC-007 HTTP Memo polling with signature preservation. Backend gates passed with 112 unit and 10 integration tests.

@@ -7,6 +7,7 @@ import type { Jupiter, QuoteResult } from '../data/jupiter/client.js';
 import { USDC_DECIMALS, USDC_MINT } from '../data/solana/constants.js';
 import { type Queryable, withTransaction } from '../db/pool.js';
 import type { Book } from '../db/repos/books.js';
+import { createPositionsRepo } from '../db/repos/positions.js';
 import { createRegimeRepo } from '../db/repos/regime.js';
 import { createScreenRepo } from '../db/repos/screen.js';
 import type { append } from '../journal/journal.js';
@@ -54,18 +55,6 @@ function isFresh(at: string | Date | null | undefined, now: Date, maxAgeSec: num
   return at != null && new Date(at).getTime() >= now.getTime() - maxAgeSec * 1_000;
 }
 
-async function openExposure(db: Queryable, { bookId, mode, wallet }: PositionScope, tokenMint: string) {
-  const { rows: [row] } = await db.query<{ open_count: number; holding: boolean; open_cost_usd: string }>(`
-    SELECT COUNT(*)::int AS open_count, COALESCE(BOOL_OR(token_mint = $4), false) AS holding,
-      COALESCE(SUM(entry_cost_usd), 0) AS open_cost_usd
-    FROM positions
-    WHERE book_id = $1 AND mode = $2 AND ($2 <> 'alert' OR wallet IS NOT DISTINCT FROM $3)
-      AND status <> 'closed'
-  `, [bookId, mode, wallet, tokenMint]);
-  if (!row) throw new Error('Could not read open exposure');
-  return row;
-}
-
 export async function checkEntry(
   { db, jup, clock, settings, health, journal }: EntryCheckDeps,
   { book, candidate, mode, wallet, dataTimes }: EntryTarget,
@@ -105,7 +94,7 @@ export async function checkEntry(
     return reject('LOSS_BRAKE', detail, { pnl, limit });
   }
 
-  const exposure = await openExposure(db, scope, tokenMint);
+  const exposure = await createPositionsRepo(db).openExposure(book.id, mode, wallet, tokenMint);
   if (exposure.open_count >= limits.maxOpen) return reject('NO_SLOT', `The limit is ${limits.maxOpen} open or closing positions`);
   if (exposure.holding) return reject('ALREADY_HOLDING', 'This token already has an open or closing position');
 

@@ -12,6 +12,7 @@ import { createScreenRepo } from '../db/repos/screen.js';
 import type { append } from '../journal/journal.js';
 import type { Clock } from '../lib/clock.js';
 import { ConfigError } from '../lib/errors.js';
+import type { PositionEvents } from '../positions/events.js';
 import type { RegimeState } from '../regime/regime.js';
 import type { EntryDataTimes } from '../risk/checks.js';
 import { createPaperAdapter } from '../risk/paper-adapter.js';
@@ -32,7 +33,7 @@ export interface PaperEntryContext {
 type EntryResult = 'entered' | { reject: string };
 export type TryEnter = (candidate: Candidate, ctx: PaperEntryContext) => EntryResult | Promise<EntryResult>;
 
-type BookRunnerOptions = {
+type BookRunnerOptions = PositionEvents & {
   db: Pool;
   cg: Pick<CoinGecko, 'poolOhlcv'>;
   clock: Clock;
@@ -86,7 +87,7 @@ function runLiveTargets(): void {
 
 export function createBookRunner(options: BookRunnerOptions) {
   const { db, cg, clock, getSettings, journal } = options;
-  const tryEnter = options.tryEnter ?? createPaperAdapter({ db, jup: options.jup, clock, health: { getHealth }, journal });
+  const tryEnter = options.tryEnter ?? createPaperAdapter({ ...options, health: { getHealth } });
   const books = createBooksRepo(db);
   const screen = createScreenRepo(db);
   const regime = createRegimeRepo(db, clock);

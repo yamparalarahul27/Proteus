@@ -48,6 +48,9 @@ async function setup() {
   await market.upsertTokens(pools, now);
   await market.upsertPools(pools, now);
   await market.setMainPools();
+  for (const { tokenMint } of pools) {
+    await market.setAuthority(tokenMint, { decimals: 5, mintAuthority: null, freezeAuthority: null }, now);
+  }
   await refreshEntryInputs(clock);
   return { db, clock, jup, settings: await getSettings(db), health: { getHealth }, journal: { append } };
 }
@@ -240,7 +243,7 @@ it.each(['NO_SLOT', 'LOSS_BRAKE'])('RISK-008 ends the paper candidate loop after
   expect(quote).not.toHaveBeenCalled();
 });
 
-it('RISK-008 continues after a nonterminal reject and leaves passing quotes for B10', async () => {
+it('RISK-008 continues after a nonterminal reject and fills the passing candidates', async () => {
   const deps = await setup();
   await position('held', { tokenMint: 'mint-a', status: 'open' });
   const originalQuote = deps.jup.quote.bind(deps.jup);
@@ -256,10 +259,13 @@ it('RISK-008 continues after a nonterminal reject and leaves passing quotes for 
     .toEqual([['mint-b', '500000000'], ['mint-c', '500000000']]);
   expect(await events()).toMatchObject([
     { kind: 'RISK_REJECT', payload: { token_mint: 'mint-a', code: 'ALREADY_HOLDING' } },
-    { kind: 'BOOK_RUN', payload: { candidates: 3, entries: 0, rejects: 3 } },
+    { kind: 'ENTRY_FILLED', payload: { token_mint: 'mint-b' } },
+    { kind: 'ENTRY_FILLED', payload: { token_mint: 'mint-c' } },
+    { kind: 'BOOK_RUN', payload: { candidates: 3, entries: 2, rejects: 1 } },
   ]);
-  expect((await db.query('SELECT id FROM positions')).rows).toEqual([{ id: 'held' }]);
-  expect((await db.query('SELECT id FROM fills')).rows).toEqual([]);
+  expect((await db.query('SELECT token_mint FROM positions ORDER BY token_mint')).rows)
+    .toEqual(['mint-a', 'mint-b', 'mint-c'].map((token_mint) => ({ token_mint })));
+  expect((await db.query('SELECT side FROM fills')).rows).toEqual([{ side: 'buy' }, { side: 'buy' }]);
 });
 
 it('RISK-010 rejects the runner’s expired decision inputs after newer database rows arrive', async () => {
@@ -280,5 +286,9 @@ it('RISK-010 rejects the runner’s expired decision inputs after newer database
       token_mint, code: 'STALE_DATA', detail: expect.stringMatching(/screen run.*regime snapshot/i),
     })),
   );
-  await expect(checkEntry(deps, paper)).resolves.toMatchObject({ ok: true });
+  expect((await events()).filter(({ kind }) => kind === 'ENTRY_FILLED')).toMatchObject([
+    { payload: { token_mint: 'mint-a' } },
+  ]);
+  await expect(checkEntry(deps, { ...paper, candidate: { ...candidate, token_mint: 'mint-b' } }))
+    .resolves.toMatchObject({ ok: true });
 });
