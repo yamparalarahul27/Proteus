@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { createSolanaRpcFromTransport } from '@solana/kit';
 import { Decimal } from 'decimal.js';
 import { expect, it, vi } from 'vitest';
 import { getSettings } from '../../src/config/settings.js';
 import type { BookSummary } from '../../src/contract/api.js';
 import type { Candle, PoolRecord } from '../../src/data/coingecko/client.js';
 import { USDC_MINT } from '../../src/data/solana/constants.js';
+import { createMemo } from '../../src/data/solana/memo.js';
 import { createPositionsRepo } from '../../src/db/repos/positions.js';
 import { createRegimeRepo } from '../../src/db/repos/regime.js';
 import { createScreenRepo } from '../../src/db/repos/screen.js';
@@ -14,7 +16,7 @@ import { buildBackend } from '../../src/main.js';
 import { FakeClock } from '../fakes/fake-clock.js';
 import { FakeCoinGecko } from '../fakes/fake-coingecko.js';
 import { createFakeJupiter } from '../fakes/fake-jupiter.js';
-import { createFakeRpc } from '../fakes/fake-rpc.js';
+import { createFakeRpc, createFakeRpcTransport } from '../fakes/fake-rpc.js';
 import { db } from '../support/db.js';
 
 const DAY_MS = 86_400_000;
@@ -90,8 +92,12 @@ it('E2E-001 discovers and screens 12 tokens, opens Calm Rise paper at 04:05, and
   const clock = new FakeClock(new Date('2026-12-10T03:45:00.000Z'));
   const fake = market(clock);
   fake.setSolTrend(['120', '115', '110', '100']);
+  const memoRpc = createSolanaRpcFromTransport(createFakeRpcTransport(() => {
+    throw new Error('Proof wallet is disabled in the paper E2E');
+  }));
   const runtime = await buildBackend({
-    db, clock, cg: fake.cg, jup: fake.jup, rpc: fake.rpc,
+    db, clock, cg: fake.cg, jup: fake.jup,
+    rpc: { ...fake.rpc, ...createMemo({ rpc: memoRpc, sleep: async () => {} }) },
     env: { WEB_ORIGIN: [], LOG_LEVEL: 'silent' },
   });
   const chart = vi.spyOn(fake.cg, 'solMarketChart3d');

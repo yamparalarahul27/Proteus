@@ -22,6 +22,8 @@ export type JobRegistrations = {
   // The book runner claims each (book_id, slot) in the database before doing any work.
   books: (slot: Date) => unknown;
   positions: () => unknown;
+  proof: () => unknown;
+  retryProof: () => unknown;
   hasScreenRun: () => boolean | Promise<boolean>;
   hasRegimeSnapshot: () => boolean | Promise<boolean>;
   hasSubmittedSignals: () => boolean | Promise<boolean>;
@@ -77,8 +79,9 @@ export function registerJobs(services: JobRegistrations): SchedulerJob[] {
         const slot = Math.floor(at / DAY_MS) * DAY_MS + proofOffset;
         return new Date(slot < at ? slot + DAY_MS : slot);
       },
-      run: () => undefined,
+      run: () => services.proof(),
     },
+    { name: "proof-retry", intervalMs: HOUR_MS, run: services.retryProof },
   ];
 }
 

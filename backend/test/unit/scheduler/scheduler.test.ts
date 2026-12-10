@@ -29,6 +29,8 @@ function registrations() {
     regime: vi.fn(),
     books: vi.fn(),
     positions: vi.fn(),
+    proof: vi.fn(),
+    retryProof: vi.fn(),
     hasScreenRun: vi.fn(() => true),
     hasRegimeSnapshot: vi.fn(() => true),
     hasSubmittedSignals: vi.fn(() => false),
@@ -42,7 +44,7 @@ describe("scheduler", () => {
     const services = registrations();
     const jobs = registerJobs(services);
     expect(jobs.map(({ name }) => name)).toEqual([
-      "discovery", "regime", "books", "positions", "signal-expiry", "reconcile", "proof",
+      "discovery", "regime", "books", "positions", "signal-expiry", "reconcile", "proof", "proof-retry",
     ]);
     const dependencies = harness();
     const { runDue } = createScheduler({ ...dependencies, jobs });
@@ -51,7 +53,7 @@ describe("scheduler", () => {
     expect(services.discovery).toHaveBeenCalledTimes(1);
     expect(services.screen).toHaveBeenCalledTimes(1);
     expect(services.screen.mock.invocationCallOrder[0]).toBeGreaterThan(
-      services.discovery.mock.invocationCallOrder[0],
+      services.discovery.mock.invocationCallOrder[0]!,
     );
     expect(services.regime).toHaveBeenCalledTimes(1);
     expect(services.positions).toHaveBeenCalledTimes(1);
@@ -67,6 +69,23 @@ describe("scheduler", () => {
     expect(services.discovery).toHaveBeenCalledTimes(3);
     expect(services.regime).toHaveBeenCalledTimes(2);
     expect(services.hasSubmittedSignals).toHaveBeenCalled();
+  });
+
+  it("SCHED-001 runs the daily proof at the configured UTC time and retries hourly", async () => {
+    const services = registrations();
+    const { runDue } = createScheduler({ ...harness(), jobs: registerJobs(services) });
+    await runDue(new Date("2026-12-10T00:04:59Z"));
+    expect(services.proof).not.toHaveBeenCalled();
+    expect(services.retryProof).toHaveBeenCalledTimes(1);
+
+    await runDue(new Date("2026-12-10T00:05:00Z"));
+    expect(services.proof).toHaveBeenCalledTimes(1);
+    expect(services.retryProof).toHaveBeenCalledTimes(1);
+    await runDue(new Date("2026-12-10T01:04:59Z"));
+    expect(services.retryProof).toHaveBeenCalledTimes(2);
+    expect(services.proof).toHaveBeenCalledTimes(1);
+    await runDue(new Date("2026-12-11T00:05:00Z"));
+    expect(services.proof).toHaveBeenCalledTimes(2);
   });
 
   it("SCHED-001 starts a timer that dispatches jobs at the next due time", async () => {

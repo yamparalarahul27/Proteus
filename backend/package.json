@@ -13,7 +13,10 @@
     "test:integration": "vitest run --project integration --outputFile=.reports/integration.json",
     "smoke:coingecko": "tsx --env-file-if-exists=.env scripts/smoke-coingecko.ts",
     "smoke:jupiter": "tsx --env-file-if-exists=.env scripts/smoke-jupiter.ts",
+    "verify:proof": "tsx scripts/verify-proof.ts",
+    "proof:now": "tsx --env-file-if-exists=.env scripts/proof-now.ts",
     "build": "tsc",
+    "start": "node --env-file-if-exists=.env dist/main.js",
     "gates": "bash scripts/gates.sh",
     "db:up": "docker compose -f docker-compose.yml up -d --wait",
     "db:down": "docker compose -f docker-compose.yml down"

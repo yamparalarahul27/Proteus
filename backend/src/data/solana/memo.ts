@@ -29,12 +29,13 @@ interface MemoOptions {
 }
 
 export function createMemo({ rpc, sleep }: MemoOptions) {
-  return {
-    async sendMemo(text: string, signer: TransactionPartialSigner) {
-      const message = await buildMemoTransactionMessage(text, signer, rpc);
-      const transaction = await signTransactionMessageWithSigners(message);
-      const signature = getSignatureFromTransaction(transaction);
-      const { lastValidBlockHeight } = message.lifetimeConstraint;
+  async function prepareMemo(text: string, signer: TransactionPartialSigner) {
+    const message = await buildMemoTransactionMessage(text, signer, rpc);
+    const transaction = await signTransactionMessageWithSigners(message);
+    const signature = getSignatureFromTransaction(transaction);
+    const { lastValidBlockHeight } = message.lifetimeConstraint;
+
+    async function send() {
       const controller = new AbortController();
       const rpcOptions = { abortSignal: controller.signal };
 
@@ -71,7 +72,17 @@ export function createMemo({ rpc, sleep }: MemoOptions) {
       } finally {
         clearTimeout(timer);
       }
+    }
+
+    return { signature, lastValidBlockHeight, send };
+  }
+
+  return {
+    prepareMemo,
+    async sendMemo(text: string, signer: TransactionPartialSigner) {
+      return (await prepareMemo(text, signer)).send();
     },
+    getFinalizedBlockHeight: () => rpc.getBlockHeight({ commitment: 'finalized' }).send(),
   };
 }
 

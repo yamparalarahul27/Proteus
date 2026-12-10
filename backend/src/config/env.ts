@@ -28,11 +28,16 @@ const coinGeckoEnvSchema = z.object({
 });
 
 const jupiterDefaultRate = 0.5;
+const proofEnvSchema = z.object({
+  DATABASE_URL: postgresUrl,
+  SOLANA_RPC_URL: httpUrl,
+  PROOF_WALLET_SECRET: optionalBlank(walletSecretSchema),
+});
 const jupiterRpcEnvSchema = z.object({
   JUPITER_API_KEY: optionalBlank(requiredString),
   JUPITER_BASE_URL: httpUrl.default('https://api.jup.ag/swap/v2'),
   JUP_RATE_PER_SEC: z.coerce.number().positive().default(jupiterDefaultRate),
-  SOLANA_RPC_URL: httpUrl,
+  SOLANA_RPC_URL: proofEnvSchema.shape.SOLANA_RPC_URL,
 });
 
 function withJupiterRate<T extends z.output<typeof jupiterRpcEnvSchema>>(env: T): T {
@@ -42,7 +47,7 @@ function withJupiterRate<T extends z.output<typeof jupiterRpcEnvSchema>>(env: T)
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: positiveInteger.max(65535).default(8080),
-  DATABASE_URL: postgresUrl,
+  DATABASE_URL: proofEnvSchema.shape.DATABASE_URL,
   DATABASE_URL_TEST: postgresUrl.default(DEFAULT_DATABASE_URL_TEST),
   WEB_ORIGIN: z.string()
     .transform((value) => value.split(',').map((origin) => origin.trim()))
@@ -50,7 +55,7 @@ const envSchema = z.object({
     .prefault('http://localhost:3001,http://127.0.0.1:3001'),
   ...coinGeckoEnvSchema.shape,
   ...jupiterRpcEnvSchema.shape,
-  PROOF_WALLET_SECRET: optionalBlank(walletSecretSchema),
+  PROOF_WALLET_SECRET: proofEnvSchema.shape.PROOF_WALLET_SECRET,
   AUTO_MODE_ENABLED: z.enum(['true', 'false']).transform((value) => value === 'true').default(false),
   AUTO_WALLET_SECRET: optionalBlank(walletSecretSchema),
   ADMIN_TOKEN: optionalBlank(z.string().min(32)),
@@ -84,4 +89,8 @@ export function loadCoinGeckoEnv(source: Record<string, string | undefined> = pr
 
 export function loadJupiterRpcEnv(source: Record<string, string | undefined> = process.env) {
   return parseEnv(jupiterRpcEnvSchema.overwrite(withJupiterRate), source);
+}
+
+export function loadProofEnv(source: Record<string, string | undefined> = process.env) {
+  return parseEnv(proofEnvSchema, source);
 }
