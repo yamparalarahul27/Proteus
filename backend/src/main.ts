@@ -21,6 +21,9 @@ import { createPool, withTransaction } from './db/pool.js';
 import { createRegimeRepo } from './db/repos/regime.js';
 import { createScreenRepo } from './db/repos/screen.js';
 import { seed } from './db/seed.js';
+import { createAlertExecution } from './execution/alert.js';
+import { createReconciler } from './execution/reconcile.js';
+import { createSignalService } from './execution/signals.js';
 import { append } from './journal/journal.js';
 import { createProofJob, type ProofRpc } from './journal/proof.js';
 import { systemClock, type Clock } from './lib/clock.js';
@@ -53,12 +56,17 @@ export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, 
   const discovery = createDiscovery({ ...jobDeps, cg: discoveryCg, rpc });
   const screen = createScreenJob(jobDeps);
   const regime = createRegimeJob({ ...jobDeps, broadcast });
+  const alertDeps = { ...positionDeps, getSettings: settings, health: { getHealth } };
+  const signals = createSignalService(alertDeps);
+  const alert = createAlertExecution(alertDeps);
+  const reconcile = createReconciler({ ...alertDeps, rpc, isExecuting: alert.isExecuting });
   const books = createBookRunner({
     ...jobDeps,
-    tryEnter: createPaperAdapter({ ...positionDeps, health: { getHealth } }),
+    tryEnter: createPaperAdapter(alertDeps),
+    alertHook: signals.createBuySignals,
   });
-  const positions = createPositionManager({ ...jobDeps, ...positionDeps });
-  const app = buildServer({ deps: { db, clock }, env });
+  const positions = createPositionManager({ ...jobDeps, ...positionDeps, alertHook: signals.createSellSignal });
+  const app = buildServer({ deps: { db, clock }, env, walletActions: { alert, signals } });
   const proof = createProofJob({ db, rpc, clock, env, journal, broadcast, log: (message) => app.log.info(message) });
   const screenRepo = createScreenRepo(db);
   const regimeRepo = createRegimeRepo(db, clock);
@@ -69,6 +77,8 @@ export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, 
     regime: regime.run,
     books: books.runSlot,
     positions: positions.tick,
+    expireSignals: signals.expire,
+    reconcile,
     proof: proof.run,
     retryProof: proof.retry,
     hasScreenRun: async () => (await screenRepo.latestRun()) !== null,

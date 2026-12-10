@@ -39,6 +39,7 @@ type BookRunnerOptions = PositionEvents & {
   clock: Clock;
   getSettings(): Settings | Promise<Settings>;
   journal: { append: typeof append };
+  alertHook?(book: Book, candidate: Candidate, ctx: PaperEntryContext): void | Promise<void>;
 } & ({ tryEnter: TryEnter } | { tryEnter?: undefined; jup: Pick<Jupiter, 'quote'> });
 
 function registerRecipe<Params extends EntryParams>(
@@ -81,12 +82,8 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-function runLiveTargets(): void {
-  // B14/B15 add alert and auto targets here, with each target's own capacity.
-}
-
 export function createBookRunner(options: BookRunnerOptions) {
-  const { db, cg, clock, getSettings, journal } = options;
+  const { db, cg, clock, getSettings, journal, alertHook } = options;
   const tryEnter = options.tryEnter ?? createPaperAdapter({ ...options, health: { getHealth } });
   const books = createBooksRepo(db);
   const screen = createScreenRepo(db);
@@ -130,10 +127,16 @@ export function createBookRunner(options: BookRunnerOptions) {
     async runSlot(slot: Date): Promise<void> {
       let input: Awaited<ReturnType<typeof loadSlotInputs>> | undefined;
       let candleInputs: Awaited<ReturnType<typeof loadCandles>> | undefined;
+      let writeFailure: Error | undefined;
 
       for (const book of await books.enabledBooks()) {
         // Commit the claim before fetching candles or attempting entries. An entry may commit on its own.
-        if (!await books.claimRun(book.id, slot, clock.now())) continue;
+        try {
+          if (!await books.claimRun(book.id, slot, clock.now())) continue;
+        } catch (cause) {
+          writeFailure ??= new Error(errorMessage(cause, 'Book run claim failed'));
+          continue;
+        }
         const counts: BookRunCounts = { candidates: 0, entries: 0, rejects: 0 };
         let candleFailures = 0;
         let error: string | undefined;
@@ -146,11 +149,22 @@ export function createBookRunner(options: BookRunnerOptions) {
           const candles = recipe.needsCandles ? (candleInputs ??= await loadCandles(input.tokens)) : undefined;
           candleFailures = candles?.failures ?? 0;
           const candidates = recipe.run(book, candles?.tokens ?? input.tokens, input.regimeState);
-          await runPaperCandidates(
-            candidates, { book, slot, settings: input.settings, mode: 'paper', dataTimes: input.dataTimes },
-            input.decimalsByMint, tryEnter, counts,
-          );
-          if (book.live_mode !== 'off') runLiveTargets();
+          const context = { book, slot, settings: input.settings, mode: 'paper' as const, dataTimes: input.dataTimes };
+          try {
+            await runPaperCandidates(candidates, context, input.decimalsByMint, tryEnter, counts);
+          } catch (cause) {
+            error = sanitizeSourceError(errorMessage(cause, 'Paper entry failed'));
+          }
+
+          if (book.live_mode === 'alert' && alertHook) {
+            for (const candidate of candidates) {
+              try {
+                await alertHook(book, candidate, { ...context, tokenDecimals: input.decimalsByMint.get(candidate.token_mint) ?? null });
+              } catch (cause) {
+                error ??= sanitizeSourceError(errorMessage(cause, 'Alert signal creation failed'));
+              }
+            }
+          }
         } catch (cause) {
           error = sanitizeSourceError(errorMessage(cause, 'Book processing failed'));
         }
@@ -166,8 +180,11 @@ export function createBookRunner(options: BookRunnerOptions) {
               ...(error !== undefined ? { error } : {}),
             },
           });
+        }).catch((cause: unknown) => {
+          writeFailure ??= new Error(errorMessage(cause, 'Book run could not be recorded'));
         });
       }
+      if (writeFailure) throw writeFailure;
     },
   };
 }

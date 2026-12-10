@@ -29,6 +29,8 @@ function registrations() {
     regime: vi.fn(),
     books: vi.fn(),
     positions: vi.fn(),
+    expireSignals: vi.fn(),
+    reconcile: vi.fn(),
     proof: vi.fn(),
     retryProof: vi.fn(),
     hasScreenRun: vi.fn(() => true),

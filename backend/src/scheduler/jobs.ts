@@ -22,6 +22,8 @@ export type JobRegistrations = {
   // The book runner claims each (book_id, slot) in the database before doing any work.
   books: (slot: Date) => unknown;
   positions: () => unknown;
+  expireSignals: () => unknown;
+  reconcile: () => unknown;
   proof: () => unknown;
   retryProof: () => unknown;
   hasScreenRun: () => boolean | Promise<boolean>;
@@ -64,12 +66,12 @@ export function registerJobs(services: JobRegistrations): SchedulerJob[] {
       run: services.books,
     },
     { name: "positions", intervalMs: settings.positions_interval_sec * 1_000, run: services.positions },
-    { name: "signal-expiry", intervalMs: settings.signal_expiry_interval_sec * 1_000, run: () => undefined },
+    { name: "signal-expiry", intervalMs: settings.signal_expiry_interval_sec * 1_000, run: services.expireSignals },
     {
       name: "reconcile",
       intervalMs: 15_000,
       run: async () => {
-        if (await services.hasSubmittedSignals()) reconcile();
+        if (await services.hasSubmittedSignals()) await services.reconcile();
       },
     },
     {
@@ -83,8 +85,4 @@ export function registerJobs(services: JobRegistrations): SchedulerJob[] {
     },
     { name: "proof-retry", intervalMs: HOUR_MS, run: services.retryProof },
   ];
-}
-
-function reconcile() {
-  return undefined;
 }

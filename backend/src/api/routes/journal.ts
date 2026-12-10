@@ -14,13 +14,13 @@ const query = z.strictObject({
 export function registerJournalRoutes(app: FastifyInstance, { db }: ReadDeps) {
   app.get('/journal', async (request): Promise<JournalEvent[]> => {
     const { from_seq, limit } = parseInput(query, request.query);
-    return (await listJournal(db, { fromSeq: from_seq, limit })).map(serializeJournal);
+    return (await listJournal(db, { fromSeq: from_seq, limit, publicOnly: true })).map(serializeJournal);
   });
 
   app.get('/proofs', () => listProofs(db));
 
   app.get<{ Params: { day: string } }>('/proofs/:day/rows', async ({ params }): Promise<JournalEvent[]> => {
     const day = parseInput(z.iso.date(), params.day);
-    return (await rowsForDay(db, day)).map(serializeJournal);
+    return (await rowsForDay(db, day, true)).map(serializeJournal);
   });
 }

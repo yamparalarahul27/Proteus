@@ -105,9 +105,9 @@ For each enabled book, in id order:
 
 1. Prove only completed UTC days. The daily run at `proof_time_utc` and `proof:now` without a date pick yesterday from the injected clock. The job, retry, and manual command refuse a day if its next midnight UTC is after that clock's current time.
 2. If `PROOF_WALLET_SECRET` is absent, log `proof disabled` once per job instance and stop. Parse it once from the environment and keep its bytes out of errors, logs, the journal, and API responses. If D is already `posted`, stop.
-3. For a day without a signed attempt, compute the hash ([06 §6.2](06-Strategies-and-Risk.md#s6)) and commit the pending row. Build and sign the Memo outside any database transaction. Commit the signed transaction's signature and final valid block height before sending. A conditional update lets only one runner send each attempt.
+3. For a day without a signed attempt, compute the hash of public journal rows ([06 §6.2](06-Strategies-and-Risk.md#s6)) and commit the pending row. Build and sign the Memo outside any database transaction. Commit the signed transaction's signature and final valid block height before sending. A conditional update lets only one runner send each attempt.
 4. Send and confirm outside any database transaction. If the RPC operation fails or times out, mark the attempt `failed` and retain any saved signature. Check any saved signature with `getSignatureStatus`. If it is confirmed or finalized, record it as posted. Replace an unconfirmed attempt only when the finalized block height exceeds its saved lifetime and a fresh signature check still finds no confirmation.
-5. At startup and every hour, retry each completed UTC day in `[today − 3, today)` that has no posted proof, including days with no `daily_proofs` row after downtime. Start at the UTC day of the earliest journal timestamp or later. An empty journal gives the retry no eligible days. An explicit `proof:now` date can be any completed UTC day.
+5. At startup and every hour, retry each completed UTC day in `[today − 3, today)` that has no posted proof, including days with no `daily_proofs` row after downtime. Start at the UTC day of the earliest public journal timestamp or later. An empty journal gives the retry no eligible days. An explicit `proof:now` date can be any completed UTC day.
 6. In one short transaction, mark the confirmed signature `posted` and append `PROOF_POSTED`. Broadcast and notify after commit. Public proof rows link to Solscan once posted.
 
 ## §3 Alert mode (B14)
@@ -119,7 +119,7 @@ For each enabled book, in id order:
 - **Buy signal:** `notional_usd` from live sizing, `reason` = recipe id, `expires_at = now + signal_ttl_min`.
 - **Sell signal:** `position_id` set, `reason` = exit reason.
 
-Both journal `SIGNAL_CREATED`, broadcast `signal.created` to that wallet, and notify Telegram. A wallet has at most one live (`pending`, `prepared` or `submitted`) signal per (book, token, side).
+Both journal `SIGNAL_CREATED` in the insert transaction and broadcast `signal.created` to that wallet after commit. B16 attaches Telegram delivery to the post-commit notification hook. A wallet has at most one live (`pending`, `prepared` or `submitted`) signal per (book, token, side).
 
 ### §3.2 Prepare and submit
 <a id="s3_2"></a>
@@ -129,17 +129,17 @@ Both journal `SIGNAL_CREATED`, broadcast `signal.created` to that wallet, and no
 1. The signal must be `pending` or `prepared` and not expired.
 2. For a buy, re-run entry checks 1–8 with live risk for that wallet. For a sell, skip the checks.
 3. Call `quote(…, taker = wallet)`. A buy uses `notional_usd` in USDC; a sell uses the position's `qty_raw`.
-4. Save `request_id`, `quote_in_raw`, `quote_out_raw` and `quote_impact_pct`, and set the status to `prepared`. Return `PreparedSignal`.
+4. Request and validate the quote outside a database transaction. Cap only adverse buy impact with `max(0, −priceImpact)`. Save `request_id`, `quote_in_raw`, `quote_out_raw`, `quote_impact_pct`, and a hash of the prepared transaction message in one short transaction. Set the status to `prepared` and return `PreparedSignal`.
 
 **Submit** (`POST /api/signals/:id/submit`):
 
-1. The signal must be `prepared`, and the `request_id` must match.
-2. `sig = signatureOf(signed_transaction)`. Check that the transaction's fee payer is the signal's wallet; otherwise return 403.
+1. The signal must be unexpired and `prepared`, and its `request_id` must match.
+2. Check that the transaction's fee payer is the signal's wallet and return 403 for a different payer. Match the prepared message hash and verify the fee payer's signature. Use that signature as the transaction ID.
 3. Save `tx_signature = sig` and set the status to `submitted`. Commit this **before** calling Jupiter.
 4. Call `execute`.
    - `Success`: apply the fill maths with the result amounts and open or close the position (`mode='alert'`, `wallet` set) with a fill carrying `tx_signature`. Set the signal to `filled`, journal, broadcast and notify.
    - `Failed`: set the signal to `failed` (journal `SIGNAL_FAILED`). A sell's position stays `closing`, so a new sell signal is issued.
-   - **Timeout, network error, HTTP error or an unparseable response:** leave it `submitted` and return 202 `{ signal }`. The swap may have landed; reconcile decides from the signature.
+   - **Timeout, network error, HTTP error, unparseable response or incomplete success data:** leave it `submitted` and return 202 `{ signal }`. The swap may have landed; reconcile decides from the signature.
 
 ### §3.3 Reconcile
 <a id="s3_3"></a>
@@ -149,12 +149,13 @@ For each `submitted` signal, call `getSignatureStatus(tx_signature)`:
 - `confirmed` or `finalized` with no error: treat it as `Success`, using `quote_in_raw`, `quote_out_raw` and `quote_impact_pct` saved on the signal at prepare.
 - An error: `failed`.
 - Not found after 90 s from `updated_at`: `failed` with `reject_reason='NOT_LANDED'`.
+- A processed status or an RPC failure leaves the signal submitted for another poll. The local reconciler waits for in-flight execute requests to finish before applying the fallback amounts. Each signal settles at most once.
 
 ### §3.4 Expiry and skip
 <a id="s3_4"></a>
 
 - `pending` or `prepared` signals past `expires_at` become `expired` (journal it and broadcast `signal.updated`).
-- Skip sets `skipped`.
+- Skip sets an unexpired pending signal to `skipped`.
 - For a sell, the position stays `closing`, and §2.6 issues a fresh sell signal on the next tick.
 
 ## §4 Auto mode (B15)

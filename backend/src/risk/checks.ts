@@ -55,23 +55,33 @@ function isFresh(at: string | Date | null | undefined, now: Date, maxAgeSec: num
   return at != null && new Date(at).getTime() >= now.getTime() - maxAgeSec * 1_000;
 }
 
-export async function checkEntry(
-  { db, jup, clock, settings, health, journal }: EntryCheckDeps,
-  { book, candidate, mode, wallet, dataTimes }: EntryTarget,
-): Promise<EntryCheckResult> {
+export function entryRejection(
+  { db, clock, journal }: Pick<EntryCheckDeps, 'db' | 'clock' | 'journal'>,
+  { book, candidate, mode, wallet }: EntryTarget,
+  now = clock.now(),
+) {
+  return async (code: RejectCode, detail: string, brake?: { pnl: Decimal; limit: Decimal }): Promise<Rejected> => {
+    await withTransaction(db, async (tx) => {
+      await journal.append(tx, {
+        at: now, kind: 'RISK_REJECT', book_id: book.id,
+        ...(mode === 'alert' ? { private_wallet: wallet } : {}),
+        payload: { token_mint: candidate.token_mint, code, detail },
+      });
+      if (brake) await appendBrakeTrip(tx, journal.append, { bookId: book.id, mode, wallet, now, ...brake });
+    });
+    return { ok: false, code, detail };
+  };
+}
+
+export async function checkEntryEligibility(
+  deps: Omit<EntryCheckDeps, 'jup'>, target: EntryTarget,
+): Promise<{ ok: true; notional: Decimal } | Rejected> {
+  const { db, clock, settings, health } = deps;
+  const { book, candidate, mode, wallet, dataTimes } = target;
   const now = clock.now();
   const tokenMint = candidate.token_mint;
   const scope = { bookId: book.id, mode, wallet };
-
-  async function reject(code: RejectCode, detail: string, brake?: { pnl: Decimal; limit: Decimal }): Promise<Rejected> {
-    await withTransaction(db, async (tx) => {
-      await journal.append(tx, {
-        at: now, kind: 'RISK_REJECT', book_id: book.id, payload: { token_mint: tokenMint, code, detail },
-      });
-      if (brake) await appendBrakeTrip(tx, journal.append, { ...scope, now, ...brake });
-    });
-    return { ok: false, code, detail };
-  }
+  const reject = entryRejection(deps, target, now);
 
   if (settings.kill_switch) return reject('KILL_SWITCH', 'The kill switch is on');
 
@@ -108,11 +118,19 @@ export async function checkEntry(
     return reject(sized.reject, detail);
   }
 
+  return { ok: true, notional: sized.notional };
+}
+
+export async function quoteEntry(
+  deps: EntryCheckDeps, target: EntryTarget, notional: Decimal, taker?: string,
+): Promise<EntryCheckResult> {
+  const { jup, settings } = deps;
+  const reject = entryRejection(deps, target);
   let quote: QuoteResult;
   try {
     quote = await jup.quote({
-      inputMint: USDC_MINT, outputMint: tokenMint, amountRaw: toRaw(sized.notional, USDC_DECIMALS),
-      slippageBps: settings.slippage_bps,
+      inputMint: USDC_MINT, outputMint: target.candidate.token_mint, amountRaw: toRaw(notional, USDC_DECIMALS),
+      slippageBps: settings.slippage_bps, ...(taker === undefined ? {} : { taker }),
     });
   } catch {
     return reject('QUOTE_FAILED', 'Jupiter quote failed');
@@ -121,6 +139,10 @@ export async function checkEntry(
   if (quote.adverseImpactPct.gt(settings.impact_cap_pct)) {
     return reject('IMPACT_TOO_HIGH', `Adverse impact ${quote.adverseImpactPct.toFixed()}% exceeds the ${settings.impact_cap_pct}% cap`);
   }
+  return { ok: true, notional, quote };
+}
 
-  return { ok: true, notional: sized.notional, quote };
+export async function checkEntry(deps: EntryCheckDeps, target: EntryTarget): Promise<EntryCheckResult> {
+  const eligibility = await checkEntryEligibility(deps, target);
+  return eligibility.ok ? quoteEntry(deps, target, eligibility.notional) : eligibility;
 }

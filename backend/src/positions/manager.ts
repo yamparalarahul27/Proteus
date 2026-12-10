@@ -60,7 +60,7 @@ export function createPositionManager(options: ManagerOptions) {
       });
       if (!marked) return null;
 
-      const event = { at: now, book_id: previous.book_id, position_id: id };
+      const event = { at: now, book_id: previous.book_id, position_id: id, private_wallet: previous.mode === 'alert' ? previous.wallet : null };
       if (result.armedNow) {
         await journal.append(tx, { ...event, kind: 'TRAIL_ARMED', payload: { high_price: high, trail_price: trailPrice } });
       }
@@ -88,16 +88,30 @@ export function createPositionManager(options: ManagerOptions) {
       const prices = await cg.tokenPrices(mints).catch(() => new Map<string, Decimal | null>());
       const now = clock.now();
 
+      let failure: Error | undefined;
       for (const position of positions) {
-        const current = position.status === 'open'
-          ? await markOpen(position.id, prices.get(position.token_mint) ?? null, now, settings)
-          : position;
-        if (current?.status !== 'closing') continue;
+        try {
+          const current = position.status === 'open'
+            ? await markOpen(position.id, prices.get(position.token_mint) ?? null, now, settings)
+            : position;
+          if (current?.status !== 'closing') continue;
 
-        if (current.mode === 'paper') await exitPaper({ ...options, settings }, current, position.decimals);
-        else if (current.mode === 'alert') await alertHook?.(current);
-        else await autoHook?.(current);
+          if (current.mode === 'paper') await exitPaper({ ...options, settings }, current, position.decimals);
+          else if (current.mode === 'alert') await alertHook?.(current);
+          else await autoHook?.(current);
+        } catch (error) {
+          if (position.mode !== 'alert') {
+            failure ??= error instanceof Error ? error : new Error('Position update failed');
+            continue;
+          }
+          await withTransaction(db, (tx) => journal.append(tx, {
+            at: clock.now(), kind: 'JOB_FAILED', book_id: position.book_id, position_id: position.id,
+            private_wallet: position.wallet,
+            payload: { job: 'positions', error: 'Position update failed' },
+          })).catch(() => undefined);
+        }
       }
+      if (failure) throw failure;
     },
   };
 }

@@ -204,7 +204,7 @@ Seed rows: `books` inserts the three books with `live_mode='off'` and the params
 
 The test helper truncates the journal with `TRUNCATE ... RESTART IDENTITY CASCADE`; the trigger blocks only `UPDATE` and `DELETE`, not `TRUNCATE`.
 
-## §2 Migration 002_auth.sql (built by B14)
+## §2 Migration 004_auth.sql (built by B14)
 <a id="s2"></a>
 
 ```sql
@@ -231,6 +231,8 @@ CREATE TABLE subscriptions (
 );
 ```
 
+Migration `005_alert_execution.sql` adds internal entry parameters and prepared transaction metadata to `signals`. The metadata stores a hash of the Solana transaction message, token decimals, and the USD fee used for fill accounting. Partial unique indexes enforce one live signal per (wallet, book, token, side) and one signal per transaction signature. The migration also indexes nonce and session expiry and adds `journal.private_wallet` for wallet-scoped rows.
+
 ## §3 State machines
 <a id="s3"></a>
 
@@ -252,7 +254,7 @@ pending ──prepare──▶ prepared ──submit──▶ submitted ──co
    └──expires_at passed (pending|prepared)──▶ expired
 ```
 
-Only the transitions above are allowed; any other transition throws and is a test failure (SIG-001).
+Only the transitions above are allowed. Refreshing a prepared order replaces its quote without changing its state. A failed first prepare leaves a pending signal available to retry. A quote or risk failure when refreshing a prepared order invalidates that order and moves the signal to rejected.
 
 ## §4 Journal kinds
 <a id="s4"></a>
@@ -270,7 +272,7 @@ Only the transitions above are allowed; any other transition throws and is a tes
 | `EXIT_TRIGGERED` | `{ reason, price }` |
 | `EXIT_FILLED` | `{ mode, proceeds_usd, price, pnl_usd, tx_signature }` |
 | `EXIT_RETRY` | `{ error }` |
-| `SIGNAL_CREATED` / `SIGNAL_EXPIRED` / `SIGNAL_SKIPPED` / `SIGNAL_FAILED` | `{ signal_id, wallet, side, token_mint }` |
+| `SIGNAL_CREATED` / `SIGNAL_PREPARED` / `SIGNAL_SUBMITTED` / `SIGNAL_FILLED` / `SIGNAL_EXPIRED` / `SIGNAL_SKIPPED` / `SIGNAL_REJECTED` / `SIGNAL_FAILED` | `{ signal_id, wallet, side, token_mint }` |
 | `LOSS_BRAKE_TRIPPED` | `{ day, mode, wallet, realized_pnl_usd, limit_usd }` |
 | `KILL_SWITCH` | `{ on: boolean, by }` |
 | `JOB_FAILED` | `{ job, error }` |
@@ -282,4 +284,4 @@ Only the transitions above are allowed; any other transition throws and is a tes
 
 `BOOK_RUN.candle_failures` counts failed token candle loads for the book's recipe. Candle-based recipes share the slot's loads. Trending Control records zero. If book processing fails, `error` contains the sanitized message and the counts reflect results returned before the failure.
 
-No secret, signed transaction or bearer token ever appears in a payload.
+Wallet-scoped entries are retained internally for audit. The public journal and the daily proof use public rows. No secret, signed transaction or bearer token appears in a payload.

@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B13 Daily proof.
+**Goal** — B14 Wallet sign-in and alert execution.
 
-**Status** — Done. The B13 retry backfill and public-chain verifier are covered by PROOF-001–006. The full backend gates passed on 2026-12-10.
+**Status** — Done. Wallet sign-in, subscriptions, buy and sell signals, Jupiter submission, and RPC reconciliation pass the B14 checklist and full backend gates.
 
-**Next step** — Resume B17 Deploy after merging `fix/pre-deploy-checks`. B14 Auth + alert mode is the next prompt after B13 in the build order.
+**Next step** — B15 Auto mode and kill switch is next in build order. Resume the B17 deployment track after merging `fix/pre-deploy-checks`.
 
 ## Status by prompt
 
@@ -33,13 +33,14 @@ The living status of the backend. Every agent reads this first and updates it la
 | B17 Deploy | not started | | | |
 | B19 Wire the dashboard | not started | | | Needs PR 27 merged; Rahul reviews |
 | B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
-| B14 Auth + alert mode | not started | | | |
+| B14 Auth + alert mode | done | 2026-12-10 | SIG-001, AUTH-002 (2 unit), AUTH-001/003/004 and ALERT-001–007 (21 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. |
 | B15 Auto mode + kill switch | not started | | | |
 | B16 Telegram | not started | | | |
 | B18 Final handoff | not started | | | |
 
 ## Completed goals
 
+- 2026-12-10 — B14 shipped wallet-scoped subscriptions and signals, signed alert swaps with replay protection, and on-chain recovery.
 - 2026-12-10 — B13 verifier now requires agreement between the journal, the API proof, and the Memo in a successful confirmed Solana transaction.
 - 2026-12-10 — B13 follow-up backfills proofs missed during downtime within the last three completed UTC days, starting at the earliest journal day.
 - 2026-12-10 — B13 added daily Solana Memo proofs for completed UTC days, signature-preserving retries, and public verification.
@@ -69,12 +70,15 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- B14 dashboard sign-in and signing UI remain with Rahul under B19. The wallet route and WS contract is in `03-Contracts.md` §2.2 and §3. Enable an alert book when testing the client. Existing Jupiter and Solana configuration covers live execution.
 - [ ] B13 owner live check. Configure the existing `PROOF_WALLET_SECRET` with a funded proof wallet, run `npm --prefix backend run proof:now` for yesterday, and use the Solscan link and `verify:proof` to confirm the result.
 - B11 added `src/contract/api.ts`, `schemas.ts`, and 24 JSON fixtures for Rahul to consume in B19. The wire types match `03-Contracts.md` §1.
 - [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
 
 ## Decisions not covered by the docs
 
+- B14 uses `004_auth.sql` because the owner's database has applied migration 003. Its SQL matches `02-Data-Models.md` §2 exactly. `005_alert_execution.sql` adds transactional bindings and indexes for live-signal and signature uniqueness and a wallet privacy marker for journal rows.
+- B14 keeps private wallet activity out of public proof inputs and row exports. Submit matches the message hash of the prepared Jupiter order and verifies the wallet's signature before claiming a submission. Telegram uses the post-commit signal hook in B16.
 - B13 exposes a post-commit notification callback. Telegram delivery belongs to B16. The verifier defaults to `http://localhost:8080`.
 - Pre-deploy: `new_pages` now defaults to 0. Live discovery added about 20 new-pool tokens every 5 minutes, all tracked and refreshed through `poolsMulti` for `track_days` (about 40,000 tokens and 1,300 requests per run after a week). New pools cannot pass `screen_min_pool_age_days` anyway, so trending is the only feed by default. Discovery tests set `new_pages` to 1 to keep covering the feed.
 - Pre-deploy: `Health.status` is `degraded` only when CoinGecko is stale or a source's latest call failed. Jupiter and RPC are on demand, so unused or idle no longer degrades the status. Entry gating is unchanged (it never used Jupiter or RPC staleness).
@@ -109,6 +113,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-10 · Codex · B14 wallet sign-in and alert execution
+
+- **Changed** `migrations/004_auth.sql` and `005_alert_execution.sql`, `src/auth/`, wallet API and WebSocket routes, signal storage and execution, and book, position and scheduler wiring. Public position and journal routes and daily proofs protect wallet activity.
+- **Tests** SIG-001 and AUTH-002 (2 unit). AUTH-001/003/004 (4 integration), ALERT-001–007 (17 integration), and the RPC-004 processed-status regression (1 unit). Covered wrong-wallet requests, expired or reused credentials, ambiguous execution, failure isolation, and concurrent submits.
+- **Gates** Lint, typecheck, 228 unit tests, 122 PostgreSQL integration tests, build and zero skips passed. Root lint, typecheck, 8 tests and build passed with existing Turbopack warnings. The real migration sequence applied and reran successfully in an isolated test schema.
+- **Docs** Updated conventions, models, REST and WS contracts, lifecycle, proof rules, TDD and the B14 prompt. No new environment variables. Wallet signing was verified with generated keys and fakes. Dashboard integration is B19.
 
 ### 2026-12-10 · Codex · B13 public-chain verification
 
@@ -173,15 +184,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, 188 unit tests, 67 PostgreSQL integration tests, and build passed with zero skips or todos. All three new test files passed strict TypeScript checks.
 - **Docs** Updated this agreement. B09 has no blockers or new environment variables. B10 Paper + positions is next.
 
-### 2026-12-09 · Codex · B08 failure isolation
-
-- **Changed** `src/books/runner.ts` skips failed candle loads and reports CoinGecko health once per slot. Recipe and entry errors preserve partial counts and write a sanitized `BOOK_RUN` error before the next book runs.
-- **Tests** `test/integration/books.test.ts` reproduced the failures and passed BOOK-009 (3) and BOOK-010 (2), including a failed health write, partial entry counts, and recipe validation failure.
-- **Gates** Lint, typecheck, 156 unit tests, 50 PostgreSQL integration tests, and build passed with zero skips or todos. The updated test file passed strict TypeScript checks.
-- **Docs** `02-Data-Models.md` §4 documents `candle_failures` and optional `error`. `05-Lifecycle.md` §2.4 documents the recovery behavior, and `07-TDD.md` §8 lists the new IDs. No new blockers or environment variables. B09 Risk is next.
-
 ### Older sessions
 
+- 2026-12-09 · Codex · B08 isolated candle failures and book errors, passed BOOK-009–010, and passed gates with 156 unit and 50 integration tests.
 - 2026-12-09 · Codex · B08 built the three recipes and transactional UTC slots. BOOK-001–008 and backend gates passed with 156 unit and 45 integration tests.
 - 2026-12-09 · Codex · B07 quiet-pool follow-up reused complete day candles within six hours. CAN-003 and backend gates passed with 138 unit and 38 integration tests.
 - 2026-12-09 · Codex · B07 added transactional regime snapshots and UTC daily candle caching. REG-001–004, CAN-001–002, and backend gates passed with 138 unit and 37 integration tests.

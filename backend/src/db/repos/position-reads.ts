@@ -27,6 +27,7 @@ interface PositionQuery {
   mode: Mode;
   status: 'open' | 'closed' | 'all';
   book?: string;
+  wallet?: string;
   limit: number;
   offset: number;
 }
@@ -37,17 +38,18 @@ const recentFirst = 'COALESCE(closed_at, opened_at) DESC, id DESC';
 
 export function createPositionReads(db: Queryable) {
   return {
-    async list({ mode, status, book, limit, offset }: PositionQuery) {
+    async list({ mode, status, book, wallet, limit, offset }: PositionQuery) {
       const { rows } = await db.query<(PositionWithToken | { id: null }) & { total: number }>(`
         WITH matching AS NOT MATERIALIZED (
           ${joined}
           WHERE p.mode = $1 AND ($2::text IS NULL OR p.book_id = $2)
+            AND ($1 <> 'alert' OR p.wallet = $6)
             AND ($3 = 'all' OR p.status = $3 OR ($3 = 'open' AND p.status = 'closing'))
         )
         SELECT page.*, count.total FROM (SELECT count(*)::int AS total FROM matching) count
         LEFT JOIN LATERAL (SELECT * FROM matching ORDER BY ${recentFirst} LIMIT $4 OFFSET $5) page ON true
         ORDER BY ${recentFirst}
-      `, [mode, book ?? null, status, limit, offset]);
+      `, [mode, book ?? null, status, limit, offset, wallet ?? null]);
       return { items: rows.filter((row) => row.id !== null), total: rows[0]?.total ?? 0 };
     },
 

@@ -115,6 +115,7 @@ The base path is `/api`. JSON only. Pagination uses `limit` (default 50, max 200
 | `GET /api/proofs` | — | `Proof[]` newest day first |
 | `GET /api/proofs/:day/rows` | — | `JournalEvent[]` for that day, so anyone can recompute the hash |
 
+- Alert positions are available through `GET /api/me/positions` and the authenticated wallet WebSocket. Public position routes return 403 for alert positions. The public journal and proof rows exclude wallet-scoped activity.
 - `status=open` includes positions waiting for their closing fill. `status=all` sorts by the close time for closed positions and by the open time for active positions, newest first. Lists include the full matching count even when the requested page is empty.
 - Book scorecards, risk limits, and daily brakes describe paper trading. Screener rows show the latest run's recorded decisions and the token's current main-pool metrics. A row without a pool uses zero for these metrics. Token details include complete daily candles for the current main pool.
 - Proof lookups use `YYYY-MM-DD` UTC dates. To verify a proof, hash newline-separated canonical response rows with sorted object keys and the numeric `seq` shown in the response.
@@ -123,7 +124,7 @@ The base path is `/api`. JSON only. Pagination uses `limit` (default 50, max 200
 ### §2.2 Auth and wallet-scoped (B14)
 <a id="s2_2"></a>
 
-Authenticated calls send `Authorization: Bearer <token>`.
+Authenticated calls send `Authorization: Bearer <token>`. Challenges expire after five minutes and are single-use. Verification issues a 24-hour session. Invalid wallet, nonce or signature input returns 401 `AUTH_FAILED`.
 
 | Method + path | Body | Returns |
 |---|---|---|
@@ -133,10 +134,12 @@ Authenticated calls send `Authorization: Bearer <token>`.
 | `POST /api/subscriptions` | `{ book_id }` | `{ book_ids }` |
 | `DELETE /api/subscriptions/:book_id` | — | `{ book_ids }` |
 | `GET /api/signals` | `status` (optional) | `Signal[]` for the caller's wallet only |
-| `GET /api/me/positions` | `status` | `Page<Position>` with `mode='alert'` for the caller's wallet |
+| `GET /api/me/positions` | `status`, `limit`, `offset` | `Page<Position>` with `mode='alert'` for the caller's wallet |
 | `POST /api/signals/:id/prepare` | — | `PreparedSignal` · 409 `SIGNAL_NOT_PENDING` · 422 `RISK_REJECT` (with the code in `message`) |
-| `POST /api/signals/:id/submit` | `{ request_id, signed_transaction }` (base64) | `{ signal: Signal; position: Position }` · 409 · 502 `EXECUTE_FAILED` |
-| `POST /api/signals/:id/skip` | — | `Signal` |
+| `POST /api/signals/:id/submit` | `{ request_id, signed_transaction }` (base64) | 200 `{ signal: Signal; position: Position }` · 202 `{ signal: Signal }` while awaiting reconciliation · 409 · 502 `EXECUTE_FAILED` |
+| `POST /api/signals/:id/skip` | — | `Signal` · 409 if outside the pending state or expired |
+
+Signal actions return 403 when the authenticated wallet differs from the signal wallet. Submit also returns 403 when the signed transaction fee payer differs from that wallet.
 
 The sign-in message is exactly:
 
@@ -179,10 +182,10 @@ Body: `ApiError`. Codes:
 ## §3 WebSocket `/ws`
 <a id="s3"></a>
 
-- The client sends `{"subscribe": ["public"]}` and, after sign-in, `{"subscribe": ["wallet"], "token": "<bearer>"}`.
+- The client sends `{"subscribe": ["public"]}`. To authenticate the wallet channel, send `{"subscribe": ["wallet"], "token": "<bearer>"}` as the first wallet subscription message. Reconnect to authenticate a new session. Query parameters do not carry credentials.
 - `public` receives `position.*` (paper only), `regime.changed`, `health.changed` and `proof.posted`. `wallet` receives `signal.*` and `position.*` for that wallet's alert positions.
 - The server sends `{"type":"ping"}` every 25 s. The client reconnects with backoff of 1 s, 2 s, 4 s, then a 30 s cap.
-- Events are `WsEvent` (§1). Bad JSON from a client closes the socket with code 1003. B11 accepts wallet subscriptions and enables wallet event delivery in B14.
+- Events are `WsEvent` (§1). Bad JSON from a client closes the socket with code 1003. Wallet delivery ends when its session expires.
 
 ## §4 External APIs (fields we read; everything else is ignored)
 <a id="s4"></a>
@@ -224,10 +227,10 @@ A pool needs a nonempty address, a base-token relationship and matching included
 
 Rules:
 
-- Never retry `/execute` automatically. On a timeout, the signal stays `submitted`, and reconcile (B14) checks the signature through RPC.
+- Never retry `/execute` automatically. On a timeout or other ambiguous error, the signal stays `submitted` while reconcile checks the signature through RPC.
 - `normalizeImpact` preserves the sign in Decimal percentage points. Prefer Jupiter's `priceImpact`, which already uses percentage points. Multiply the legacy `priceImpactPct` ratio by 100. An explicit `%` suffix denotes percentage points in either field. [Jupiter order reference](https://developers.jup.ag/docs/api-reference/swap/order#response)
 - `QuoteResult.priceImpactPct` is the signed value. The live quotes show that negative values indicate worse quoted USD proceeds and positive values indicate better quoted USD proceeds, approximately `(outUsdValue / inUsdValue − 1) × 100`. `QuoteResult.adverseImpactPct` is `max(0, −priceImpactPct)` and is the value compared with `impact_cap_pct`. `fills.price_impact_pct` stores the signed `priceImpactPct`.
-- When `/execute` omits a result amount, the client returns `null` and the execution flow falls back to the corresponding quote amount.
+- When `/execute` omits a result amount, the client returns `null`. Alert mode waits for RPC confirmation before using the saved quote amounts.
 - Paper fills use `quote` without `taker`.
 - Two live $25 USDC → BONK smoke quotes are recorded in `test/fixtures/jupiter/order-smoke-usdc-bonk-{1,2}.json`. The signed and adverse impacts round to `−0.1576` and `0.1576` for the first run, and `0.1320` and `0` for the second.
 
@@ -237,7 +240,7 @@ Rules:
 `SOLANA_RPC_URL`, called with `@solana/kit`:
 
 - `getMintInfo(mint)`: `getAccountInfo(mint, { encoding: 'jsonParsed' })` gives `parsed.info.{decimals, mintAuthority, freezeAuthority}` (null means revoked). It works for SPL Token and Token-2022.
-- `getSignatureStatus(sig)` uses `getSignatureStatuses([sig], { searchTransactionHistory: true })`. A non-null `err` maps to `failed`. A successful transaction below `confirmed` maps to `not_found` until it reaches `confirmed` or `finalized`. [Solana signature status reference](https://solana.com/developers/docs/rpc/http/getsignaturestatuses)
+- `getSignatureStatus(sig)` uses `getSignatureStatuses([sig], { searchTransactionHistory: true })`. A non-null `err` maps to `failed`. An absent status maps to `not_found`. Alert reconciliation requests `includeProcessed` to distinguish a present status below confirmation from an absent one. [Solana signature status reference](https://solana.com/developers/docs/rpc/http/getsignaturestatuses)
 - `getBalances(owner)` returns SOL lamports and the sum of raw USDC balances across the owner's token accounts as `bigint`. [Solana token accounts reference](https://solana.com/developers/docs/rpc/http/gettokenaccountsbyowner)
 - `sendMemo(text, payerSigner)` signs one Memo instruction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) and submits it over `SOLANA_RPC_URL` with `sendTransaction`. It polls `getSignatureStatuses` at 2-second intervals, returns the signature at `confirmed` or `finalized`, and throws on a transaction error. [Solana sendTransaction reference](https://solana.com/developers/docs/rpc/http/sendtransaction)
 - Memo confirmation checks the block height at `confirmed`. If the height exceeds `lastValidBlockHeight` or 60 seconds pass from submission, `MemoTimeoutError` carries `signature` and `reason` (`blockhash_expired` or `deadline`) so the proof job can check the submitted transaction before retrying. [Solana getBlockHeight reference](https://solana.com/developers/docs/rpc/http/getblockheight)

@@ -8,10 +8,12 @@ import { getSettings } from '../../src/config/settings.js';
 import { positionDetailSchema, signalSchema, wsEventSchema } from '../../src/contract/schemas.js';
 import * as sourceHealth from '../../src/data/health.js';
 import { USDC_MINT } from '../../src/data/solana/constants.js';
+import { createPositionReads } from '../../src/db/repos/position-reads.js';
 import { enterPaper } from '../../src/execution/paper.js';
 import { append } from '../../src/journal/journal.js';
 import { d } from '../../src/lib/money.js';
 import { createPositionManager } from '../../src/positions/manager.js';
+import { serializePosition } from '../../src/positions/view.js';
 import { createRegimeJob } from '../../src/regime/run.js';
 import { FakeClock } from '../fakes/fake-clock.js';
 import { FakeCoinGecko } from '../fakes/fake-coingecko.js';
@@ -74,10 +76,13 @@ it('WS-001 sends committed position and regime events to public subscribers and 
   cg.setSolMarketChart3d([[now, d(130)]]);
   await createRegimeJob(deps).run();
 
-  const alert = positionDetailSchema.parse((await app.inject('/api/positions/alert-open')).json());
-  const { fills, events, ...alertPosition } = alert;
-  expect(fills).toEqual([]);
-  expect(events.map(({ kind }) => kind)).toEqual(['TRAIL_ARMED', 'EXIT_TRIGGERED']);
+  expect((await app.inject('/api/positions/alert-open')).statusCode).toBe(403);
+  const positions = createPositionReads(db);
+  const alert = await positions.byId('alert-open');
+  if (!alert) throw new Error('Expected the alert position fixture');
+  expect(await positions.fills(alert.id)).toEqual([]);
+  expect((await positions.events(alert.id)).map(({ kind }) => kind)).toEqual(['TRAIL_ARMED', 'EXIT_TRIGGERED']);
+  const alertPosition = serializePosition(alert);
   broadcast({ type: 'position.updated', at: now.toISOString(), data: alertPosition });
   broadcast({ type: 'position.updated', at: now.toISOString(), data: { ...alertPosition, mode: 'auto' } });
   const signal = signalSchema.parse(JSON.parse(await readFile(

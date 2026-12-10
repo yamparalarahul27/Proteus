@@ -87,6 +87,11 @@ it.each([
   expect(request).toHaveBeenCalledWith('getSignatureStatuses', [[sig], { searchTransactionHistory: true }]);
 });
 
+it('RPC-004 distinguishes a processed signature from an absent one for alert reconciliation', async () => {
+  const { rpc } = harness(() => ({ context: { slot: 42 }, value: [fixture('signature-statuses').processed] }));
+  await expect(rpc.getSignatureStatus(sig, { includeProcessed: true })).resolves.toBe('processed');
+});
+
 it('RPC-004 rejects malformed status data without interpreting it as settled or missing', async () => {
   const { rpc } = harness(() => ({ context: { slot: 42 }, value: [{ confirmationStatus: 'confirmed' }] }));
   await expect(rpc.getSignatureStatus(sig)).rejects.toBeInstanceOf(ExternalDataError);

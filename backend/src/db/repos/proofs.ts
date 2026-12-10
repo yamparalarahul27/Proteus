@@ -1,5 +1,6 @@
 import type { Proof } from '../../contract/api.js';
 import { sequenceNumber } from '../../journal/canonical.js';
+import { publicJournalRows } from '../../journal/journal.js';
 import type { Queryable } from '../pool.js';
 
 interface ProofRow extends Omit<Proof, 'first_seq' | 'last_seq' | 'explorer_url'> {
@@ -41,7 +42,7 @@ export async function retryProofDays(db: Queryable, from: string, until: string)
     )
     SELECT to_char(candidates.day, 'YYYY-MM-DD') AS day
     FROM candidates
-    WHERE candidates.day >= (SELECT (MIN(at) AT TIME ZONE 'UTC')::date FROM journal)
+    WHERE candidates.day >= (SELECT (MIN(at) AT TIME ZONE 'UTC')::date FROM journal WHERE ${publicJournalRows})
       AND NOT EXISTS (
         SELECT 1 FROM daily_proofs WHERE day = candidates.day AND status = 'posted'
       )

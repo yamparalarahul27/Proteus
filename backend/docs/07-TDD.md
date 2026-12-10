@@ -166,16 +166,16 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 
 ## §14 Auth and alert mode — B14
 <a id="s14"></a>
-- AUTH-001 (I): a nonce expires after 5 min and is single-use — [03 §2.2](03-Contracts.md#s2_2)
+- AUTH-001 (I): a nonce expires after 5 min, is consumed once under concurrent verification, and is bound to the signed wallet message. Malformed input gives 401 and new challenges clear expired ones — [03 §2.2](03-Contracts.md#s2_2)
 - AUTH-002 (U): signature verification against the exact message (valid, wrong wallet, wrong message)
-- AUTH-003 (I): sessions store only `sha256(token)`; an expired token gives 401
-- AUTH-004 (I): a wallet can read and act only on its own signals and positions (403 otherwise)
+- AUTH-003 (I): sessions store only `sha256(token)`. Expired tokens give 401 and are cleaned up on session creation. CORS permits bearer authorization and unsubscribe from `WEB_ORIGIN`.
+- AUTH-004 (I): wallet REST and WebSocket delivery isolate signals and positions. Another wallet gets 403 for signal actions. Public journal and proof rows exclude wallet activity.
 - SIG-001 (U): only the transitions in [02 §3](02-Data-Models.md#s3) are allowed
 - ALERT-001 (I): a book with `live_mode='alert'` creates one buy signal per subscribed wallet that passes checks 1–6 — [05 §3.1](05-Lifecycle.md#s3_1)
 - ALERT-002 (I): prepare re-runs the checks, saves the request id and quote, and returns a base64 transaction
-- ALERT-003 (I): submit stores the signature before `execute`; a fee payer that isn't the signal's wallet gives 403
+- ALERT-003 (I): submit commits the signature before `execute`. A different payer gives 403, an unrelated transaction is rejected, and a concurrent submit executes once.
 - ALERT-004 (I): `Success` opens an alert position with the fill and tx signature; `Failed` sets the signal to `failed`
-- ALERT-005 (I): an execute timeout leaves the signal `submitted`; reconcile confirms → filled, error → failed, not found after 90 s → failed `NOT_LANDED`
+- ALERT-005 (I): ambiguous execute errors leave the signal `submitted` with HTTP 202. Reconciliation uses saved quote amounts on confirmation, fails on an on-chain error or after 90 s of absence, and isolates RPC failures.
 - ALERT-006 (I): expiry and skip work; a closing alert position gets a fresh sell signal next tick
 - ALERT-007 (I): no duplicate live signal per (wallet, book, token, side)
 

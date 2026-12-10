@@ -49,6 +49,7 @@ export async function appendBrakeTrip(
 
   await appendJournal(tx, {
     at: now, kind: 'LOSS_BRAKE_TRIPPED', book_id: bookId,
+    ...(mode === 'alert' ? { private_wallet: wallet } : {}),
     payload: { day, mode, wallet, realized_pnl_usd: pnl.toFixed(), limit_usd: limit.toFixed() },
   });
 }
