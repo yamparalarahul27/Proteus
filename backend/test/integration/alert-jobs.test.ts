@@ -27,12 +27,13 @@ async function states() {
 
 it('ALERT-005 continues after a failing RPC read, waits on processed signatures, and queries outside transactions', async () => {
   const clock = new FakeClock(new Date(now.getTime() + 91_000));
-  await seedSignals('submitted', ['fixture-rpc-error', 'fixture-processed', 'fixture-failed']);
+  await seedSignals('submitted', ['fixture-rpc-error', 'fixture-processed', 'fixture-failed', 'fixture-legacy-missing']);
   const fake = createFakeRpc({ statuses: { 'fixture-processed': 'processed', 'fixture-failed': 'failed' } });
   const checked: string[] = [];
   const reconcile = createReconciler({
     db, clock, journal: { append }, isExecuting: () => false,
     rpc: {
+      isBlockhashValid: fake.isBlockhashValid,
       async getSignatureStatus(signature) {
         const { rows } = await db.query(`
           SELECT count(*)::int AS count FROM pg_stat_activity
@@ -45,11 +46,12 @@ it('ALERT-005 continues after a failing RPC read, waits on processed signatures,
     },
   });
   await reconcile();
-  expect(checked).toEqual(['fixture-rpc-error', 'fixture-processed', 'fixture-failed']);
+  expect(checked).toEqual(['fixture-rpc-error', 'fixture-processed', 'fixture-failed', 'fixture-legacy-missing']);
   expect(await states()).toEqual([
     { status: 'submitted', reject_reason: null },
     { status: 'submitted', reject_reason: null },
     { status: 'failed', reject_reason: 'ON_CHAIN_FAILED' },
+    { status: 'submitted', reject_reason: null },
   ]);
   expect((await db.query("SELECT payload FROM journal WHERE kind = 'JOB_FAILED'")).rows)
     .toEqual([{ payload: { job: 'reconcile', error: 'Could not reconcile submitted signal' } }]);

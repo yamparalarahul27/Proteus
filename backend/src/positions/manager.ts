@@ -9,7 +9,7 @@ import { exitPaper } from '../execution/paper.js';
 import type { append } from '../journal/journal.js';
 import type { Clock } from '../lib/clock.js';
 import { d } from '../lib/money.js';
-import { publishPosition, type PositionEvents } from './events.js';
+import { appendExitTriggered, publishPosition, type PositionEvents } from './events.js';
 import { evaluate } from './stops.js';
 
 type ManagerSettings = Pick<Settings, 'kill_switch' | 'stale_after_sec' | 'tx_fee_usd' | 'slippage_bps'>;
@@ -60,14 +60,17 @@ export function createPositionManager(options: ManagerOptions) {
       });
       if (!marked) return null;
 
-      const event = { at: now, book_id: previous.book_id, position_id: id, private_wallet: previous.mode === 'alert' ? previous.wallet : null };
       if (result.armedNow) {
-        await journal.append(tx, { ...event, kind: 'TRAIL_ARMED', payload: { high_price: high, trail_price: trailPrice } });
+        await journal.append(tx, {
+          at: now, kind: 'TRAIL_ARMED', book_id: previous.book_id, position_id: id,
+          ...(previous.mode === 'alert' ? { private_wallet: previous.wallet } : {}),
+          payload: { high_price: high, trail_price: trailPrice },
+        });
       }
       if (result.exit === null) return { previous, current: marked };
       const closing = await positions.setClosing(id, result.exit, lastPrice);
       if (!closing) throw new Error('Open position could not move to closing');
-      await journal.append(tx, { ...event, kind: 'EXIT_TRIGGERED', payload: { reason: result.exit, price: closing.last_price } });
+      await appendExitTriggered(tx, journal, closing, now);
       return { previous, current: closing };
     });
     if (!marked) return null;
@@ -100,13 +103,13 @@ export function createPositionManager(options: ManagerOptions) {
           else if (current.mode === 'alert') await alertHook?.(current);
           else await autoHook?.(current);
         } catch (error) {
-          if (position.mode !== 'alert') {
+          if (position.mode === 'paper') {
             failure ??= error instanceof Error ? error : new Error('Position update failed');
             continue;
           }
           await withTransaction(db, (tx) => journal.append(tx, {
             at: clock.now(), kind: 'JOB_FAILED', book_id: position.book_id, position_id: position.id,
-            private_wallet: position.wallet,
+            ...(position.mode === 'alert' ? { private_wallet: position.wallet } : {}),
             payload: { job: 'positions', error: 'Position update failed' },
           })).catch(() => undefined);
         }

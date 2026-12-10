@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiRequestError } from '../api/errors.js';
-import type { Settings } from '../config/settings.js';
+import { lockKillSwitch, type Settings } from '../config/settings.js';
 import type { PreparedSignal } from '../contract/api.js';
 import type { Jupiter, QuoteResult } from '../data/jupiter/client.js';
 import { USDC_DECIMALS, USDC_MINT } from '../data/solana/constants.js';
@@ -11,8 +11,8 @@ import { readSignal, serializeSignal, type SignalRow } from '../db/repos/signals
 import { RiskRejectError } from '../lib/errors.js';
 import { d, fmtPrice, fmtUsd, fromRaw, toRaw } from '../lib/money.js';
 import { serializePosition } from '../positions/view.js';
-import { checkEntryEligibility, entryRejection, quoteEntry, type EntryCheckDeps } from '../risk/checks.js';
-import { completeAlert, failAlert, positiveRaw } from './alert-fill.js';
+import { appendEntryRejection, checkEntryEligibility, entryRejection, killSwitchRejection, quoteEntry, type EntryCheckDeps } from '../risk/checks.js';
+import { createSubmittedExecution, inspectQuote } from './alert-fill.js';
 import { assertTransition, journalSignal, ownedSignal, publishSignal, signalConflict, transitionSignal, type SignalDeps } from './signals.js';
 
 interface AlertDeps extends SignalDeps, Pick<EntryCheckDeps, 'health'> {
@@ -34,21 +34,8 @@ function samePreparation(before: SignalRow, current: SignalRow) {
     before.prepared_message_hash === current.prepared_message_hash && before.updated_at.getTime() === current.updated_at.getTime();
 }
 
-function inspectQuote(quote: QuoteResult, wallet: string, amountRaw: string) {
-  if (quote.transactionBase64 && quote.inAmountRaw === amountRaw && positiveRaw(quote.outAmountRaw)) {
-    try {
-      const transaction = inspectSwapTransaction(quote.transactionBase64);
-      if (transaction.feePayer === wallet) return { messageHash: transaction.messageHash, base64: quote.transactionBase64 };
-    } catch {
-      // The upstream order did not contain a valid wire transaction.
-    }
-  }
-  throw new RiskRejectError('QUOTE_FAILED');
-}
-
-export function createAlertExecution(deps: AlertDeps) {
+export function createAlertExecution(deps: AlertDeps, execution = createSubmittedExecution(deps)) {
   const { db, clock, jup, getSettings } = deps;
-  const executing = new Set<string>();
 
   async function priceOrder(row: SignalRow, settings: Settings) {
     if (row.decimals === null) throw new RiskRejectError('QUOTE_FAILED');
@@ -147,57 +134,50 @@ export function createAlertExecution(deps: AlertDeps) {
     const signature = wire.signedByFeePayer();
     if (!signature) throw new ApiRequestError('BAD_REQUEST', 'Invalid wallet transaction signature');
 
-    let submitted: SignalRow;
+    let result: Awaited<ReturnType<typeof execution.submit>>;
     try {
-      submitted = await withTransaction(db, async (tx) => {
+      result = await execution.submit(id, signed_transaction, () => withTransaction(db, async (tx) => {
+        const killSwitchOn = row.side === 'buy' && await lockKillSwitch(tx);
         const current = ownedSignal(await readSignal(tx, id, true), wallet);
         const now = clock.now();
         if (current.status !== 'prepared' || !samePreparation(row, current) || current.expires_at <= now) throw signalConflict();
-        await tx.query('UPDATE signals SET tx_signature = $2 WHERE id = $1', [id, signature]);
+        if (killSwitchOn) {
+          await appendEntryRejection(tx, deps.journal, {
+            book: { id: current.book_id }, candidate: { token_mint: current.token_mint },
+            mode: current.mode, wallet,
+          }, killSwitchRejection, now);
+          return null;
+        }
+        await tx.query('UPDATE signals SET tx_signature = $2, recent_blockhash = $3 WHERE id = $1', [id, signature, wire.recentBlockhash]);
         return transitionSignal(tx, deps, { ...current, tx_signature: signature }, 'submitted', now, 'SIGNAL_SUBMITTED');
-      });
+      }));
     } catch (error) {
       if (error && typeof error === 'object' && 'constraint' in error &&
           error.constraint === 'signals_one_per_signature') throw signalConflict();
       throw error;
     }
 
-    executing.add(id);
-    const pending = { signal: serializeSignal(submitted) };
-    try {
-      await publishSignal(deps, submitted, 'signal.updated');
-      let result: Awaited<ReturnType<Jupiter['execute']>>;
-      try {
-        result = await jup.execute({ requestId: request_id, signedTransactionBase64: signed_transaction });
-      } catch {
-        return pending;
-      }
-      if (result?.status === 'Failed') {
-        await failAlert(deps, submitted, 'EXECUTE_FAILED');
-        throw new ApiRequestError('EXECUTE_FAILED', 'Jupiter reported that the swap failed');
-      }
-      if (result?.status !== 'Success' || result.signature !== signature ||
-          !positiveRaw(result.inputAmountRaw) || !positiveRaw(result.outputAmountRaw)) return pending;
+    if (!result) throw new RiskRejectError('KILL_SWITCH');
+    if (result.status === 'failed') {
+      throw new ApiRequestError('EXECUTE_FAILED', 'Jupiter reported that the swap failed');
+    }
+    if (result.status === 'filled') {
+      return { signal: serializeSignal(result.signal), position: serializePosition({
+        ...result.position, token: { mint: row.token_mint, symbol: row.symbol,
+          name: row.name, decimals: row.prepared_decimals },
+      }) };
+    }
 
-      const filled = await completeAlert(deps, submitted, { inRaw: result.inputAmountRaw, outRaw: result.outputAmountRaw });
-      if (filled) {
-        return { signal: serializeSignal(filled.signal), position: serializePosition({
-          ...filled.position, token: { mint: row.token_mint, symbol: row.symbol,
-            name: row.name, decimals: row.prepared_decimals },
-        }) };
-      }
+    const pending = { signal: serializeSignal(result.signal) };
+    try {
       const current = await readSignal(db, id);
       const position = current?.status === 'filled' && current.position_id
         ? await createPositionReads(db).byId(current.position_id) : null;
       return current && position ? { signal: serializeSignal(current), position: serializePosition(position) } : pending;
-    } catch (error) {
-      if (error instanceof ApiRequestError) throw error;
-      // A confirmed swap can outlive a transient database write failure.
+    } catch {
       return pending;
-    } finally {
-      executing.delete(id);
     }
   }
 
-  return { prepare, submit, isExecuting: (id: string) => executing.has(id) };
+  return { prepare, submit };
 }

@@ -4,6 +4,7 @@ import type { Pool } from 'pg';
 import type { Env } from '../config/env.js';
 import { registerErrorHandlers } from './errors.js';
 import type { ReadDeps } from './readers.js';
+import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerWalletRoutes, type WalletActions } from './routes/wallet.js';
 import { registerReadRoutes } from './routes/index.js';
@@ -12,7 +13,7 @@ import { registerWebSocket } from './ws.js';
 interface ServerOptions {
   deps: ReadDeps & { db: Pool };
   walletActions?: WalletActions;
-  env: { WEB_ORIGIN: readonly string[]; LOG_LEVEL?: Env['LOG_LEVEL'] };
+  env: { WEB_ORIGIN: readonly string[]; LOG_LEVEL?: Env['LOG_LEVEL']; ADMIN_TOKEN?: string };
 }
 
 export function buildServer({ deps, env, walletActions }: ServerOptions) {
@@ -34,6 +35,7 @@ export function buildServer({ deps, env, walletActions }: ServerOptions) {
   app.register(async (api) => {
     registerAuthRoutes(api, deps);
     registerWalletRoutes(api, deps, walletActions);
+    registerAdminRoutes(api, deps, env.ADMIN_TOKEN);
   }, { prefix: '/api' });
   return app;
 }

@@ -1,8 +1,10 @@
 import { broadcast as broadcastWs } from '../api/ws.js';
 import type { Position, WsEvent } from '../contract/api.js';
+import type { PoolClient } from 'pg';
 import type { Queryable } from '../db/pool.js';
 import { createPositionReads } from '../db/repos/position-reads.js';
 import type { PositionRow } from '../db/repos/positions.js';
+import type { append } from '../journal/journal.js';
 import { serializePosition } from './view.js';
 
 type PositionWsEvent = Extract<WsEvent, { data: Position }>;
@@ -15,6 +17,15 @@ interface PositionEvent {
 export interface PositionEvents {
   broadcast?(event: PositionWsEvent): void | Promise<void>;
   notify?(event: PositionEvent): void | Promise<void>;
+}
+
+export function appendExitTriggered(tx: PoolClient, journal: { append: typeof append }, position: PositionRow, at: Date) {
+  return journal.append(tx, {
+    at, kind: 'EXIT_TRIGGERED', book_id: position.book_id, position_id: position.id,
+    ...(position.mode === 'alert' ? { private_wallet: position.wallet } : {}),
+    payload: { reason: position.exit_reason, price: position.last_price,
+      ...(position.mode === 'auto' ? { mode: position.mode } : {}) },
+  });
 }
 
 export async function publishPosition(

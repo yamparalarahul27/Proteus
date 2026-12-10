@@ -233,6 +233,8 @@ CREATE TABLE subscriptions (
 
 Migration `005_alert_execution.sql` adds internal entry parameters and prepared transaction metadata to `signals`. The metadata stores a hash of the Solana transaction message, token decimals, and the USD fee used for fill accounting. Partial unique indexes enforce one live signal per (wallet, book, token, side) and one signal per transaction signature. The migration also indexes nonce and session expiry and adds `journal.private_wallet` for wallet-scoped rows.
 
+Migration `006_auto_execution.sql` adds `signals.mode` (defaults to `alert`), `recent_blockhash` and `kill_requested`. New submissions store their decoded blockhash. The live-signal uniqueness key includes mode, and each position can have one submitted auto sell. The kill switch marks submitted auto buys for exit if they fill. Auto journal rows are public.
+
 ## §3 State machines
 <a id="s3"></a>
 
@@ -240,7 +242,8 @@ Migration `005_alert_execution.sql` adds internal entry parameters and prepared 
 
 ```text
 open ──exit triggered──▶ closing ──sell filled──▶ closed
-  paper/auto: closing → closed in the same job run (or stays closing if the quote/swap fails; retried next tick)
+  paper/auto: a failed quote leaves the position closing for retry
+  auto: a submitted sell is reconciled before retry; a zero token balance closes with EXIT_FAILED
   alert: closing until the user signs the sell signal; a new sell signal is issued every SIGNAL_TTL_MIN while closing
 ```
 
@@ -255,6 +258,8 @@ pending ──prepare──▶ prepared ──submit──▶ submitted ──co
 ```
 
 Only the transitions above are allowed. Refreshing a prepared order replaces its quote without changing its state. A failed first prepare leaves a pending signal available to retry. A quote or risk failure when refreshing a prepared order invalidates that order and moves the signal to rejected.
+
+Auto execution inserts an already-signed signal directly in `submitted`, then follows the submitted transitions above.
 
 ## §4 Journal kinds
 <a id="s4"></a>
@@ -272,9 +277,11 @@ Only the transitions above are allowed. Refreshing a prepared order replaces its
 | `EXIT_TRIGGERED` | `{ reason, price }` |
 | `EXIT_FILLED` | `{ mode, proceeds_usd, price, pnl_usd, tx_signature }` |
 | `EXIT_RETRY` | `{ error }` |
-| `SIGNAL_CREATED` / `SIGNAL_PREPARED` / `SIGNAL_SUBMITTED` / `SIGNAL_FILLED` / `SIGNAL_EXPIRED` / `SIGNAL_SKIPPED` / `SIGNAL_REJECTED` / `SIGNAL_FAILED` | `{ signal_id, wallet, side, token_mint }` |
+| `EXIT_FAILED` | `{ mode: 'auto', reason: 'ZERO_TOKEN_BALANCE' }` |
+| `SIGNAL_CREATED` / `SIGNAL_PREPARED` / `SIGNAL_SUBMITTED` / `SIGNAL_FILLED` / `SIGNAL_EXPIRED` / `SIGNAL_SKIPPED` / `SIGNAL_REJECTED` / `SIGNAL_FAILED` | `{ signal_id, wallet, side, token_mint }`. Auto signal events also include `mode`, `tx_signature` and a `reason` on failure. |
 | `LOSS_BRAKE_TRIPPED` | `{ day, mode, wallet, realized_pnl_usd, limit_usd }` |
 | `KILL_SWITCH` | `{ on: boolean, by }` |
+| `BOOK_UPDATED` | `{ enabled, live_mode, by }` |
 | `JOB_FAILED` | `{ job, error }` |
 | `PROOF_POSTED` | `{ day, sha256, tx_signature }` |
 

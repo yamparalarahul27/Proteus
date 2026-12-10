@@ -115,7 +115,7 @@ The base path is `/api`. JSON only. Pagination uses `limit` (default 50, max 200
 | `GET /api/proofs` | — | `Proof[]` newest day first |
 | `GET /api/proofs/:day/rows` | — | `JournalEvent[]` for that day, so anyone can recompute the hash |
 
-- Alert positions are available through `GET /api/me/positions` and the authenticated wallet WebSocket. Public position routes return 403 for alert positions. The public journal and proof rows exclude wallet-scoped activity.
+- Alert positions are available through `GET /api/me/positions` and the authenticated wallet WebSocket. Public position routes return 403 for alert positions. The public journal and proof rows include paper and auto trading activity. Alert activity stays wallet-scoped.
 - `status=open` includes positions waiting for their closing fill. `status=all` sorts by the close time for closed positions and by the open time for active positions, newest first. Lists include the full matching count even when the requested page is empty.
 - Book scorecards, risk limits, and daily brakes describe paper trading. Screener rows show the latest run's recorded decisions and the token's current main-pool metrics. A row without a pool uses zero for these metrics. Token details include complete daily candles for the current main pool.
 - Proof lookups use `YYYY-MM-DD` UTC dates. To verify a proof, hash newline-separated canonical response rows with sorted object keys and the numeric `seq` shown in the response.
@@ -153,12 +153,12 @@ Issued: <iso>
 ### §2.3 Admin (B15)
 <a id="s2_3"></a>
 
-Admin calls send `Authorization: Bearer <ADMIN_TOKEN>`. They are not shown in the public UI.
+Admin calls send `Authorization: Bearer <ADMIN_TOKEN>` and are absent from the public UI. Both routes return 401 if the header is missing, the token is invalid, or `ADMIN_TOKEN` is unset.
 
-| Method + path | Body | Effect |
+| Method + path | Body | Effect and response |
 |---|---|---|
-| `POST /api/admin/kill-switch` | `{ on: boolean }` | Sets the `kill_switch` setting and journals `KILL_SWITCH`. In auto mode, turning it on sells all open auto positions. |
-| `POST /api/admin/books/:id` | `{ enabled?: boolean; live_mode?: 'off'\|'alert'\|'auto' }` | Updates the book; journals it |
+| `POST /api/admin/kill-switch` | `{ on: boolean }` | Sets `kill_switch` and journals `KILL_SWITCH`. Turning it on blocks entries in every mode and queues open auto positions for exit. Returns `{ on }`. |
+| `POST /api/admin/books/:id` | `{ enabled?: boolean; live_mode?: 'off'\|'alert'\|'auto' }` | Updates the supplied fields and journals `BOOK_UPDATED`. Returns `{ id, enabled, live_mode }` or 404 for an unknown book. |
 
 ### §2.4 Errors
 <a id="s2_4"></a>

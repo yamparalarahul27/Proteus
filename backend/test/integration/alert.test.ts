@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { getSettings } from '../../src/config/settings.js';
+import { getSettings, setSetting } from '../../src/config/settings.js';
 import type { Signal } from '../../src/contract/api.js';
 import { getHealth } from '../../src/data/health.js';
 import { USDC_MINT } from '../../src/data/solana/constants.js';
+import type { SolanaRpc } from '../../src/data/solana/rpc.js';
 import { signatureOf } from '../../src/data/solana/signature.js';
 import { createSignalService } from '../../src/execution/signals.js';
-import { append } from '../../src/journal/journal.js';
+import { append, rowsForDay } from '../../src/journal/journal.js';
 import { d } from '../../src/lib/money.js';
 import { buildBackend } from '../../src/main.js';
 import { FakeClock } from '../fakes/fake-clock.js';
@@ -32,6 +33,7 @@ let jup: ReturnType<typeof createFakeJupiter>;
 let rpc: ReturnType<typeof createFakeRpc>;
 let statuses: Record<string, NonNullable<Statuses>[string]>;
 let quoteImpact: ReturnType<typeof d>;
+let isBlockhashValid: ReturnType<typeof vi.fn<SolanaRpc['isBlockhashValid']>>;
 
 beforeEach(async () => {
   await seedApi();
@@ -51,9 +53,13 @@ beforeEach(async () => {
     }),
   });
   rpc = createFakeRpc({ statuses });
+  isBlockhashValid = vi.fn<SolanaRpc['isBlockhashValid']>(async () => {
+    await expectNoOpenTransaction();
+    return true;
+  });
   runtime = await buildBackend({
     db, clock, jup, env, cg: new FakeCoinGecko(),
-    rpc: { ...rpc, prepareMemo: vi.fn(), getFinalizedBlockHeight: vi.fn() },
+    rpc: { ...rpc, isBlockhashValid, prepareMemo: vi.fn(), getFinalizedBlockHeight: vi.fn() },
   });
   session = await signIn(runtime.app, key);
   await db.query("UPDATE books SET enabled = id = $1, live_mode = CASE WHEN id = $1 THEN 'alert' ELSE 'off' END", [bookId]);
@@ -178,6 +184,18 @@ it('ALERT-003 checks fee payer and prepared message and commits the signature be
   expect(execute).toHaveBeenCalledTimes(1);
 });
 
+it('KILL-001 blocks a prepared alert buy when the switch turns on before submit', async () => {
+  const signal = await buy();
+  await prepare(signal.id);
+  const execute = vi.spyOn(jup, 'execute');
+  await setSetting(db, 'kill_switch', true, clock.now());
+  const response = await submit(signal.id);
+  expect(response.statusCode).toBe(422);
+  expect(response.json()).toMatchObject({ error: { code: 'RISK_REJECT', message: 'KILL_SWITCH' } });
+  expect(execute).not.toHaveBeenCalled();
+  expect(await stored(signal.id)).toMatchObject({ status: 'prepared', tx_signature: null });
+});
+
 it('ALERT-004 opens then closes an alert position with actual amounts, signed impact and B10 fees', async () => {
   const signal = await buy();
   await prepare(signal.id);
@@ -211,6 +229,10 @@ it('ALERT-004 opens then closes an alert position with actual amounts, signed im
   } });
   expect((await db.query("SELECT * FROM fills WHERE position_id = $1 AND side = 'sell'", [opened.position.id])).rows)
     .toMatchObject([{ tx_signature: signature, out_amount_raw: '22000000', usd_value: '22' }]);
+  const day = now.toISOString().slice(0, 10);
+  expect((await rowsForDay(db, day)).filter(({ position_id }) => position_id === opened.position.id).map(({ kind }) => kind))
+    .toEqual(expect.arrayContaining(['ENTRY_FILLED', 'EXIT_FILLED', 'SIGNAL_FILLED']));
+  expect((await rowsForDay(db, day, true)).filter(({ position_id }) => position_id === opened.position.id)).toEqual([]);
 });
 
 it('ALERT-004 a definitive Failed response journals the failure and returns 502', async () => {
@@ -261,7 +283,12 @@ it.each(['failed', 'not_found'] as const)('ALERT-005 handles RPC %s without open
   await runtime.scheduler.runDue(clock.now(), 'reconcile');
   if (status === 'not_found') {
     expect(await stored(signal.id)).toMatchObject({ status: 'submitted' });
-    clock.advance(90_000);
+    clock.advance(120_000);
+    await runtime.scheduler.runDue(clock.now(), 'reconcile');
+    expect(await stored(signal.id)).toMatchObject({ status: 'submitted' });
+    expect(isBlockhashValid).toHaveBeenLastCalledWith('11111111111111111111111111111111');
+    clock.advance(15_000);
+    isBlockhashValid.mockResolvedValueOnce(false);
     await runtime.scheduler.runDue(clock.now(), 'reconcile');
   }
   expect(await stored(signal.id)).toMatchObject({ status: 'failed',

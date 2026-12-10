@@ -56,9 +56,14 @@ export function createPositionsRepo(db: Queryable) {
     const { rows: [row] } = await db.query<{ open_count: number; holding: boolean; open_cost_usd: string }>(`
       SELECT COUNT(*)::int AS open_count, COALESCE(BOOL_OR(token_mint = $4), false) AS holding,
         COALESCE(SUM(entry_cost_usd), 0) AS open_cost_usd
-      FROM positions
-      WHERE book_id = $1 AND mode = $2 AND ($2 <> 'alert' OR wallet IS NOT DISTINCT FROM $3)
-        AND status <> 'closed'
+      FROM (
+        SELECT token_mint, entry_cost_usd FROM positions
+        WHERE book_id = $1 AND mode = $2 AND ($2 <> 'alert' OR wallet IS NOT DISTINCT FROM $3)
+          AND status <> 'closed'
+        UNION ALL
+        SELECT token_mint, notional_usd + prepared_fee_usd FROM signals
+        WHERE $2 = 'auto' AND mode = 'auto' AND book_id = $1 AND side = 'buy' AND status = 'submitted'
+      ) AS exposure
     `, [bookId, mode, wallet, tokenMint]);
     if (!row) throw new Error('Could not read open exposure');
     return row;
@@ -108,6 +113,14 @@ export function createPositionsRepo(db: Queryable) {
         WHERE id = $1 AND status = 'open' RETURNING *
       `, [id, reason, d(price).toFixed()]);
       return row ?? null;
+    },
+
+    async killOpenAutoPositions(): Promise<PositionRow[]> {
+      const { rows } = await db.query<PositionRow>(`
+        UPDATE positions SET status = 'closing', exit_reason = 'KILL'
+        WHERE mode = 'auto' AND status = 'open' RETURNING *
+      `);
+      return rows;
     },
 
     async closePosition(id: string, fields: CloseFields): Promise<PositionRow | null> {
