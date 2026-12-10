@@ -197,6 +197,11 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - TG-002 (U): the limiter allows 20/min, queues the rest, caps the queue at 200 and drops the oldest
 - TG-003 (U): a send failure never throws to the caller
 - TG-004 (U): disabled (no token) means a no-op notifier
+- TG-005 (U): failed transport logging redacts the bot URL and plain or URL-encoded token
+- TG-006 (U): public delivery excludes alert signals, fills, exits and brakes, and omits wallet addresses
+- TG-007 (U): HTTP 429 waits for `parameters.retry_after` before retrying or sending any later message
+- TG-008 (U): shutdown immediately aborts an in-flight send and discards queued messages even if the transport never settles
+- TG-009 (I): paper and auto fills (including reconciliation), brakes, kill toggles and proofs reach the fake Telegram transport after commit, and a stuck send leaves trading free to finish
 
 ## §17 Frontend integration — B19 (Rahul's Next.js app; `node --test`, as the repo already uses)
 <a id="s17"></a>

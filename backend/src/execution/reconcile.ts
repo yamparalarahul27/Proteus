@@ -1,9 +1,9 @@
 import type { SolanaRpc } from '../data/solana/rpc.js';
 import { submittedSignals } from '../db/repos/signals.js';
-import { completeLive, failLive } from './alert-fill.js';
-import { reportSignalFailure, type SignalDeps } from './signals.js';
+import { completeLive, failLive, type LiveSettlementDeps } from './alert-fill.js';
+import { reportSignalFailure } from './signals.js';
 
-export function createReconciler(deps: SignalDeps & {
+export function createReconciler(deps: LiveSettlementDeps & {
   rpc: Pick<SolanaRpc, 'getSignatureStatus' | 'isBlockhashValid'>;
   isExecuting(id: string): boolean;
 }) {

@@ -12,6 +12,9 @@ interface PositionEvent {
   type: PositionWsEvent['type'];
   at: string;
   data: PositionRow;
+  book: string;
+  symbol: string;
+  impactPct?: string;
 }
 
 export interface PositionEvents {
@@ -30,15 +33,23 @@ export function appendExitTriggered(tx: PoolClient, journal: { append: typeof ap
 
 export async function publishPosition(
   { db, broadcast = broadcastWs, notify }: PositionEvents & { db: Queryable },
-  type: PositionEvent['type'], at: Date, data: PositionRow,
+  type: PositionEvent['type'], at: Date, data: PositionRow, impactPct?: string,
 ): Promise<void> {
   const event = { type, at: at.toISOString(), data };
-  // Delivery happens after commit. A sink failure must not fail a committed fill or block the other sink.
-  await Promise.allSettled([
-    (async () => {
-      const token = await createPositionReads(db).token(data.token_mint);
+  const reads = createPositionReads(db);
+  const publicNotice = notify && type !== 'position.updated' && data.mode !== 'alert';
+  // Share the token read with the existing WebSocket publication and keep both sinks best effort.
+  try {
+    if (publicNotice) {
+      const token = await reads.tokenWithBook(data.token_mint, data.book_id);
+      if (!token) return;
+      await Promise.allSettled([
+        Promise.resolve().then(() => notify({ ...event, book: token.book_name, symbol: token.symbol, impactPct })),
+        Promise.resolve().then(() => broadcast({ ...event, data: serializePosition({ ...data, token }) })),
+      ]);
+    } else {
+      const token = await reads.token(data.token_mint);
       if (token) await broadcast({ ...event, data: serializePosition({ ...data, token }) });
-    })(),
-    Promise.resolve().then(() => type !== 'position.updated' && notify?.(event)),
-  ]);
+    }
+  } catch { /* A publication failure does not change the committed position. */ }
 }

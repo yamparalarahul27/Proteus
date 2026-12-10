@@ -40,7 +40,6 @@ export interface SignalDeps {
   clock: Clock;
   journal: { append: typeof append };
   broadcast?(event: Extract<WsEvent, { data: Signal }>): void | Promise<void>;
-  notifySignal?(signal: Signal): void | Promise<void>;
 }
 
 type SignalEventKind = 'SIGNAL_CREATED' | 'SIGNAL_PREPARED' | 'SIGNAL_SUBMITTED' | 'SIGNAL_FILLED'
@@ -59,14 +58,12 @@ export async function journalSignal(
 }
 
 export async function publishSignal(
-  { broadcast = broadcastWs, notifySignal }: SignalDeps, row: SignalRow, type: 'signal.created' | 'signal.updated',
+  { broadcast = broadcastWs }: SignalDeps, row: SignalRow, type: 'signal.created' | 'signal.updated',
 ) {
   if (row.mode !== 'alert') return;
-  const signal = serializeSignal(row);
-  await Promise.allSettled([
-    Promise.resolve().then(() => broadcast({ type, at: row.updated_at.toISOString(), data: signal })),
-    Promise.resolve().then(() => (type === 'signal.created' || row.status === 'filled') && notifySignal?.(signal)),
-  ]);
+  try {
+    await broadcast({ type, at: row.updated_at.toISOString(), data: serializeSignal(row) });
+  } catch { /* A publication failure does not change the committed signal. */ }
 }
 
 export async function reportSignalFailure(

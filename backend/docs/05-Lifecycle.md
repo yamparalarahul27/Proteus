@@ -16,7 +16,7 @@
 ### §1.2 Shutdown
 <a id="s1_2"></a>
 
-On SIGTERM or SIGINT: stop scheduling new job runs, wait up to 20 s for running jobs, close WS clients (code 1001), close the HTTP server, end the DB pool, exit 0.
+On SIGTERM or SIGINT: abort Telegram delivery and discard its queue, stop scheduling new job runs, wait up to 20 s for running jobs, close WS clients (code 1001), close the HTTP server, end the DB pool, exit 0.
 
 ### §1.3 Scheduler rules (`scheduler/scheduler.ts`)
 <a id="s1_3"></a>
@@ -119,7 +119,7 @@ For each enabled book, in id order:
 - **Buy signal:** `notional_usd` from live sizing, `reason` = recipe id, `expires_at = now + signal_ttl_min`.
 - **Sell signal:** `position_id` set, `reason` = exit reason.
 
-Both journal `SIGNAL_CREATED` in the insert transaction and broadcast `signal.created` to that wallet after commit. B16 attaches Telegram delivery to the post-commit notification hook. A wallet has at most one live (`pending`, `prepared` or `submitted`) signal per (book, token, side).
+Both journal `SIGNAL_CREATED` in the insert transaction and broadcast `signal.created` privately to that wallet after commit. A wallet has at most one live (`pending`, `prepared` or `submitted`) signal per (book, token, side).
 
 ### §3.2 Prepare and submit
 <a id="s3_2"></a>
@@ -137,7 +137,7 @@ Both journal `SIGNAL_CREATED` in the insert transaction and broadcast `signal.cr
 2. Check that the transaction's fee payer is the signal's wallet and return 403 for a different payer. Match the prepared message hash and verify the fee payer's signature. Use that signature as the transaction ID.
 3. For a buy, check the kill switch again before writing the submission. Save `tx_signature = sig` and the recent blockhash decoded from the signed message, then set the status to `submitted`. Commit this **before** calling Jupiter.
 4. Call `execute`.
-   - `Success`: apply the fill maths with the result amounts and open or close the position (`mode='alert'`, `wallet` set) with a fill carrying `tx_signature`. Set the signal to `filled`, journal, broadcast and notify.
+   - `Success`: apply the fill maths with the result amounts and open or close the position (`mode='alert'`, `wallet` set) with a fill carrying `tx_signature`. Set the signal to `filled`, journal and publish the wallet-scoped updates after commit.
    - `Failed`: set the signal to `failed` (journal `SIGNAL_FAILED`). A sell's position stays `closing`, so a new sell signal is issued.
    - **Timeout, network error, HTTP error, unparseable response or incomplete success data:** leave it `submitted` and return 202 `{ signal }`. The swap may have landed; reconcile decides from the signature.
 

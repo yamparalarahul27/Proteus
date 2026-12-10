@@ -31,7 +31,7 @@ export function brakeTripped(realizedPnlUsd: Decimal, dailyLossLimitUsd: Decimal
 export async function appendBrakeTrip(
   tx: PoolClient, appendJournal: typeof append,
   { bookId, mode, wallet, now, pnl, limit }: PositionScope & { now: Date; pnl: Decimal; limit: Decimal },
-): Promise<void> {
+): Promise<boolean> {
   const day = now.toISOString().slice(0, 10);
   // Serialize the existence check and append for this scope and day.
   const lockKey = `long-tail-lab:loss-brake:${JSON.stringify([day, bookId, mode, wallet])}`;
@@ -45,11 +45,12 @@ export async function appendBrakeTrip(
     ) AS tripped
   `, [day, bookId, mode, wallet]);
   if (!row) throw new Error('Could not read daily loss brake journal');
-  if (row.tripped) return;
+  if (row.tripped) return false;
 
   await appendJournal(tx, {
     at: now, kind: 'LOSS_BRAKE_TRIPPED', book_id: bookId,
     ...(mode === 'alert' ? { private_wallet: wallet } : {}),
     payload: { day, mode, wallet, realized_pnl_usd: pnl.toFixed(), limit_usd: limit.toFixed() },
   });
+  return true;
 }

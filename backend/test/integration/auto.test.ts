@@ -49,9 +49,11 @@ const getSignatureStatus = vi.fn<ReturnType<typeof createFakeRpc>['getSignatureS
 const jup = createFakeJupiter();
 const quote = vi.spyOn(jup, 'quote');
 const execute = vi.spyOn(jup, 'execute');
+const telegramFetch = vi.fn<typeof globalThis.fetch>();
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  telegramFetch.mockImplementation(async () => Response.json({ ok: true }));
   await seedApi();
   clock = new FakeClock(now);
   burner = walletKey();
@@ -80,7 +82,9 @@ beforeEach(async () => {
   const proofSignature = signatureOf((await swapTransaction(proofWallet)).signed);
   runtime = await buildBackend({
     db, clock, jup, cg: new FakeCoinGecko(),
+    telegramHttp: { fetch: telegramFetch },
     env: { ...env, AUTO_MODE_ENABLED: true, AUTO_WALLET_SECRET: Uint8Array.from(burner.secretKey), ADMIN_TOKEN: adminToken,
+      TELEGRAM_BOT_TOKEN: 'fake-telegram', TELEGRAM_CHAT_ID: '@test-channel',
       PROOF_WALLET_SECRET: Uint8Array.from(proofWallet.secretKey) },
     rpc: { ...createFakeRpc(), getBalances, getTokenBalance, getSignatureStatus, isBlockhashValid,
       prepareMemo: vi.fn(async () => ({ signature: proofSignature, lastValidBlockHeight: 150n,
@@ -115,6 +119,71 @@ async function advanceToExit() {
   clock.advance(30_000);
   await db.query("UPDATE positions SET closes_by = $1 WHERE mode = 'auto'", [clock.now()]);
 }
+
+it('TG-009 publishes committed paper and auto fills, brakes, kill toggles and proofs without waiting for Telegram', async () => {
+  const observed: { text: string; committed: boolean }[] = [];
+  let releaseFirstReply = () => {};
+  const firstReply = new Promise<Response>((resolve) => {
+    releaseFirstReply = () => resolve(Response.json({ ok: true }));
+  });
+  telegramFetch.mockImplementation(async (_, request) => {
+    const { text } = JSON.parse(String(request?.body)) as { text: string };
+    const mode = text.endsWith('[auto]') ? 'auto' : 'paper';
+    const kind = text.includes(' BUY ') ? 'ENTRY_FILLED' : text.includes(' SELL ') ? 'EXIT_FILLED'
+      : text.includes('loss brake') ? 'LOSS_BRAKE_TRIPPED' : text.startsWith('🛑') ? 'KILL_SWITCH' : 'PROOF_POSTED';
+    const limit = text.match(/limit \$(\d+)\.00$/)?.[1];
+    const { rowCount } = await db.query(`SELECT seq FROM journal WHERE kind = $1 AND private_wallet IS NULL
+      AND CASE WHEN $1 IN ('ENTRY_FILLED', 'EXIT_FILLED') THEN payload->>'mode' = $2 AND book_id = $3
+               WHEN $1 = 'KILL_SWITCH' THEN payload->>'on' = $4
+               WHEN $1 = 'LOSS_BRAKE_TRIPPED' THEN payload->>'limit_usd' = $5 ELSE true END`,
+    [kind, mode, book, String(text.endsWith('ON')), limit]);
+    observed.push({ text, committed: Boolean(rowCount) });
+    if (observed.length === 1) return firstReply;
+    return Response.json({ ok: true });
+  });
+
+  await runBooks();
+  expect(await autoPositions()).toMatchObject([{ status: 'open' }]);
+  await vi.waitFor(() => expect(observed).toHaveLength(1));
+  releaseFirstReply();
+  await vi.waitFor(() => expect(observed).toHaveLength(2));
+
+  expect((await admin('kill-switch', { on: true })).statusCode).toBe(200);
+  await advanceToExit();
+  await db.query("UPDATE positions SET closes_by = $1 WHERE mode = 'paper' AND book_id = $2", [clock.now(), book]);
+  await db.query("UPDATE positions SET closes_by = $1 WHERE id = 'paper-open'", [new Date('2026-12-11T00:00:00Z')]);
+  execute.mockRejectedValueOnce(new Error('Ambiguous execution'));
+  await tick();
+  getSignatureStatus.mockResolvedValue('confirmed');
+  await reconcile();
+  expect((await admin('kill-switch', { on: false })).statusCode).toBe(200);
+  await vi.waitFor(() => expect(observed).toHaveLength(6));
+
+  clock.set(new Date('2026-12-10T12:05:00Z'));
+  await db.query('UPDATE source_health SET last_ok_at = $1', [clock.now()]);
+  await db.query('UPDATE screen_runs SET run_at = $1', [clock.now()]);
+  await db.query('UPDATE regime_snapshots SET at = $1 WHERE at = $2', [clock.now(), now]);
+  await db.query("UPDATE positions SET pnl_usd = '-200' WHERE book_id = $1 AND status = 'closed'", [book]);
+  await runBooks();
+  await vi.waitFor(() => expect(observed).toHaveLength(8));
+
+  clock.set(new Date('2026-12-11T00:05:00Z'));
+  await runtime.scheduler.runDue(clock.now(), 'proof');
+  await vi.waitFor(() => expect(observed).toHaveLength(9));
+  expect(observed.every(({ committed }) => committed)).toBe(true);
+  const texts = observed.map(({ text }) => text);
+  expect(texts).toEqual(expect.arrayContaining([
+    expect.stringMatching(/Trending Control<\/b> BUY BONK .*\[paper\]$/),
+    expect.stringMatching(/Trending Control<\/b> BUY BONK .*\[auto\]$/),
+    expect.stringMatching(/Trending Control<\/b> SELL BONK · TIME .*\[paper\]$/),
+    expect.stringMatching(/Trending Control<\/b> SELL BONK · KILL .*\[auto\]$/),
+    '🛑 Kill switch ON', '🛑 Kill switch OFF',
+    '⛔ <b>Trending Control</b> daily loss brake: $-200.00 today, limit $150.00',
+    '⛔ <b>Trending Control</b> daily loss brake: $-200.00 today, limit $6.00',
+    expect.stringMatching(/^🧾 Proof for 2026-12-10: [a-f0-9]{12} · https:\/\/solscan.io\/tx\//u),
+  ]));
+  expect(texts.join('\n')).not.toContain(burner.wallet);
+});
 
 it.each([
   { lamports: 9_999_999n, usdcRaw: 20_000_000n },

@@ -83,5 +83,13 @@ export function createPositionReads(db: Queryable) {
       const { rows: [row] } = await db.query<PositionToken>('SELECT mint, symbol, name, decimals FROM tokens WHERE mint = $1', [mint]);
       return row ?? null;
     },
+
+    async tokenWithBook(mint: string, bookId: string) {
+      const { rows: [row] } = await db.query<PositionToken & { book_name: string }>(`
+        SELECT t.mint, t.symbol, t.name, t.decimals, b.name AS book_name
+        FROM tokens t JOIN books b ON b.id = $2 WHERE t.mint = $1
+      `, [mint, bookId]);
+      return row ?? null;
+    },
   };
 }

@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B15 Auto mode and kill switch.
+**Goal** — B16 Public Telegram notifications.
 
-**Status** — Done. Burner entries and exits use live risk checks and shared settlement, appear in public proofs, and obey the admin kill switch.
+**Status** — Done. Paper and auto fills and brakes, kill-switch changes, and posted proofs enqueue after commit. The worker rate-limits delivery, honors Telegram cooldowns, and aborts at shutdown. Alert activity stays private.
 
-**Next step** — B16 Telegram is next in the live-trading build order. B17 deployment remains on a separate track.
+**Next step** — B18 Final handoff is next in the live-trading build order. B17 deployment remains on a separate track.
 
 ## Status by prompt
 
@@ -35,11 +35,12 @@ The living status of the backend. Every agent reads this first and updates it la
 | B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
 | B14 Auth + alert mode | done | 2026-12-10 | SIG-001, AUTH-002 (2 unit), AUTH-001/003/004 and ALERT-001–007 (21 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. |
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
-| B16 Telegram | not started | | | |
+| B16 Telegram | done | 2026-12-10 | TG-001–008 (8 unit), TG-009 (1 integration) | Public-only, post-commit delivery and green gates |
 | B18 Final handoff | not started | | | |
 
 ## Completed goals
 
+- 2026-12-10 — B16 added asynchronous public Telegram messages for paper and auto buys, sells and brakes, admin kill toggles, and proofs.
 - 2026-12-10 — B15 added burner execution, public journal and proof coverage, and an admin switch that pauses new entries across all modes.
 - 2026-12-10 — B14 shipped wallet-scoped subscriptions and signals, signed alert swaps with replay protection, and on-chain recovery.
 - 2026-12-10 — B13 verifier now requires agreement between the journal, the API proof, and the Memo in a successful confirmed Solana transaction.
@@ -71,6 +72,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] B16 owner live check. Add the bot as a channel admin, configure the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and confirm the next paper fill appears. No new environment variables.
 - B15 has no new environment variables. Keep `AUTO_MODE_ENABLED=false` on the public server. Configure the existing `ADMIN_TOKEN` to use the admin routes. An operator-run auto environment also needs the existing `AUTO_WALLET_SECRET` and a funded burner.
 - B14 dashboard sign-in and signing UI remain with Rahul under B19. The wallet route and WS contract is in `03-Contracts.md` §2.2 and §3. Enable an alert book when testing the client. Existing Jupiter and Solana configuration covers live execution.
 - [ ] B13 owner live check. Configure the existing `PROOF_WALLET_SECRET` with a funded proof wallet, run `npm --prefix backend run proof:now` for yesterday, and use the Solscan link and `verify:proof` to confirm the result.
@@ -79,10 +81,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B16 uses a 12-character proof digest prefix and book display names. A zero-balance auto close journals `EXIT_FAILED` and keeps its position broadcast. Telegram SELL requires an executed fill.
 - B15 preserves B14 signal rows as alert rows in migration 006. Reconcile polls legacy submitted signals for a status. If they have no saved blockhash and RPC still finds no signature, they stay submitted for operator review.
 - B15 latches a kill request on submitted auto buys. A buy that confirms after the switch is turned off still enters closing with reason `KILL`. An auto position with zero tokens closes with zero proceeds and a public `EXIT_FAILED` event.
 - B14 uses `004_auth.sql` because the owner's database has applied migration 003. Its SQL matches `02-Data-Models.md` §2 exactly. `005_alert_execution.sql` adds transactional bindings and indexes for live-signal and signature uniqueness and a wallet privacy marker for journal rows.
-- B14 keeps private wallet activity out of public proof inputs and row exports. Submit matches the message hash of the prepared Jupiter order and verifies the wallet's signature before claiming a submission. Telegram uses the post-commit signal hook in B16.
+- B14 keeps private wallet activity out of public proof inputs and row exports. Submit matches the message hash of the prepared Jupiter order and verifies the wallet's signature before claiming a submission.
 - B13 exposes a post-commit notification callback. Telegram delivery belongs to B16. The verifier defaults to `http://localhost:8080`.
 - Pre-deploy: `new_pages` now defaults to 0. Live discovery added about 20 new-pool tokens every 5 minutes, all tracked and refreshed through `poolsMulti` for `track_days` (about 40,000 tokens and 1,300 requests per run after a week). New pools cannot pass `screen_min_pool_age_days` anyway, so trending is the only feed by default. Discovery tests set `new_pages` to 1 to keep covering the feed.
 - Pre-deploy: `Health.status` is `degraded` only when CoinGecko is stale or a source's latest call failed. Jupiter and RPC are on demand, so unused or idle no longer degrades the status. Entry gating is unchanged (it never used Jupiter or RPC staleness).
@@ -117,6 +120,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-10 · Codex · B16 Telegram
+
+- **Changed** `src/telegram/{messages,notifier}.ts`, `src/main.ts`, and the post-commit position, risk, live settlement, signal, and admin hooks.
+- **Tests** TG-001–008 passed in `test/unit/telegram.test.ts` (8). TG-009 passed in `test/integration/auto.test.ts` (1), including delivery after a reconciled sell and trading progress during a pending send.
+- **Gates** Backend lint, typecheck, 237 unit tests, 138 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, 8 tests, and build passed. The root tests needed loopback permission and the build retained existing Turbopack warnings.
+- **Docs** Updated `03-Contracts.md` §4.4, `05-Lifecycle.md`, `07-TDD.md` and the B16 prompt. The live channel check requires the owner's bot and channel configuration.
 
 ### 2026-12-10 · Codex · B15 auto mode and kill switch
 
@@ -181,15 +191,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, 197 unit tests, 78 PostgreSQL integration tests, and build passed with zero skips or todos. Changed tests passed strict TypeScript checks. Root lint, typecheck, all 8 tests, and build passed. The root build emitted Turbopack warnings for the parent lockfile and Proteus filesystem tracing.
 - **Docs** Updated this agreement. B10 has no blockers or new environment variables. B11 Scorecard, API, WS, and contract is next.
 
-### 2026-12-09 · Codex · B09 review fix
-
-- **Changed** `src/risk/{checks,brake,paper-adapter}.ts` and `src/books/runner.ts` to check the three decision inputs and scope brake journal events by book, mode, and wallet.
-- **Tests** `test/unit/risk-checks.test.ts` passed RISK-005 (4), RISK-009 (2), and RISK-010 (4). `test/integration/risk.test.ts` passed RISK-010 (1) and RISK-011 (2), covering concurrent trips, UTC rollover, and legacy journal rows. All 56 B09 cases passed.
-- **Gates** Lint, typecheck, 193 unit tests, 69 PostgreSQL integration tests, and build passed with zero skips or todos. Both changed test files passed strict TypeScript checks.
-- **Docs** Updated the risk, lifecycle, and TDD specs, the journal payload in `02-Data-Models.md`, the setting description in `04-Config.md` and `CONFIG.md`, and this agreement. B09 has no blockers or new environment variables. B10 Paper + positions is next.
-
 ### Older sessions
 
+- 2026-12-09 · Codex · B09 review added entry freshness and scoped brake coverage. RISK-005/009–011 passed with 193 unit and 69 integration tests and green build gates.
 - 2026-12-09 · Codex · B09 added Decimal sizing, scoped exposure and PnL, ordered checks and paper runner wiring. RISK-001–008 and gates passed with 188 unit and 67 integration tests.
 - 2026-12-09 · Codex · B08 isolated candle failures and book errors, passed BOOK-009–010, and passed gates with 156 unit and 50 integration tests.
 - 2026-12-09 · Codex · B08 built the three recipes and transactional UTC slots. BOOK-001–008 and backend gates passed with 156 unit and 45 integration tests.

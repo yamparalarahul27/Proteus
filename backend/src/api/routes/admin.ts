@@ -27,7 +27,10 @@ function body<T>(schema: z.ZodType<T>, input: unknown): T {
   return parsed.data;
 }
 
-export function registerAdminRoutes(app: FastifyInstance, { db, clock }: ReadDeps & { db: Pool }, token: string | undefined) {
+export function registerAdminRoutes(
+  app: FastifyInstance, { db, clock }: ReadDeps & { db: Pool }, token: string | undefined,
+  notifyKillSwitch?: (on: boolean) => void,
+) {
   const expected = token ? digest(token) : null;
   const onRequest = async (request: FastifyRequest) => {
     const credential = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? '')?.[1];
@@ -49,6 +52,7 @@ export function registerAdminRoutes(app: FastifyInstance, { db, clock }: ReadDep
       const closing = await createPositionsRepo(tx).killOpenAutoPositions();
       for (const position of closing) await appendExitTriggered(tx, { append }, position, at);
     });
+    notifyKillSwitch?.(on);
     return { on };
   });
 
