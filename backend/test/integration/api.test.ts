@@ -23,7 +23,7 @@ afterEach(async () => {
 
 it('API-001 validates the exact shape and persisted data for every public endpoint and shared fixture', async () => {
   const cases = [
-    ['/health', schemas.healthSchema, { status: 'degraded', sources: { rpc: { stale: true } }, regime: 'RISK_ON' }],
+    ['/health', schemas.healthSchema, { status: 'ok', sources: { rpc: { stale: true } }, regime: 'RISK_ON' }],
     ['/regime', schemas.regimeResponseSchema, { latest: { sol_price: '146.25' }, history: [expect.anything()] }],
     ['/books', schemas.booksResponseSchema, [
       expect.objectContaining({ id: book, last_run_at: '2026-12-10T08:06:00.000Z', next_run_at: '2026-12-10T12:05:00.000Z' }),
@@ -193,4 +193,17 @@ it('API-005 exposes proof rows in sequence order and reproduces the stored UTC d
   const rows = schemas.journalResponseSchema.parse((await app.inject('/api/proofs/2026-12-10/rows')).json());
   expect(rows).toEqual(expected);
   expect(hash(rows)).toBe(proofs[0]?.sha256);
+});
+
+it('API-006 reports degraded health when CoinGecko is stale or a source\'s latest call failed, not when a source is unused', async () => {
+  const status = async () => ((await app.inject('/api/health')).json() as { status: string }).status;
+  expect(await status()).toBe('ok');
+
+  await db.query("INSERT INTO source_health (source, last_error_at, last_error) VALUES ('rpc', $1, 'fixture failure')", [now]);
+  expect(await status()).toBe('degraded');
+  await db.query("UPDATE source_health SET last_ok_at = $1 WHERE source = 'rpc'", [new Date(now.getTime() + 1)]);
+  expect(await status()).toBe('ok');
+
+  await db.query("UPDATE source_health SET last_ok_at = $1 WHERE source = 'coingecko'", [new Date(now.getTime() - 600_001)]);
+  expect(await status()).toBe('degraded');
 });

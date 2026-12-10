@@ -45,7 +45,7 @@ There are two kinds of configuration:
 |---|---|---|
 | `discovery_interval_sec` | `300` | Discovery job |
 | `trending_pages` | `2` | Pages of trending pools per run |
-| `new_pages` | `1` | Pages of new pools per run |
+| `new_pages` | `0` | Pages of new pools per run. Off by default: brand-new pools cannot pass `screen_min_pool_age_days`, and each page adds about 20 tokens per run that stay tracked (and refreshed) for `track_days`. |
 | `track_days` | `7` | Keep refreshing a token this many days after `last_seen_at` |
 | `regime_interval_sec` | `900` | Regime job |
 | `book_interval_hours` | `4` | Book slots at 00:05, 04:05, … UTC. For a demo, set `1`. |

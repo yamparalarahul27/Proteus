@@ -71,6 +71,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - DISC-008 (I): authority recheck covers tracked tokens only, including tokens at the tracking cutoff
 - DISC-009 (I): no network calls inside the database transaction, and CoinGecko errors are marked as journaled after `JOB_FAILED` commits
 - DISC-010 (I): RPC failures are recorded when every attempted mint read fails, any success marks RPC healthy, and `AUTHORITY_CHECK` records the final counts
+- DISC-011 (I): with the default `new_pages` of 0, discovery makes no new-pools request and stores only trending tokens
 
 ## §6 Screen — B06
 <a id="s6"></a>
@@ -103,6 +104,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - BOOK-008 (U): slot calculation for `book_interval_hours` 4 and 1, offset 5 minutes, across midnight UTC
 - BOOK-009 (I): a candle fetch error for one token skips that token and the slot completes for all books
 - BOOK-010 (I): an error inside one book still writes `BOOK_RUN` with its counts and the next book runs
+- BOOK-011 (I): `BOOK_RUN` records the regime state and snapshot time the recipes used; with no snapshot it records `RISK_OFF` and a null time
 
 ## §9 Risk — B09
 <a id="s9"></a>
@@ -140,6 +142,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - API-003 (I): unknown id gives 404 `NOT_FOUND`; an internal error gives 500 with no stack trace
 - API-004 (I): CORS allows only `WEB_ORIGIN`
 - API-005 (I): `/api/proofs/:day/rows` returns rows whose recomputed hash equals the stored hash
+- API-006 (U, I): `Health.status` is `degraded` only when CoinGecko is stale or a source's latest call failed; unused or idle Jupiter and RPC keep it `ok` — [05 §5](05-Lifecycle.md#s5)
 - WS-001 (I): `public` subscribers get paper position and regime events; they don't get wallet events — [03 §3](03-Contracts.md#s3)
 - WS-002 (I): ping every 25 s; bad JSON closes with 1003
 

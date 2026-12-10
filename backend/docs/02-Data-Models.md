@@ -262,7 +262,7 @@ Only the transitions above are allowed; any other transition throws and is a tes
 | `AUTHORITY_CHECK` | `{ checked, failed }` |
 | `SCREEN_RUN` | `{ run_id, passed, failed }` |
 | `REGIME_CHANGED` | `{ from, to, sol_price, sol_3d_avg, breadth_up_pct }` |
-| `BOOK_RUN` | `{ slot, candidates, entries, rejects, candle_failures, error? }` |
+| `BOOK_RUN` | `{ slot, candidates, entries, rejects, candle_failures, regime, regime_at, error? }` |
 | `RISK_REJECT` | `{ token_mint, code, detail }` |
 | `ENTRY_FILLED` | `{ mode, token_mint, qty_raw, cost_usd, price, impact_pct, tx_signature }` |
 | `TRAIL_ARMED` | `{ high_price, trail_price }` |
@@ -276,6 +276,8 @@ Only the transitions above are allowed; any other transition throws and is a tes
 | `PROOF_POSTED` | `{ day, sha256, tx_signature }` |
 
 `DISCOVERY_RUN` records zero authority results at the market commit. `AUTHORITY_CHECK` records the final numbers of successful and failed mint reads after the authority phase, including zero counts when no reads were due.
+
+`BOOK_RUN.regime` is the state the recipes used and `regime_at` is that snapshot's time. With no snapshot, `regime` is `RISK_OFF` and `regime_at` is null. Both are null if the book failed before its inputs loaded.
 
 `BOOK_RUN.candle_failures` counts failed token candle loads for the book's recipe. Candle-based recipes share the slot's loads. Trending Control records zero. If book processing fails, `error` contains the sanitized message and the counts reflect results returned before the failure.
 

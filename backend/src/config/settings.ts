@@ -7,7 +7,7 @@ export const defaultSlippageBps = 100;
 const settingsSchema = z.object({
   discovery_interval_sec: z.number().default(300),
   trending_pages: z.number().default(2),
-  new_pages: z.number().default(1),
+  new_pages: z.number().default(0),
   track_days: z.number().default(7),
   regime_interval_sec: z.number().default(900),
   book_interval_hours: z.number().default(4),

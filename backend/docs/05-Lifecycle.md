@@ -44,7 +44,7 @@ Rules:
 ### §2.1 Discovery (B05)
 <a id="s2_1"></a>
 
-1. **Fetch market data.** Read the current main pools for tokens with `last_seen_at ≥ now − track_days`. Fetch `trending_pages` pages of trending pools and `new_pages` pages of new pools, preserving 1-based trending ranks across pages. Keep Solana pools whose base mint is outside `excluded_mints`. Fetch the tracked main pools with `poolsMulti` in batches of 30. All fetches run outside a database transaction. If CoinGecko fails, abort before the market writes, record `source_health.coingecko` and `JOB_FAILED` together, then rethrow with `journaled = true` once that transaction commits.
+1. **Fetch market data.** Read the current main pools for tokens with `last_seen_at ≥ now − track_days`. Fetch `trending_pages` pages of trending pools and `new_pages` pages of new pools (0 by default, see [04](04-Config.md)), preserving 1-based trending ranks across pages. Keep Solana pools whose base mint is outside `excluded_mints`. Fetch the tracked main pools with `poolsMulti` in batches of 30. All fetches run outside a database transaction. If CoinGecko fails, abort before the market writes, record `source_health.coingecko` and `JOB_FAILED` together, then rethrow with `journaled = true` once that transaction commits.
 2. **Commit market data.** In one short transaction under the discovery advisory lock, upsert observed tokens and pools, set `last_seen_at` for observed tokens, and clear departed trending ranks. Apply the fetched liquidity, volume, price, change, and `updated_at` to tracked pools. Select the highest-liquidity main pool for each token, mark `coingecko` healthy, and append `DISCOVERY_RUN`. Its authority counts are zero because the authority phase starts after commit.
 3. **Check mint authorities.** After the market commit, select tokens within the same tracking cutoff whose `authority_checked_at` is null or older than `screen_authority_recheck_hours`. Call `getMintInfo` outside a transaction and save each successful result in its own write. A failed read preserves the stored decimals and authorities. Mark `rpc` healthy if any read succeeded, or report the last RPC error if every attempted read failed. Keep RPC health as recorded if no read was due. Append `AUTHORITY_CHECK` with the final successful and failed read counts, committing the health update with it.
 
@@ -79,7 +79,7 @@ For each enabled book, in id order:
    - **Paper** (always): run the entry checks ([06 §4.2](06-Strategies-and-Risk.md#s4_2)) with paper risk, then a paper fill (§2.5).
    - **Alert** (if `live_mode='alert'`): for each wallet subscribed to the book, run the checks with live risk scoped to that wallet (steps 1–6 only; the quote happens at prepare). If they pass, create a buy signal (§3.1).
    - **Auto** (if `live_mode='auto'` and `AUTO_MODE_ENABLED`): run the checks with live risk, then an auto fill (§4).
-5. Update `book_runs` counts and journal `BOOK_RUN` in the same transaction. If the recipe or entry processing threw, record the counts so far and the sanitized error, then continue to the next enabled book.
+5. Update `book_runs` counts and journal `BOOK_RUN` in the same transaction, including the regime state and snapshot time the recipes used. If the recipe or entry processing threw, record the counts so far and the sanitized error, then continue to the next enabled book.
 
 ### §2.5 Paper fill (B10)
 <a id="s2_5"></a>
@@ -188,7 +188,7 @@ New entries in every mode are blocked by check 1.
 
 - Every client call reports success or failure to `data/health.ts`, which upserts `source_health`.
 - `stale` = `last_ok_at` is null or older than `stale_after_sec`.
-- `Health.status` = `ok` when no source is stale; otherwise `degraded`.
+- `Health.status` = `degraded` when CoinGecko is stale, or when any source's latest call failed (`last_error_at` is newer than `last_ok_at`, or there is an error and no success). Otherwise `ok`. Jupiter and RPC are called on demand, so being unused or idle is normal and keeps the status `ok`; their per-source `stale` flag is still reported.
 - Source health feeds `/api/health` and the dashboard. Entry gating checks the last CoinGecko success, latest screen run, and latest regime snapshot under [06 §4.2](06-Strategies-and-Risk.md#s4_2).
 - Entry quotes check Jupiter liveness, and the screen checks RPC authority data per token via `authority_checked_at`.
 - Broadcast `health.changed` when `status` or any source's `stale` value flips. While public WebSocket clients are subscribed, the server samples persisted health once a second so that expiring freshness can trigger an event.

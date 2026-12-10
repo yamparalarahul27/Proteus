@@ -110,6 +110,9 @@ it('BOOK-006 skips a claimed book and still runs the next enabled book for the s
   expect((await bookEvents()).map(({ book_id }) => book_id)).toEqual(['trending-control']);
 });
 
+// seedTradingInputs makes the newest regime snapshot RISK_ON at `now`.
+const riskOn = { regime: 'RISK_ON', regime_at: now.toISOString() };
+
 async function seedTradingInputs({ cg, clock }: Awaited<ReturnType<typeof setup>>) {
   const regime = createRegimeRepo(db, clock);
   const fields = { sol_price: d(102), sol_3d_avg: d(100), breadth_up_pct: d(60), breadth_count: 10 };
@@ -179,7 +182,7 @@ it.each(['NO_SLOT', 'LOSS_BRAKE'])('BOOK-007 tries ranked paper candidates, stop
   ];
   expect(await runs()).toEqual(counts.map((row) => ({ ...row, slot, ran_at: now })));
   expect(await bookEvents()).toEqual(counts.map(({ book_id, ...row }) => ({
-    at: now, kind: 'BOOK_RUN', book_id, payload: { ...row, slot: slot.toISOString(), candle_failures: 0 },
+    at: now, kind: 'BOOK_RUN', book_id, payload: { ...row, slot: slot.toISOString(), candle_failures: 0, ...riskOn },
   })));
 });
 
@@ -255,7 +258,9 @@ it.each([
   expect(await runs()).toEqual(counts.map((row) => ({ ...row, slot, ran_at: now })));
   expect(await bookEvents()).toEqual(counts.map(({ book_id, ...row }) => ({
     at: now, kind: 'BOOK_RUN', book_id,
-    payload: { ...row, slot: slot.toISOString(), candle_failures: book_id === 'trending-control' ? 0 : failedPools.length },
+    payload: {
+      ...row, slot: slot.toISOString(), candle_failures: book_id === 'trending-control' ? 0 : failedPools.length, ...riskOn,
+    },
   })));
 });
 
@@ -283,7 +288,7 @@ it('BOOK-010 records partial counts and the sanitized entry error, then runs the
   expect(await runs()).toEqual(counts.map((row) => ({ ...row, slot, ran_at: now })));
   expect(await bookEvents()).toEqual(counts.map(({ book_id, ...row }) => ({
     at: now, kind: 'BOOK_RUN', book_id, payload: {
-      ...row, slot: slot.toISOString(), candle_failures: 0,
+      ...row, slot: slot.toISOString(), candle_failures: 0, ...riskOn,
       ...(book_id === 'calm-rise' ? { error: 'entry fixture failed [redacted URL] [redacted credential]' } : {}),
     },
   })));
@@ -302,4 +307,22 @@ it('BOOK-010 records a recipe failure with zero counts and still runs Trending C
     { book_id: 'steady-climber', payload: { candidates: 0, entries: 0, rejects: 0, error: 'Invalid recipe params for book steady-climber' } },
     { book_id: 'trending-control', payload: { candidates: 4, entries: 4, rejects: 0 } },
   ]);
+});
+
+it('BOOK-011 records the regime each book saw, and RISK_OFF with a null time when no snapshot exists', async () => {
+  const deps = await setup();
+  await trendingOnly();
+  const tryEnter = vi.fn<TryEnter>().mockReturnValue('entered');
+
+  await createBookRunner({ ...deps, tryEnter }).runSlot(slot);
+  expect((await bookEvents()).at(-1)).toMatchObject({ payload: { regime: 'RISK_OFF', regime_at: null } });
+
+  const snapshotAt = new Date(now.getTime() - 60_000);
+  await createRegimeRepo(db, deps.clock).insertSnapshot({
+    sol_price: d(102), sol_3d_avg: d(100), breadth_up_pct: d(60), breadth_count: 10, at: snapshotAt, state: 'RISK_ON',
+  });
+  const laterSlot = new Date('2026-01-01T04:05:00Z');
+  deps.clock.set(laterSlot);
+  await createBookRunner({ ...deps, tryEnter }).runSlot(laterSlot);
+  expect((await bookEvents()).at(-1)).toMatchObject({ payload: { regime: 'RISK_ON', regime_at: snapshotAt.toISOString() } });
 });
