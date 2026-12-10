@@ -1,0 +1,257 @@
+import type { EventEmitter } from 'node:events';
+import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { createSolanaRpc } from '@solana/kit';
+import type { Pool } from 'pg';
+import pino from 'pino';
+import { buildServer } from './api/server.js';
+import { broadcast } from './api/ws.js';
+import { createBookRunner } from './books/runner.js';
+import { loadEnv, type Env } from './config/env.js';
+import { getSettings } from './config/settings.js';
+import { createCoinGecko, type CoinGecko } from './data/coingecko/client.js';
+import { createDiscovery } from './data/discovery.js';
+import { getHealth, reportError, reportOk, sanitizeSourceError } from './data/health.js';
+import { createJupiter, type Jupiter } from './data/jupiter/client.js';
+import { createRpc, type SolanaRpc } from './data/solana/rpc.js';
+import { migrate } from './db/migrate.js';
+import { createPool, withTransaction } from './db/pool.js';
+import { createRegimeRepo } from './db/repos/regime.js';
+import { createScreenRepo } from './db/repos/screen.js';
+import { seed } from './db/seed.js';
+import { append } from './journal/journal.js';
+import { systemClock, type Clock } from './lib/clock.js';
+import { ConfigError } from './lib/errors.js';
+import { getJson, postJson } from './lib/http.js';
+import { createLimiter } from './lib/rate-limiter.js';
+import { createPositionManager } from './positions/manager.js';
+import { createRegimeJob } from './regime/run.js';
+import { createPaperAdapter } from './risk/paper-adapter.js';
+import { registerJobs } from './scheduler/jobs.js';
+import { createScheduler } from './scheduler/scheduler.js';
+import { createScreenJob } from './screen/run.js';
+
+type BackendOptions = {
+  db: Pool;
+  clock: Clock;
+  cg: CoinGecko;
+  discoveryCg?: CoinGecko;
+  jup: Jupiter;
+  rpc: SolanaRpc;
+  env: Parameters<typeof buildServer>[0]['env'];
+};
+
+export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, env }: BackendOptions) {
+  const settings = () => getSettings(db);
+  const timing = await settings();
+  const journal = { append };
+  const jobDeps = { db, cg, clock, getSettings: settings, journal };
+  const positionDeps = { db, clock, jup, journal, broadcast };
+  const discovery = createDiscovery({ ...jobDeps, cg: discoveryCg, rpc });
+  const screen = createScreenJob(jobDeps);
+  const regime = createRegimeJob({ ...jobDeps, broadcast });
+  const books = createBookRunner({
+    ...jobDeps,
+    tryEnter: createPaperAdapter({ ...positionDeps, health: { getHealth } }),
+  });
+  const positions = createPositionManager({ ...jobDeps, ...positionDeps });
+  const screenRepo = createScreenRepo(db);
+  const regimeRepo = createRegimeRepo(db, clock);
+  const jobs = registerJobs({
+    settings: timing,
+    discovery: discovery.run,
+    screen: screen.run,
+    regime: regime.run,
+    books: books.runSlot,
+    positions: positions.tick,
+    hasScreenRun: async () => (await screenRepo.latestRun()) !== null,
+    hasRegimeSnapshot: async () => (await regimeRepo.latestSnapshot()) !== null,
+    hasSubmittedSignals: async () => {
+      const { rows } = await db.query<{ submitted: boolean }>(
+        "SELECT EXISTS (SELECT 1 FROM signals WHERE status = 'submitted') AS submitted",
+      );
+      return rows[0]?.submitted ?? false;
+    },
+  });
+
+  const app = buildServer({ deps: { db, clock }, env });
+  const scheduler = createScheduler({
+    clock,
+    jobs,
+    journal: (kind, payload) => withTransaction(db, (client) => append(client, {
+      at: clock.now(), kind, payload: { ...payload, error: sanitizeSourceError(payload.error) },
+    })),
+    log: {
+      debug: (fields, message) => app.log.debug(fields, message),
+      error: ({ job }, message) => app.log.error({ job }, message),
+    },
+  });
+
+  async function initialize() {
+    await scheduler.runDue(clock.now(), 'discovery');
+    await scheduler.runDue(clock.now(), 'regime');
+  }
+
+  return { app, scheduler, initialize };
+}
+
+type LifecycleComponents = {
+  listen: () => Promise<unknown>;
+  startScheduler: () => void | Promise<void>;
+  stopScheduler: () => Promise<void>;
+  closeSockets: (code: number) => void;
+  closeHttp: () => Promise<void>;
+};
+
+type Lifecycle<Config, Db> = {
+  configure: () => Config;
+  connect: (config: Config) => Db;
+  migrate: (db: Db) => Promise<void>;
+  seed: (db: Db) => Promise<void>;
+  assemble: (config: Config, db: Db) => LifecycleComponents | Promise<LifecycleComponents>;
+  ready: (config: Config) => void;
+  failure: (error: unknown) => void;
+};
+
+export async function runMain<Config, Db extends { end(): Promise<void> }>(
+  lifecycle: Lifecycle<Config, Db>,
+  { signals, exit }: { signals: Pick<EventEmitter, 'on' | 'off'>; exit: (code: 0 | 1) => void },
+): Promise<void> {
+  let db: Db | undefined;
+  let runtime: LifecycleComponents | undefined;
+  let preparation: Promise<void> | undefined;
+  let stopping = false;
+
+  async function prepare(config: Config) {
+    const pool = lifecycle.connect(config);
+    db = pool;
+    await lifecycle.migrate(pool);
+    if (stopping) return;
+    await lifecycle.seed(pool);
+    if (stopping) return;
+    runtime = await lifecycle.assemble(config, pool);
+    if (!stopping) await runtime.listen();
+  }
+
+  async function close() {
+    const steps = [
+      () => runtime?.stopScheduler(),
+      () => runtime?.closeSockets(1001),
+      () => runtime?.closeHttp(),
+      () => db?.end(),
+    ];
+    for (const step of steps) {
+      try {
+        await step();
+      } catch (error) {
+        lifecycle.failure(error);
+      }
+    }
+    signals.off('SIGTERM', onSignal);
+    signals.off('SIGINT', onSignal);
+  }
+
+  async function stopAfterSignal() {
+    try {
+      await preparation;
+    } catch (error) {
+      lifecycle.failure(error);
+    }
+    await close();
+    exit(0);
+  }
+
+  function onSignal() {
+    if (stopping) return;
+    stopping = true;
+    void stopAfterSignal();
+  }
+
+  signals.on('SIGTERM', onSignal);
+  signals.on('SIGINT', onSignal);
+  try {
+    const config = lifecycle.configure();
+    preparation = prepare(config);
+    await preparation;
+    if (stopping) return;
+    await runtime?.startScheduler();
+    if (!stopping) lifecycle.ready(config);
+  } catch (error) {
+    if (stopping) return;
+    stopping = true;
+    lifecycle.failure(error);
+    await close();
+    exit(1);
+  }
+}
+
+async function assemble(env: Env, db: Pool): Promise<LifecycleComponents> {
+  const clock = systemClock;
+  const http = { getJson, postJson };
+  const cgLimiter = createLimiter({ perMinute: env.CG_RATE_PER_MIN }, clock, sleep);
+  const cgOptions = { env, http, clock, limiter: cgLimiter };
+  const cg = createCoinGecko({
+    ...cgOptions,
+    onOk: (source, at) => reportOk(db, source, at),
+    onError: (source, at, message) => reportError(db, source, at, message),
+  });
+  // Discovery commits its health and journal together. Keep its client callbacks side-effect free.
+  const discoveryCg = createCoinGecko({ ...cgOptions, onOk: () => undefined, onError: () => undefined });
+  const jup = createJupiter({
+    env,
+    http,
+    limiter: createLimiter({ perSecond: env.JUP_RATE_PER_SEC }, clock, sleep),
+    onOk: (source) => reportOk(db, source, clock.now()),
+    onError: (source, message) => reportError(db, source, clock.now(), message),
+  });
+  const rpc = createRpc({ rpc: createSolanaRpc(env.SOLANA_RPC_URL) });
+  const { app, scheduler, initialize } = await buildBackend({ db, clock, cg, discoveryCg, jup, rpc, env });
+  let stopping = false;
+  return {
+    listen: () => app.listen({ host: '0.0.0.0', port: env.PORT }),
+    startScheduler: async () => {
+      await initialize();
+      if (!stopping) scheduler.start();
+    },
+    stopScheduler: () => {
+      stopping = true;
+      return scheduler.stop();
+    },
+    closeSockets: (code) => {
+      for (const socket of app.websocketServer?.clients ?? []) socket.close(code);
+    },
+    closeHttp: () => app.close(),
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const logger = pino();
+  const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
+  function failure(error: unknown) {
+    logger.error(error instanceof ConfigError ? error.message : 'Backend lifecycle operation failed');
+  }
+
+  await runMain({
+    configure: () => {
+      const env = loadEnv();
+      logger.level = env.LOG_LEVEL;
+      return env;
+    },
+    connect: (env) => {
+      const db = createPool(env.DATABASE_URL);
+      db.on('error', failure);
+      return db;
+    },
+    migrate,
+    seed,
+    assemble,
+    ready: (env) => logger.info({
+      version,
+      auto_mode_enabled: env.AUTO_MODE_ENABLED,
+      proof_enabled: Boolean(env.PROOF_WALLET_SECRET),
+      telegram_enabled: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID),
+    }, 'ready'),
+    failure,
+  }, { signals: process, exit: (code) => process.exit(code) });
+}

@@ -7,11 +7,15 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B11 Scorecard, public API, WebSocket and shared contract on `feat/backend-engine`.
+**Goal** — B12 process startup, shutdown, and the paper trading flow on `feat/b12-main-e2e`.
 
-**Status** — Done. The Fastify read API serves PostgreSQL data, including paper scorecards and verifiable daily proof rows. Public WebSocket subscribers receive committed paper position and regime events and source-health changes. The shared browser-safe contract and fixtures are ready for B19.
+**Status** — Implementation complete. MAIN-001 and E2E-001 passed in the focused run. The full integration gate was blocked by the PostgreSQL connection using `DATABASE_URL_TEST`.
 
-**Next goal** — [B12 Scheduler, main, E2E](prompts/B12-scheduler-main-e2e.md). Wire the process entry point and job scheduler to the API and verify the end-to-end paper flow.
+**Left to do**
+
+- [ ] Verify the full integration suite and build in `scripts/gates.sh`. The gate stopped in global setup before running integration tests.
+
+**Next step** — Verify that the gate's `DATABASE_URL_TEST` reaches `ltl_test` on port 5434, then run `cd backend && ./scripts/gates.sh`.
 
 ## Status by prompt
 
@@ -29,7 +33,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B09 Risk | done | 2026-12-09 | RISK-001–011 (37 unit, 19 integration) | Eight ordered checks, decision input freshness, scoped daily brake journaling, and paper runner wiring. |
 | B10 Paper + positions | done | 2026-12-10 | PAPER-001–003, POS-001–007 (4 unit, 9 integration) | Atomic fills and journal events, batched marks, stop and trail handling, and paper exit retries |
 | B11 Scorecard, API, WS, contract | done | 2026-12-10 | SCORE-001–002 (2 unit), API-001–005 and WS-001–002 (9 integration) | All 11 public routes, 24 fixtures, and backend and root checks passed |
-| B12 Scheduler, main, E2E | not started | | | Backend ready after this |
+| B12 Scheduler, main, E2E | blocked | 2026-12-10 | SCHED-001–004 (7 unit), MAIN-001 (4 unit), E2E-001 (1 integration) | Full gate integration setup could not connect to PostgreSQL |
 | B17 Deploy | not started | | | |
 | B19 Wire the dashboard | not started | | | Needs PR 27 merged; Rahul reviews |
 | B13 Daily proof | not started | | | |
@@ -64,11 +68,13 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] Verify `DATABASE_URL_TEST` for the B12 gate run. The focused E2E command passed against the test database.
 - B11 added `src/contract/api.ts`, `schemas.ts`, and 24 JSON fixtures for Rahul to consume in B19. The wire types match `03-Contracts.md` §1.
 - [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
 
 ## Decisions not covered by the docs
 
+- B12 runs discovery and screen, then regime, before arming normal scheduler timing. Discovery shares the CoinGecko limiter and uses no-op client health callbacks so its own transaction can commit source health and the journal together.
 - B10 uses a retained mark for STOP and TRAIL only while it is fresh. Missing prices and CoinGecko request failures preserve the mark timestamp and allow TIME and auto KILL to apply. Closing positions keep their trigger while awaiting a fill.
 - Paper sells with zero quote output or missing token decimals stay closing and journal `EXIT_RETRY`. A missing decimal count also blocks paper entry. The guarded closing update lets concurrent paper quotes commit at most one sell fill.
 - Position broadcasts serialize the persisted row to the shared contract after commit. Open and close notifications still receive the persisted row. Both callbacks are best-effort.
@@ -98,6 +104,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-10 · Codex · B12 main and paper E2E
+
+- **Changed** `src/main.ts`, `src/scheduler/scheduler.ts`, `test/unit/main/lifecycle.test.ts`, `test/integration/e2e.test.ts`, and this agreement.
+- **Tests** MAIN-001 passed all four unit cases. E2E-001 passed with 12 safe tokens, a 04:05 Calm Rise entry, a losing stop, ordered journal events, and one API trade.
+- **Gates** Lint, typecheck, and all 210 unit tests passed. The single gate run stopped at `test:integration` during PostgreSQL setup before reaching the build.
+- **Next** Verify `DATABASE_URL_TEST` for the gate and run the remaining checks through `scripts/gates.sh`. No new environment variables.
 
 ### 2026-12-10 · Codex · B11 Scorecard, API and WebSocket
 
@@ -162,15 +175,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, 131 unit tests, 31 PostgreSQL integration tests, and build passed with zero skips or todos. The updated test file passed strict TypeScript checks.
 - **Docs** Added hard rule 10 to `AGENTS.md`, updated `05-Lifecycle.md` §2.2, and added SCR-006 to `07-TDD.md` §6. B06 has no blockers or new environment variables. B07 is next.
 
-### 2026-12-09 · Codex · B06 Screen
-
-- **Changed** `src/screen/{screen,run}.ts` and `src/db/repos/screen.ts`. Shared the discovery tracking cutoff through `src/db/repos/market.ts`.
-- **Tests** `test/unit/screen.test.ts` passed SCR-001 (10), SCR-002 (1), SCR-003 (3), and SCR-004 (1). `test/integration/screen.test.ts` passed SCR-005 (4), covering the cutoff, ordered results, batch input, rollback, and empty runs.
-- **Gates** Lint, typecheck, 131 unit tests, 30 PostgreSQL integration tests, and build passed with zero skips or todos. The new test files also passed strict TypeScript checks.
-- **Docs** Updated this agreement. B06 has no blockers or new environment variables. B07 is next.
-
 ### Older sessions
 
+- 2026-12-09 · Codex · B06 added screen evaluation and transactional persistence, passed SCR-001–005 and backend gates with 131 unit and 30 integration tests, and updated this agreement.
 - 2026-12-09 · Codex · B05 review passed DISC-008–010 (6 integration cases), moved discovery fetches outside transactions, and documented health and journal phases.
 - 2026-12-09 · Codex · B05 added the market repository and discovery job, passed DISC-001–007 and backend gates with 116 unit and 20 integration tests, and documented discovery settings and contracts.
 - 2026-12-09 · Owner + Claude (chat) · Verified the foundation with the BONK mint read and two live $25 USDC → BONK quotes (signed impact −0.158 and +0.132, `feeBps` 10).
