@@ -30,6 +30,7 @@ On SIGTERM or SIGINT: stop scheduling new job runs, wait up to 20 s for running 
 | `signal-expiry` | every `signal_expiry_interval_sec` | §3.4 |
 | `reconcile` | every 15 s while any signal is `submitted` | §3.3 |
 | `proof` | daily at `proof_time_utc` for the previous UTC day | §2.7 |
+| `proof-retry` | at startup and every hour for missing, pending, or failed proofs | §2.7 |
 
 Rules:
 
@@ -102,10 +103,12 @@ For each enabled book, in id order:
 ### §2.7 Daily proof (B13)
 <a id="s2_7"></a>
 
-1. If `PROOF_WALLET_SECRET` is absent, log `proof disabled` once and do nothing.
-2. If `daily_proofs` already has D with status `posted`, stop.
-3. Compute the hash ([06 §6.2](06-Strategies-and-Risk.md#s6)) and upsert the row as `pending`.
-4. Send the memo. On success, set `posted` and the signature, journal `PROOF_POSTED`, broadcast it and notify. On failure, set `failed` and retry at the next hourly check: the proof job also runs hourly for any `failed` or `pending` day in the last 3 days.
+1. Prove only completed UTC days. The daily run at `proof_time_utc` and `proof:now` without a date pick yesterday from the injected clock. The job, retry, and manual command refuse a day if its next midnight UTC is after that clock's current time.
+2. If `PROOF_WALLET_SECRET` is absent, log `proof disabled` once per job instance and stop. Parse it once from the environment and keep its bytes out of errors, logs, the journal, and API responses. If D is already `posted`, stop.
+3. For a day without a signed attempt, compute the hash ([06 §6.2](06-Strategies-and-Risk.md#s6)) and commit the pending row. Build and sign the Memo outside any database transaction. Commit the signed transaction's signature and final valid block height before sending. A conditional update lets only one runner send each attempt.
+4. Send and confirm outside any database transaction. If the RPC operation fails or times out, mark the attempt `failed` and retain any saved signature. Check any saved signature with `getSignatureStatus`. If it is confirmed or finalized, record it as posted. Replace an unconfirmed attempt only when the finalized block height exceeds its saved lifetime and a fresh signature check still finds no confirmation.
+5. At startup and every hour, retry each completed UTC day in `[today − 3, today)` that has no posted proof, including days with no `daily_proofs` row after downtime. Start at the UTC day of the earliest journal timestamp or later. An empty journal gives the retry no eligible days. An explicit `proof:now` date can be any completed UTC day.
+6. In one short transaction, mark the confirmed signature `posted` and append `PROOF_POSTED`. Broadcast and notify after commit. Public proof rows link to Solscan once posted.
 
 ## §3 Alert mode (B14)
 <a id="s3"></a>

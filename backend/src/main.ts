@@ -14,6 +14,7 @@ import { createCoinGecko, type CoinGecko } from './data/coingecko/client.js';
 import { createDiscovery } from './data/discovery.js';
 import { getHealth, reportError, reportOk, sanitizeSourceError } from './data/health.js';
 import { createJupiter, type Jupiter } from './data/jupiter/client.js';
+import { createMemo } from './data/solana/memo.js';
 import { createRpc, type SolanaRpc } from './data/solana/rpc.js';
 import { migrate } from './db/migrate.js';
 import { createPool, withTransaction } from './db/pool.js';
@@ -21,6 +22,7 @@ import { createRegimeRepo } from './db/repos/regime.js';
 import { createScreenRepo } from './db/repos/screen.js';
 import { seed } from './db/seed.js';
 import { append } from './journal/journal.js';
+import { createProofJob, type ProofRpc } from './journal/proof.js';
 import { systemClock, type Clock } from './lib/clock.js';
 import { ConfigError } from './lib/errors.js';
 import { getJson, postJson } from './lib/http.js';
@@ -38,8 +40,8 @@ type BackendOptions = {
   cg: CoinGecko;
   discoveryCg?: CoinGecko;
   jup: Jupiter;
-  rpc: SolanaRpc;
-  env: Parameters<typeof buildServer>[0]['env'];
+  rpc: SolanaRpc & ProofRpc;
+  env: Parameters<typeof buildServer>[0]['env'] & Pick<Env, 'PROOF_WALLET_SECRET'>;
 };
 
 export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, env }: BackendOptions) {
@@ -56,6 +58,8 @@ export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, 
     tryEnter: createPaperAdapter({ ...positionDeps, health: { getHealth } }),
   });
   const positions = createPositionManager({ ...jobDeps, ...positionDeps });
+  const app = buildServer({ deps: { db, clock }, env });
+  const proof = createProofJob({ db, rpc, clock, env, journal, broadcast, log: (message) => app.log.info(message) });
   const screenRepo = createScreenRepo(db);
   const regimeRepo = createRegimeRepo(db, clock);
   const jobs = registerJobs({
@@ -65,6 +69,8 @@ export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, 
     regime: regime.run,
     books: books.runSlot,
     positions: positions.tick,
+    proof: proof.run,
+    retryProof: proof.retry,
     hasScreenRun: async () => (await screenRepo.latestRun()) !== null,
     hasRegimeSnapshot: async () => (await regimeRepo.latestSnapshot()) !== null,
     hasSubmittedSignals: async () => {
@@ -75,7 +81,6 @@ export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, 
     },
   });
 
-  const app = buildServer({ deps: { db, clock }, env });
   const scheduler = createScheduler({
     clock,
     jobs,
@@ -205,7 +210,8 @@ async function assemble(env: Env, db: Pool): Promise<LifecycleComponents> {
     onOk: (source) => reportOk(db, source, clock.now()),
     onError: (source, message) => reportError(db, source, clock.now(), message),
   });
-  const rpc = createRpc({ rpc: createSolanaRpc(env.SOLANA_RPC_URL) });
+  const solana = createSolanaRpc(env.SOLANA_RPC_URL);
+  const rpc = { ...createRpc({ rpc: solana }), ...createMemo({ rpc: solana, sleep }) };
   const { app, scheduler, initialize } = await buildBackend({ db, clock, cg, discoveryCg, jup, rpc, env });
   let stopping = false;
   return {

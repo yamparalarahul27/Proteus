@@ -180,9 +180,10 @@ CREATE TABLE daily_proofs (
   row_count    int NOT NULL,
   sha256       text NOT NULL,
   memo         text NOT NULL,
-  tx_signature text,                          -- null until confirmed
+  tx_signature text,                          -- saved before sending the signed memo
   status       text NOT NULL CHECK (status IN ('pending','posted','failed')),
-  created_at   timestamptz NOT NULL
+  created_at   timestamptz NOT NULL,
+  last_valid_block_height bigint              -- signed attempt lifetime for safe retries, added in migration 003
 );
 
 CREATE TABLE source_health (

@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B17 Deploy.
+**Goal** — B13 Daily proof.
 
-**Status** — Not started. Pre-deploy fixes (`fix/pre-deploy-checks`) passed the full gates on 2026-12-10.
+**Status** — Done. The B13 retry backfill and public-chain verifier are covered by PROOF-001–006. The full backend gates passed on 2026-12-10.
 
-**Next step** — Merge `fix/pre-deploy-checks`, then run `backend/docs/prompts/B17*` in a fresh session.
+**Next step** — Resume B17 Deploy after merging `fix/pre-deploy-checks`. B14 Auth + alert mode is the next prompt after B13 in the build order.
 
 ## Status by prompt
 
@@ -32,7 +32,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B12 Scheduler, main, E2E | done | 2026-12-10 | SCHED-001–004 (7 unit), MAIN-001 (4 unit), E2E-001 (1 integration) | Merged. First live paper entries on 2026-12-10 (3 Trending Control fills, 2 `IMPACT_TOO_HIGH` rejects) |
 | B17 Deploy | not started | | | |
 | B19 Wire the dashboard | not started | | | Needs PR 27 merged; Rahul reviews |
-| B13 Daily proof | not started | | | |
+| B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
 | B14 Auth + alert mode | not started | | | |
 | B15 Auto mode + kill switch | not started | | | |
 | B16 Telegram | not started | | | |
@@ -40,6 +40,9 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-10 — B13 verifier now requires agreement between the journal, the API proof, and the Memo in a successful confirmed Solana transaction.
+- 2026-12-10 — B13 follow-up backfills proofs missed during downtime within the last three completed UTC days, starting at the earliest journal day.
+- 2026-12-10 — B13 added daily Solana Memo proofs for completed UTC days, signature-preserving retries, and public verification.
 - 2026-12-10 — Pre-deploy fixes: trending-only discovery by default, regime fields on `BOOK_RUN`, and health status that ignores idle on-demand sources.
 - 2026-12-10 — B12 added process startup and shutdown and the paper E2E; merged after the owner verified live paper trades.
 - 2026-12-10 — B11 added the PostgreSQL-backed public read API, paper scorecards and equity, live WebSocket, and shared Zod 4 contracts.
@@ -66,11 +69,13 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] B13 owner live check. Configure the existing `PROOF_WALLET_SECRET` with a funded proof wallet, run `npm --prefix backend run proof:now` for yesterday, and use the Solscan link and `verify:proof` to confirm the result.
 - B11 added `src/contract/api.ts`, `schemas.ts`, and 24 JSON fixtures for Rahul to consume in B19. The wire types match `03-Contracts.md` §1.
 - [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
 
 ## Decisions not covered by the docs
 
+- B13 exposes a post-commit notification callback. Telegram delivery belongs to B16. The verifier defaults to `http://localhost:8080`.
 - Pre-deploy: `new_pages` now defaults to 0. Live discovery added about 20 new-pool tokens every 5 minutes, all tracked and refreshed through `poolsMulti` for `track_days` (about 40,000 tokens and 1,300 requests per run after a week). New pools cannot pass `screen_min_pool_age_days` anyway, so trending is the only feed by default. Discovery tests set `new_pages` to 1 to keep covering the feed.
 - Pre-deploy: `Health.status` is `degraded` only when CoinGecko is stale or a source's latest call failed. Jupiter and RPC are on demand, so unused or idle no longer degrades the status. Entry gating is unchanged (it never used Jupiter or RPC staleness).
 - Pre-deploy: `BOOK_RUN` records `regime` and `regime_at`, so a book with zero candidates shows whether `RISK_OFF` came from a snapshot or from a missing one.
@@ -104,6 +109,27 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-10 · Codex · B13 public-chain verification
+
+- **Changed** `scripts/verify-proof.ts` to fetch the transaction from public Solana RPC and compare its Memo with the recomputed journal and API proof. Added `src/data/solana/transaction-memo.ts`. Preserved the owner's `start` script and redacted CLI diagnostics.
+- **Tests** PROOF-006 (8 unit) passed with recorded Memo and non-Memo fixtures and fake API and RPC requests. PROOF-005 (8 integration) passed, including the existing catch-up regressions and coverage for an explicitly requested completed pre-lab day. A mocked CLI run verified `MATCH`, `MISMATCH`, `NOT POSTED`, and redacted errors with the expected exit codes.
+- **Gates** Lint, typecheck, 225 unit tests, 101 PostgreSQL integration tests, and build passed with zero skips. The verifier script and changed tests passed strict TypeScript checking.
+- **Docs** Updated `05-Lifecycle.md` §2.7, `06-Strategies-and-Risk.md` §6.2, `07-TDD.md`, and the B13 prompt. No new environment variables or blockers. The live proof check is reserved for the owner. B17 is next.
+
+### 2026-12-10 · Codex · B13 missed daily proof backfill
+
+- **Changed** `src/db/repos/proofs.ts` to find every eligible UTC day in the retry window, including those without a proof row. Candidate days start at the earliest journal timestamp's UTC day.
+- **Tests** Added two PROOF-005 cases in `test/integration/proof.test.ts` for yesterday's missing proof and the first journal day cutoff. PROOF-004 (2) and PROOF-005 (8) passed.
+- **Gates** Lint, typecheck, 217 unit tests, 101 PostgreSQL integration tests, and build passed with zero skips. The changed test passed strict TypeScript checking.
+- **Docs** Updated `05-Lifecycle.md` §2.7 and `07-TDD.md`. No new environment variables or blockers. B17 is next.
+
+### 2026-12-10 · Codex · B13 Daily proof
+
+- **Changed** `src/journal/{canonical,proof}.ts`, `src/db/repos/proofs.ts`, `migrations/003_proof_attempt_lifetime.sql`, the Memo helper, scheduler and startup wiring, proof API serialization, and `scripts/{proof-now,verify-proof}.ts`.
+- **Tests** PROOF-001 (1), PROOF-002 (2), PROOF-003 (1), PROOF-004 (2), and PROOF-005 (6) passed. Added scheduler timing and proof CLI config coverage. The verifier produced `MATCH` and `MISMATCH` with mocked API responses and the expected exit codes.
+- **Gates** Lint, typecheck, 217 unit tests, 99 PostgreSQL integration tests, build, and zero skips passed. The changed scripts and tests passed strict TypeScript checking.
+- **Docs** Updated the proof sections in `02-Data-Models.md`, `03-Contracts.md`, `05-Lifecycle.md`, `06-Strategies-and-Risk.md`, `07-TDD.md`, and the B13 prompt. No new environment variables. A live Memo submission is reserved for the owner's check.
 
 ### 2026-12-10 · Claude (chat) · Pre-deploy fixes after the first live paper trades
 
@@ -154,29 +180,11 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, 156 unit tests, 50 PostgreSQL integration tests, and build passed with zero skips or todos. The updated test file passed strict TypeScript checks.
 - **Docs** `02-Data-Models.md` §4 documents `candle_failures` and optional `error`. `05-Lifecycle.md` §2.4 documents the recovery behavior, and `07-TDD.md` §8 lists the new IDs. No new blockers or environment variables. B09 Risk is next.
 
-### 2026-12-09 · Codex · B08 Books
-
-- **Changed** `src/books/{helpers,slots,runner}.ts`, `src/books/recipes/`, and `src/db/repos/{books,screen}.ts` for recipe ranking, UTC slots, book claims and completion. The runner reuses the daily candle cache and exposes the live-target hook for B14/B15.
-- **Tests** `test/unit/book-{helpers,recipes,slots}.test.ts` passed BOOK-001 (3), BOOK-002 (3), BOOK-003 (2), BOOK-004 (1), BOOK-005 (1), and BOOK-008 (8). `test/integration/books.test.ts` passed BOOK-006 (3) and BOOK-007 (4).
-- **Gates** Lint, typecheck, 156 unit tests, 45 PostgreSQL integration tests, and build passed with zero skips or todos. The four new test files passed strict TypeScript checks.
-- **Docs** Clarified the short-window return for `avgVolume` in `06-Strategies-and-Risk.md` §3. B08 has no blockers or new environment variables. B09 Risk is next.
-
-### 2026-12-09 · Codex · B07 quiet-pool cache fix
-
-- **Changed** `src/data/candles.ts` reuses complete day candles when the newest stored day candle was fetched less than six hours ago.
-- **Tests** `test/integration/candles.test.ts` reproduced the duplicate fetch and passed CAN-003 (1). All four candle cases passed, including refresh at six hours when yesterday’s candle is missing.
-- **Gates** Lint, typecheck, 138 unit tests, 38 PostgreSQL integration tests, and build passed with zero skips or todos. The changed test passed strict TypeScript checks.
-- **Docs** Added CAN-003 to `07-TDD.md` §7 and documented the cache rule in `05-Lifecycle.md` §2.4. No new blockers or environment variables. B08 Books is next.
-
-### 2026-12-09 · Codex · B07 Regime and candles
-
-- **Changed** `src/regime/{regime,run}.ts`, `src/db/repos/regime.ts`, and `src/data/candles.ts` for Decimal calculations, transactional snapshots, post-commit broadcasts, history, and daily candle caching.
-- **Tests** `test/unit/regime.test.ts` passed REG-001 (4) and REG-002 (3). `test/integration/{regime,candles}.test.ts` passed REG-003 (2), REG-004 (1), CAN-001 (2), and CAN-002 (1).
-- **Gates** Lint, typecheck, 138 unit tests, 37 PostgreSQL integration tests, and build passed with zero skips or todos. The three new test files also passed strict TypeScript checks.
-- **Docs** Updated this agreement. B07 has no blockers or new environment variables. B08 Books is next.
-
 ### Older sessions
 
+- 2026-12-09 · Codex · B08 built the three recipes and transactional UTC slots. BOOK-001–008 and backend gates passed with 156 unit and 45 integration tests.
+- 2026-12-09 · Codex · B07 quiet-pool follow-up reused complete day candles within six hours. CAN-003 and backend gates passed with 138 unit and 38 integration tests.
+- 2026-12-09 · Codex · B07 added transactional regime snapshots and UTC daily candle caching. REG-001–004, CAN-001–002, and backend gates passed with 138 unit and 37 integration tests.
 - 2026-12-09 · Codex · B06 review moved price fetching before the screen transaction, added SCR-006, and passed backend gates with 131 unit and 31 integration tests.
 - 2026-12-09 · Codex · B06 added screen evaluation and transactional persistence, passed SCR-001–005 and backend gates with 131 unit and 30 integration tests, and updated this agreement.
 - 2026-12-09 · Codex · B05 review passed DISC-008–010 (6 integration cases), moved discovery fetches outside transactions, and documented health and journal phases.

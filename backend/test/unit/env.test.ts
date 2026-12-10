@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { loadEnv } from '../../src/config/env.js';
+import { loadEnv, loadProofEnv } from '../../src/config/env.js';
 import { ConfigError } from '../../src/lib/errors.js';
 
 const requiredEnv = {
@@ -57,4 +57,11 @@ it('CFG-003 requires the auto wallet in auto mode and the admin token in product
   expect(loadEnv({ ...productionEnv, ADMIN_TOKEN: 'x'.repeat(32) }).NODE_ENV).toBe('production');
   expect(loadEnv({ ...requiredEnv, JUPITER_API_KEY: '', PROOF_WALLET_SECRET: '' }))
     .toMatchObject({ JUPITER_API_KEY: undefined, PROOF_WALLET_SECRET: undefined });
+});
+
+it('CFG-003 loads only manual proof configuration and redacts malformed wallet input', () => {
+  const source = { DATABASE_URL: requiredEnv.DATABASE_URL, SOLANA_RPC_URL: requiredEnv.SOLANA_RPC_URL };
+  expect(loadProofEnv(source)).toEqual(source);
+  expect(() => loadProofEnv({ ...source, PROOF_WALLET_SECRET: 'invalid-fixture-json' }))
+    .toThrow(/^Invalid or missing environment variables: PROOF_WALLET_SECRET$/);
 });

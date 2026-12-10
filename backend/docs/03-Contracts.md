@@ -118,6 +118,7 @@ The base path is `/api`. JSON only. Pagination uses `limit` (default 50, max 200
 - `status=open` includes positions waiting for their closing fill. `status=all` sorts by the close time for closed positions and by the open time for active positions, newest first. Lists include the full matching count even when the requested page is empty.
 - Book scorecards, risk limits, and daily brakes describe paper trading. Screener rows show the latest run's recorded decisions and the token's current main-pool metrics. A row without a pool uses zero for these metrics. Token details include complete daily candles for the current main pool.
 - Proof lookups use `YYYY-MM-DD` UTC dates. To verify a proof, hash newline-separated canonical response rows with sorted object keys and the numeric `seq` shown in the response.
+- A signed attempt can expose `tx_signature` while pending or failed. `explorer_url` is `https://solscan.io/tx/{sig}` for a posted signature and `null` otherwise.
 
 ### §2.2 Auth and wallet-scoped (B14)
 <a id="s2_2"></a>

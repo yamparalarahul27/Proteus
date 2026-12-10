@@ -160,8 +160,9 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - PROOF-001 (U): `canonical()` sorts keys recursively and is stable — [06 §6.2](06-Strategies-and-Risk.md#s6)
 - PROOF-002 (U): the hash of a known fixture equals a hard-coded expected hex; the empty day equals SHA-256 of ""
 - PROOF-003 (U): memo text format exact
-- PROOF-004 (I): a day already posted is skipped; failed and pending days in the last 3 days are retried
-- PROOF-005 (I): no `PROOF_WALLET_SECRET` means a no-op with one log line
+- PROOF-004 (I): only completed UTC days can be proved. The default is yesterday, posted days are skipped, and failed or pending proofs from the last three completed days are retried.
+- PROOF-005 (I): save the signature before sending, preserve it on timeout, recover a confirmed signature without resending, and wait for finalized expiry before replacing it. Concurrent runners send once. Retry also proves days with no proof row within the window, starting at the first journal row's UTC day. An absent `PROOF_WALLET_SECRET` is a no-op with one log line.
+- PROOF-006 (U): extract the Memo from recorded Solana transaction fixtures, including a transaction without a Memo. With fake API and RPC responses, require agreement between the journal, the API proof, and a successful chain transaction, and report unsigned proofs as `NOT POSTED`.
 
 ## §14 Auth and alert mode — B14
 <a id="s14"></a>
