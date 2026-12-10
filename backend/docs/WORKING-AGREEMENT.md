@@ -7,39 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal:** Milestone 1, "Foundation": B00–B04 on branch `feat/backend-foundation`. The backend package, CI job, database and journal, core libraries, and CoinGecko, Jupiter and RPC clients work, with smoke tests run once against the real APIs.
+**Goal** — B11 Scorecard, public API, WebSocket and shared contract on `feat/backend-engine`.
 
-**Done when:**
-- `npm --prefix backend run gates` is green.
-- The root checks are still green.
-- Both smoke scripts have printed real responses and `03-Contracts.md` §4 matches them.
+**Status** — Done. The Fastify read API serves PostgreSQL data, including paper scorecards and verifiable daily proof rows. Public WebSocket subscribers receive committed paper position and regime events and source-health changes. The shared browser-safe contract and fixtures are ready for B19.
 
-**Status:** B00–B04 implementation is done and backend gates are green. The live CoinGecko smoke passed. The owner supplied two live Jupiter quotes, and the BONK mint read still awaits confirmation.
-
-**Finished so far:**
-- B04 follow-up verified signed Jupiter impact and adverse impact against two live quotes
-- B04 follow-up added HTTP-only Memo confirmation with signature-carrying timeouts
-- B04 typed Jupiter and Solana RPC clients, transaction helpers, Memo builder, fakes, and the Jupiter smoke command
-- B03 follow-up added per-pool validation, safe smoke diagnostics, and live verification of the 30-mint price batch
-- B03 typed CoinGecko client, source health, local fixtures and fake, and the CoinGecko smoke command
-- B02 exact money conversion and formatting, system and fake clocks, token bucket, HTTP JSON helpers, and prefixed ULIDs
-- B01 typed config, PostgreSQL migration and seeds, and append-only journal with caller-supplied timestamps
-- B00 backend package and lockfile, folder skeleton, local PostgreSQL 16, backend gates and CI job, and root config excludes
-- Architecture docs and prompts in `backend/docs/`
-- `backend/AGENTS.md`
-- Root `AGENTS.md` Long-Tail Lab section
-
-**Left to do:**
-- [x] B00 backend package, root config excludes, CI job
-- [x] B01 config, migrations, seed, journal
-- [x] B02 core libs and fakes
-- [x] B03 CoinGecko client and smoke command
-- [x] Run the live CoinGecko smoke command and check the response against §4.1 of `03-Contracts.md`
-- [x] B04 Jupiter and RPC clients and offline smoke verification
-- [x] Check the two live Jupiter quotes against §4.2 of `03-Contracts.md`
-- [ ] Confirm the live BONK mint read against §4.3 of `03-Contracts.md`
-
-**Next step:** proceed to B05 Discovery in `backend/docs/prompts/B05-discovery.md`. Confirm the BONK mint read from a live smoke run to close Foundation verification.
+**Next goal** — [B12 Scheduler, main, E2E](prompts/B12-scheduler-main-e2e.md). Wire the process entry point and job scheduler to the API and verify the end-to-end paper flow.
 
 ## Status by prompt
 
@@ -49,14 +21,14 @@ The living status of the backend. Every agent reads this first and updates it la
 | B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–004 | 17 new tests passed, local `ltl` migrated and seeded |
 | B02 Core libs | done | 2026-12-09 | LIB-001–007 (25 unit) | All backend gates passed |
 | B03 CoinGecko client | done | 2026-12-09 | CG-001–013 (26 unit) | Backend gates and live smoke passed with 30 of 30 mints priced. |
-| B04 Jupiter + RPC | done | 2026-12-09 | JUP-001–006, RPC-001–007 (53 unit) | Backend gates passed. Two live quotes verified. BONK mint read awaits confirmation. |
-| B05 Discovery | not started | | | |
-| B06 Screen | not started | | | |
-| B07 Regime + candles | not started | | | |
-| B08 Books | not started | | | |
-| B09 Risk | not started | | | |
-| B10 Paper + positions | not started | | | |
-| B11 Scorecard, API, WS, contract | not started | | | |
+| B04 Jupiter + RPC | done | 2026-12-09 | JUP-001–006, RPC-001–007 (53 unit) | Backend gates passed. Two live quotes and the BONK mint read verified. |
+| B05 Discovery | done | 2026-12-09 | DISC-001–010 (16 integration) | Fetches and RPC reads run outside transactions. The market commit and authority results have separate journal events. |
+| B06 Screen | done | 2026-12-09 | SCR-001–004 (15 unit), SCR-005–006 (5 integration) | A batched price fetch precedes the atomic run write. |
+| B07 Regime + candles | done | 2026-12-09 | REG-001–002 (7 unit), REG-003–004 and CAN-001–003 (7 integration) | Committed regime transitions and complete UTC day candles with a six-hour refresh window for quiet pools. |
+| B08 Books | done | 2026-12-09 | BOOK-001–005 and BOOK-008 (18 unit), BOOK-006–007 and BOOK-009–010 (12 integration) | Ranked recipes, UTC slots, transactional counts and journal, and isolated candle and book failures. |
+| B09 Risk | done | 2026-12-09 | RISK-001–011 (37 unit, 19 integration) | Eight ordered checks, decision input freshness, scoped daily brake journaling, and paper runner wiring. |
+| B10 Paper + positions | done | 2026-12-10 | PAPER-001–003, POS-001–007 (4 unit, 9 integration) | Atomic fills and journal events, batched marks, stop and trail handling, and paper exit retries |
+| B11 Scorecard, API, WS, contract | done | 2026-12-10 | SCORE-001–002 (2 unit), API-001–005 and WS-001–002 (9 integration) | All 11 public routes, 24 fixtures, and backend and root checks passed |
 | B12 Scheduler, main, E2E | not started | | | Backend ready after this |
 | B17 Deploy | not started | | | |
 | B19 Wire the dashboard | not started | | | Needs PR 27 merged; Rahul reviews |
@@ -68,6 +40,18 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-10 — B11 added the PostgreSQL-backed public read API, paper scorecards and equity, live WebSocket, and shared Zod 4 contracts.
+- 2026-12-10 — B10 wired paper entry to risk approval and added tick-based position management with fee-inclusive PnL.
+- 2026-12-09 — B09 review fixed entry freshness and scoped `LOSS_BRAKE_TRIPPED` by book, mode, and wallet each UTC day.
+- 2026-12-09 — B09 added Decimal sizing, mode limits, ordered entry checks, and a journaled UTC loss brake wired into the paper runner.
+- 2026-12-09 — B08 review isolated candle failures per token and recipe and entry failures per book, with partial counts and sanitized errors in the journal.
+- 2026-12-09 — B08 added the three recipes, UTC slot calculation, and idempotent book runs with an injected paper entry handler.
+- 2026-12-09 — B07 follow-up avoided repeated CoinGecko requests for quiet pools whose newest stored day candle was fetched less than six hours ago.
+- 2026-12-09 — B07 added regime calculation, transactional snapshots and change events, and a UTC daily candle cache.
+- 2026-12-09 — B06 review moved tracked-token reads and CoinGecko price fetching before the screen transaction.
+- 2026-12-09 — B06 added the safety screen, transactional screen job, and repository reads for the latest run, passed tokens, and all results.
+- 2026-12-09 — B05 review restricted authority reads to tracked tokens, moved network calls outside transactions, and added RPC health and authority outcome journaling.
+- 2026-12-09 — B05 market repository and discovery job with tracked-pool refresh, mint authority checks, and transactional journaling.
 - 2026-12-09 — B04 refined JUP-006 to preserve signed impact and apply the risk cap to adverse impact.
 - 2026-12-09 — B04 follow-up added JUP-006 coverage and HTTP-only Memo confirmation.
 - 2026-12-09 — B04 Jupiter and Solana RPC clients, transaction and Memo helpers, and fixture-verified smoke command.
@@ -80,18 +64,34 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
-- [ ] Confirm that the live smoke printed the BONK mint's decimals and nullable authorities as described in `03-Contracts.md` §4.3.
+- B11 added `src/contract/api.ts`, `schemas.ts`, and 24 JSON fixtures for Rahul to consume in B19. The wire types match `03-Contracts.md` §1.
 - [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
 
 ## Decisions not covered by the docs
 
+- B10 uses a retained mark for STOP and TRAIL only while it is fresh. Missing prices and CoinGecko request failures preserve the mark timestamp and allow TIME and auto KILL to apply. Closing positions keep their trigger while awaiting a fill.
+- Paper sells with zero quote output or missing token decimals stay closing and journal `EXIT_RETRY`. A missing decimal count also blocks paper entry. The guarded closing update lets concurrent paper quotes commit at most one sell fill.
+- Position broadcasts serialize the persisted row to the shared contract after commit. Open and close notifications still receive the persisted row. Both callbacks are best-effort.
+- B09 spec change. Entry freshness checks the CoinGecko success and screen run against `stale_after_sec` and the regime snapshot against `2 × regime_interval_sec`. The runner passes the screen and regime timestamps it actually used. Jupiter liveness comes from the quote, and RPC authority data comes from the token screen.
+- B09 spec change. The first brake rejection in each `(book, mode, wallet)` scope per UTC day appends `LOSS_BRAKE_TRIPPED` in the same transaction as `RISK_REJECT`. An advisory lock serializes writes for that scope and day. Scoped deduplication uses events that carry the mode and wallet.
+- Sizing returns `TOO_SMALL` for a nonpositive or nonfinite stop. A parsed Jupiter quote with zero token output returns `QUOTE_FAILED`.
+- The slot's CoinGecko health report uses the last candle error. If that health write fails, each candle-based book still records `candle_failures` in its journal event.
+- Book claims commit before candle fetches and entry attempts. A later failure preserves the claim to prevent replaying a paper attempt. The final counts and `BOOK_RUN` commit together.
+- The runner shares one set of recipe inputs per slot invocation. Missing regime data uses `RISK_OFF`, rank ties retain screen mint order, and a zero candle denominator returns null.
+- The regime job uses the first snapshot as its baseline and serializes transition writes with a PostgreSQL advisory lock. An empty SOL chart raises `ExternalDataError`.
+- Regime history uses a rolling window from the injected clock, ordered oldest first. Snapshot IDs resolve timestamp ties. Candle upserts preserve rows written by newer refresh requests.
+- Latest screen run timestamp ties use the higher run ID. Passed-token reads join the token's current main pool.
+- Discovery counts distinct accepted pool addresses in each feed and counts only tracked pools actually updated. Trending keeps the first source rank when an address repeats. Main-pool liquidity ties use address order.
+- Discovery stores zero for missing volume. Missing pool text keeps the previous value when available and starts empty otherwise. RPC supplies stored token decimals.
+- Discovery serializes the market transaction with a PostgreSQL advisory lock. B12 can check `error.journaled === true` after a CoinGecko failure to avoid a duplicate `JOB_FAILED`.
+- Authority writes use the read-start timestamp and preserve any newer recorded result. `DISCOVERY_RUN` records zero authority outcomes at the market commit. `AUTHORITY_CHECK` records the final counts.
 - Memo checks status immediately after submission and sleeps between pending polls. The deadline also bounds in-flight HTTP requests.
 - B04 uses the existing `slippage_bps` default for the standalone smoke command. Valid Jupiter `Failed` execution responses count as healthy API responses. Health callback timestamps are supplied by callers.
 - B03 throttles each batch and retry. Pool responses require included metadata for each base token. Health returns all three sources and preserves the timestamps of the latest success and latest error independently. Missing sources start stale.
 - The smoke command validates only CoinGecko config. It uses two trending pages and up to five new-pool pages to collect distinct mints. It reports a smaller request as successful when it returns prices while keeping the 30-mint target unverified.
 - B02 queues token acquisitions in call order and gives fractional rates a bucket that can hold at least one token. HTTP timeouts cover each attempt through body reads and end the request. `Retry-After` seconds set a minimum delay alongside exponential backoff.
 - B01 seeded the seven mint addresses specified in the B05 prompt to preserve the correct defaults on future seed runs. Missing known settings throw `ConfigError`.
-- Journal `at` comes from the injected clock (JRN-004). Reads paginate after `fromSeq`, keep database sequence IDs as strings, and use UTC for daily boundaries.
+- Journal `at` comes from the injected clock (JRN-004). Reads paginate after `fromSeq` and use UTC for daily boundaries. Repository sequence IDs stay strings. The API converts them to safe JSON integers.
 - Integration setup migrates `ltl_test` once per run. Test resets preserve the migration ledger and truncate the application tables.
 - Local Compose publishes port 5434 on loopback. `scripts/init-test-db.sql` creates `ltl_test` during container initialization and keeps application migrations in `migrations/` for B01.
 
@@ -99,71 +99,88 @@ The living status of the backend. Every agent reads this first and updates it la
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
 
-### 2026-12-09 · Codex · B04 signed and adverse Jupiter impact
+### 2026-12-10 · Codex · B11 Scorecard, API and WebSocket
 
-- **Changed** `src/data/jupiter/{client,schemas}.ts`, `test/fakes/fake-jupiter.ts`, and `test/unit/jupiter.test.ts`. Added both live quote excerpts as `test/fixtures/jupiter/order-smoke-usdc-bonk-{1,2}.json`.
-- **Tests** JUP-006 passed 7 cases, including both live fixtures and their legacy ratio fields. JUP-002's two fixture assertions now check the signed value. Backend gates passed with 115 unit and 10 integration tests, zero skips or todos.
-- **Docs** `03-Contracts.md` §4.2, `06-Strategies-and-Risk.md` §4.2 check 8, and `07-TDD.md` §4 now specify the adverse cap and signed fill storage. No new environment variables. B05 Discovery is next. The BONK mint output still awaits confirmation.
+- **Changed** `src/journal/scorecard.ts`, `src/api/`, market and position read repositories, position and regime serializers and publishers, recipe descriptions, and `src/contract/`. Added `@types/ws` for the existing Fastify WebSocket dependency.
+- **Tests** SCORE-001–002 passed in `test/unit/scorecard.test.ts` (2). API-001–005 passed in `test/integration/api.test.ts` (6). WS-001–002 passed in `test/integration/ws.test.ts` (3).
+- **Gates** Backend lint, typecheck, 199 unit tests, 87 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, all 8 tests, and build passed. Root build retained the existing Turbopack lockfile and filesystem tracing warnings.
+- **Docs** Updated `03-Contracts.md`, `05-Lifecycle.md`, and `06-Strategies-and-Risk.md` with B11 response and health behavior. B11 has no blockers or new environment variables. B12 is next.
 
-### 2026-12-09 · Codex · B04 impact magnitude and Memo polling
+### 2026-12-10 · Codex · B10 Paper + positions
 
-- **Changed** `src/data/jupiter/schemas.ts`, `src/data/solana/{memo,rpc}.ts`, `src/lib/errors.ts`, and `test/unit/{jupiter,solana}.test.ts`. Memo uses the existing HTTP RPC and preserves the signature on expiry and deadline.
-- **Tests** JUP-006 (4) and RPC-007 (6) passed. Updated the two JUP-002 fixture assertions for the new magnitude contract. Backend gates passed with 112 unit and 10 integration tests, zero skips or todos.
-- **Docs** Added the IDs to `07-TDD.md` before writing tests. Updated `03-Contracts.md` §4.2–4.3. No new environment variables. The owner runs the live smoke before B05 Discovery.
+- **Changed** `src/execution/{fill-math,paper}.ts`, `src/db/repos/positions.ts`, `src/positions/{events,manager,stops}.ts`, `src/books/runner.ts`, and `src/risk/{checks,paper-adapter}.ts` for paper entry, management, and exit.
+- **Tests** `test/unit/paper-positions.test.ts` passed PAPER-001 and POS-001–003 (4). `test/integration/paper-positions.test.ts` passed PAPER-002 (2), PAPER-003 (1), POS-004 (3), and POS-005–007 (3). Updated the RISK-008 and RISK-010 book runner cases to exercise committed entries.
+- **Gates** Lint, typecheck, 197 unit tests, 78 PostgreSQL integration tests, and build passed with zero skips or todos. Changed tests passed strict TypeScript checks. Root lint, typecheck, all 8 tests, and build passed. The root build emitted Turbopack warnings for the parent lockfile and Proteus filesystem tracing.
+- **Docs** Updated this agreement. B10 has no blockers or new environment variables. B11 Scorecard, API, WS, and contract is next.
 
-### 2026-12-09 · Codex · B04 Jupiter and Solana RPC clients
+### 2026-12-09 · Codex · B09 review fix
 
-- **Changed** `src/data/jupiter/{client,schemas}.ts`, `src/data/solana/{rpc,signature,memo,constants}.ts`, `src/config/{env,settings}.ts`, `scripts/smoke-jupiter.ts`, and `package.json`. Added `test/unit/{jupiter,solana}.test.ts`, `test/fakes/fake-{jupiter,rpc}.ts`, and fixtures under `test/fixtures/{jupiter,solana}/`.
-- **Tests** JUP-001 (3), JUP-002 (6), JUP-003 (2), JUP-004 (7), JUP-005 (2), RPC-001 (4), RPC-002 (4), RPC-003 (3), RPC-004 (6), RPC-005 (2), RPC-006 (1). The signed fixtures use generated keypairs. The offline smoke printed fixture order JSON and mint info after exactly one quote and one mint read.
-- **Gates** Backend lint, typecheck, 102 unit and 10 integration tests, build, and zero skips or todos passed. The smoke script and new tests also passed strict TypeScript checks.
-- **Docs** `03-Contracts.md` records Jupiter's field units and RPC behavior. `07-TDD.md` records the normalization rule, balance tests and Memo builder test. `04-Config.md` and `CONFIG.md` note the default Jupiter endpoint's key requirement. No new environment variables. Live smoke is the owner's next step before B05 Discovery.
+- **Changed** `src/risk/{checks,brake,paper-adapter}.ts` and `src/books/runner.ts` to check the three decision inputs and scope brake journal events by book, mode, and wallet.
+- **Tests** `test/unit/risk-checks.test.ts` passed RISK-005 (4), RISK-009 (2), and RISK-010 (4). `test/integration/risk.test.ts` passed RISK-010 (1) and RISK-011 (2), covering concurrent trips, UTC rollover, and legacy journal rows. All 56 B09 cases passed.
+- **Gates** Lint, typecheck, 193 unit tests, 69 PostgreSQL integration tests, and build passed with zero skips or todos. Both changed test files passed strict TypeScript checks.
+- **Docs** Updated the risk, lifecycle, and TDD specs, the journal payload in `02-Data-Models.md`, the setting description in `04-Config.md` and `CONFIG.md`, and this agreement. B09 has no blockers or new environment variables. B10 Paper + positions is next.
 
-### 2026-12-09 · Codex · B03 pool validation and live smoke
+### 2026-12-09 · Codex · B09 Risk
 
-- **Changed** CoinGecko `client.ts`, `schemas.ts`, and new `pools.ts` and `diagnostics.ts`, plus `scripts/smoke-coingecko.ts` and `test/fakes/fake-coingecko.ts`. Pool lists now return `{ pools, skipped }`. CoinGecko stays healthy when the envelope parses.
-- **Tests** CG-012 (2) and CG-013 (2) passed using `new-pools-partial.json` and malformed-envelope inputs. Offline smoke verified both 30-mint and 24-mint reporting.
-- **Gates and live** Backend gates passed with 62 unit and 10 integration tests, 0 skipped or todo. Diagnostic probes found no schema issues across new-pool pages 1–5. The final live run accepted 20 new pools with 0 skips, returned 30 pools from `pools/multi`, and priced 30 of 30 mints in one request.
-- **Docs** Updated `03-Contracts.md` §4.1 and `07-TDD.md` §3. The earlier live schema mismatch did not reproduce and its cause remains unknown. No new environment variables or B03 blockers. B04 is next.
+- **Changed** `src/risk/{sizing,limits,brake,checks,paper-adapter}.ts` and `src/books/runner.ts` for Decimal sizing, scoped exposure and PnL, ordered checks, and the paper entry adapter.
+- **Tests** `test/unit/risk-sizing.test.ts` and `test/unit/risk-checks.test.ts` passed RISK-001 (3), RISK-002 (3), RISK-003 (4), RISK-004 (12), RISK-005 (5), and RISK-007 (5). `test/integration/risk.test.ts` passed RISK-006 (4) and RISK-008 (13).
+- **Gates** Lint, typecheck, 188 unit tests, 67 PostgreSQL integration tests, and build passed with zero skips or todos. All three new test files passed strict TypeScript checks.
+- **Docs** Updated this agreement. B09 has no blockers or new environment variables. B10 Paper + positions is next.
 
-### 2026-12-09 · Codex · B03 CoinGecko client and source health
+### 2026-12-09 · Codex · B08 failure isolation
 
-- **Changed** `src/data/coingecko/{client,schemas}.ts`, `src/data/health.ts`, `src/lib/http.ts`, `src/config/env.ts`, `scripts/smoke-coingecko.ts`, and `package.json`. Added six endpoint fixtures under `test/fixtures/coingecko/` and `test/fakes/fake-coingecko.ts`.
-- **Tests** `test/unit/{coingecko,health,fake-coingecko}.test.ts` added 22 passing cases. CG-001 (2), CG-002 (2), CG-003 (5), CG-004–007 (1 each), CG-008 (3), CG-009 (1), CG-010 (3), CG-011 (2). The smoke script exercised all six methods with fake fetch in a local dry run.
-- **Gates** `npm --prefix backend run gates` passed with 58 unit and 10 integration tests, 0 skipped or todo. Typechecked the smoke script separately.
-- **Docs** `03-Contracts.md`, `04-Config.md` and `CONFIG.md` clarify the smoke check for 30 mints. `07-TDD.md` adds health and fake coverage. No new environment variables. The owner runs live smoke with the existing `COINGECKO_API_KEY`. B04 is next.
+- **Changed** `src/books/runner.ts` skips failed candle loads and reports CoinGecko health once per slot. Recipe and entry errors preserve partial counts and write a sanitized `BOOK_RUN` error before the next book runs.
+- **Tests** `test/integration/books.test.ts` reproduced the failures and passed BOOK-009 (3) and BOOK-010 (2), including a failed health write, partial entry counts, and recipe validation failure.
+- **Gates** Lint, typecheck, 156 unit tests, 50 PostgreSQL integration tests, and build passed with zero skips or todos. The updated test file passed strict TypeScript checks.
+- **Docs** `02-Data-Models.md` §4 documents `candle_failures` and optional `error`. `05-Lifecycle.md` §2.4 documents the recovery behavior, and `07-TDD.md` §8 lists the new IDs. No new blockers or environment variables. B09 Risk is next.
 
-### 2026-12-09 · Codex · B02 core libraries and fakes
+### 2026-12-09 · Codex · B08 Books
 
-- **Changed** `src/lib/{money,clock,rate-limiter,http,id,errors}.ts` and moved the shared clock to `test/fakes/fake-clock.ts`. Updated the existing journal test imports.
-- **Tests** `test/unit/{money,clock,rate-limiter,http,id}.test.ts` added 25 passing cases. LIB-001 (4), LIB-002 (2), LIB-006 (3), LIB-003 (3), LIB-004 (8), LIB-005 (4), LIB-007 (1). HTTP tests used fake fetch, sleep, and timers.
-- **Gates** `npm --prefix backend run gates` passed with 36 unit and 10 integration tests, 0 skipped or todo, after running with access to PostgreSQL on port 5434.
-- **Docs** Added LIB-007 for `newId` to `07-TDD.md`. B02 requires no new environment variables and has no blockers. B03 is next.
+- **Changed** `src/books/{helpers,slots,runner}.ts`, `src/books/recipes/`, and `src/db/repos/{books,screen}.ts` for recipe ranking, UTC slots, book claims and completion. The runner reuses the daily candle cache and exposes the live-target hook for B14/B15.
+- **Tests** `test/unit/book-{helpers,recipes,slots}.test.ts` passed BOOK-001 (3), BOOK-002 (3), BOOK-003 (2), BOOK-004 (1), BOOK-005 (1), and BOOK-008 (8). `test/integration/books.test.ts` passed BOOK-006 (3) and BOOK-007 (4).
+- **Gates** Lint, typecheck, 156 unit tests, 45 PostgreSQL integration tests, and build passed with zero skips or todos. The four new test files passed strict TypeScript checks.
+- **Docs** Clarified the short-window return for `avgVolume` in `06-Strategies-and-Risk.md` §3. B08 has no blockers or new environment variables. B09 Risk is next.
 
-### 2026-12-09 · Codex · B01 journal timestamps
+### 2026-12-09 · Codex · B07 quiet-pool cache fix
 
-- `src/journal/journal.ts` now inserts the caller's `at` value. The journal tests pass timestamps from `test/fakes/clock.ts`.
-- JRN-004 was added to `07-TDD.md` and `test/integration/foundation.test.ts`. It failed with PostgreSQL statement time and passed with the exact fake-clock instant and UTC day lookup.
-- All backend gates passed on Node 22.17.0 with 11 unit and 10 integration cases, 0 skipped or todo. B02 is next. No new environment variables are required.
+- **Changed** `src/data/candles.ts` reuses complete day candles when the newest stored day candle was fetched less than six hours ago.
+- **Tests** `test/integration/candles.test.ts` reproduced the duplicate fetch and passed CAN-003 (1). All four candle cases passed, including refresh at six hours when yesterday’s candle is missing.
+- **Gates** Lint, typecheck, 138 unit tests, 38 PostgreSQL integration tests, and build passed with zero skips or todos. The changed test passed strict TypeScript checks.
+- **Docs** Added CAN-003 to `07-TDD.md` §7 and documented the cache rule in `05-Lifecycle.md` §2.4. No new blockers or environment variables. B08 Books is next.
 
-### 2026-12-09 · Codex · B01 config, DB, journal
+### 2026-12-09 · Codex · B07 Regime and candles
 
-- **Changed:** added `config/env.ts`, `config/settings.ts`, `lib/errors.ts`, `migrations/001_init.sql`, `db/{pool,migrate,seed}.ts`, and `journal/journal.ts`. Added PostgreSQL test support and wired the setup into Vitest.
-- **Tests:** CFG-001–005, DB-001–002, and JRN-001–003 passed with 8 new unit and 8 new integration cases. JRN-002 also failed as expected when triggers were bypassed in the test session.
-- **Gates:** all passed on Node 22.17.0 with 11 unit and 9 integration cases, 0 skipped or todo. Ran the compiled migration and seed twice against local `ltl` and verified 3 books in `off` mode and 34 settings.
-- **Docs:** synced `CONFIG.md` and `04-Config.md` with parsed types, missing-setting behavior, and the seven mint addresses. B01 requires no new environment variables. **Next:** B02 core libraries and fakes.
+- **Changed** `src/regime/{regime,run}.ts`, `src/db/repos/regime.ts`, and `src/data/candles.ts` for Decimal calculations, transactional snapshots, post-commit broadcasts, history, and daily candle caching.
+- **Tests** `test/unit/regime.test.ts` passed REG-001 (4) and REG-002 (3). `test/integration/{regime,candles}.test.ts` passed REG-003 (2), REG-004 (1), CAN-001 (2), and CAN-002 (1).
+- **Gates** Lint, typecheck, 138 unit tests, 37 PostgreSQL integration tests, and build passed with zero skips or todos. The three new test files also passed strict TypeScript checks.
+- **Docs** Updated this agreement. B07 has no blockers or new environment variables. B08 Books is next.
 
-### 2026-12-09 · Codex · B00 backend package
+### 2026-12-09 · Codex · B06 transaction review
 
-- **Changed:** added the backend npm package and lockfile, TypeScript, ESLint and Vitest configs, folder placeholders, Compose and init SQL, gate scripts, and test fixtures. The shared contract folder has a fixture placeholder for B11. Added the backend CI job and both root excludes.
-- **Tests:** SETUP-001 passed with 3 unit tests and 1 PostgreSQL integration test, 0 skipped or todo. A bad `DATABASE_URL_TEST` failed the gates before build.
-- **Gates:** clean backend install, `db:up`, and all gates passed on Node 22.17.0. Root lint, typecheck, all 8 tests, and build passed. The root build emitted a filesystem-tracing warning in `src/lib/ops/store.ts`.
-- **Docs:** added `CONFIG.md` from `04-Config.md` and the environment example. B00 needs no owner-supplied variables. **Next:** B01 config, DB, and journal.
+- **Changed** `src/screen/run.ts` reads tracked tokens, fetches prices, and evaluates results before opening the transaction. It commits the run, results, and journal together.
+- **Tests** Added SCR-006 to `test/integration/screen.test.ts`. It detected one checked-out connection before the fix and passed with zero after it. SCR-001–006 passed 15 unit and 5 integration cases.
+- **Gates** Lint, typecheck, 131 unit tests, 31 PostgreSQL integration tests, and build passed with zero skips or todos. The updated test file passed strict TypeScript checks.
+- **Docs** Added hard rule 10 to `AGENTS.md`, updated `05-Lifecycle.md` §2.2, and added SCR-006 to `07-TDD.md` §6. B06 has no blockers or new environment variables. B07 is next.
 
-### 2026-12-09 · Claude (chat) · setup
-- **Changed:** added `backend/docs/` (spec and prompts B00–B19), `backend/AGENTS.md`, this file, and the Long-Tail Lab section in the root `AGENTS.md`.
-- **Tests:** none (docs only). **Gates:** not applicable; the backend package doesn't exist yet.
-- **Next:** create the branch `feat/backend-foundation`, commit, then run B00.
+### 2026-12-09 · Codex · B06 Screen
+
+- **Changed** `src/screen/{screen,run}.ts` and `src/db/repos/screen.ts`. Shared the discovery tracking cutoff through `src/db/repos/market.ts`.
+- **Tests** `test/unit/screen.test.ts` passed SCR-001 (10), SCR-002 (1), SCR-003 (3), and SCR-004 (1). `test/integration/screen.test.ts` passed SCR-005 (4), covering the cutoff, ordered results, batch input, rollback, and empty runs.
+- **Gates** Lint, typecheck, 131 unit tests, 30 PostgreSQL integration tests, and build passed with zero skips or todos. The new test files also passed strict TypeScript checks.
+- **Docs** Updated this agreement. B06 has no blockers or new environment variables. B07 is next.
 
 ### Older sessions
 
-_(none)_
+- 2026-12-09 · Codex · B05 review passed DISC-008–010 (6 integration cases), moved discovery fetches outside transactions, and documented health and journal phases.
+- 2026-12-09 · Codex · B05 added the market repository and discovery job, passed DISC-001–007 and backend gates with 116 unit and 20 integration tests, and documented discovery settings and contracts.
+- 2026-12-09 · Owner + Claude (chat) · Verified the foundation with the BONK mint read and two live $25 USDC → BONK quotes (signed impact −0.158 and +0.132, `feeBps` 10).
+- 2026-12-09 · Codex · B04 specified signed Jupiter impact and the adverse cap, added two live quote fixtures, and passed JUP-006 (7) plus backend gates with 115 unit and 10 integration tests.
+- 2026-12-09 · Codex · B04 added JUP-006 impact coverage and RPC-007 HTTP Memo polling with signature preservation. Backend gates passed with 112 unit and 10 integration tests.
+- 2026-12-09 · Codex · B04 added Jupiter and Solana RPC clients, verification, Memo helpers, and an offline smoke command. JUP-001–005 and RPC-001–006 passed with 102 unit and 10 integration tests across the backend gates.
+- 2026-12-09 · Codex · B03 follow-up added partial pool validation. CG-012–013 passed with 62 unit and 10 integration cases across the backend gates. Live smoke priced 30 of 30 mints.
+- 2026-12-09 · Codex · B03 added the CoinGecko client, health tracking, and fixture-based smoke command. CG-001–011 passed with 58 unit and 10 integration cases across the backend gates.
+- 2026-12-09 · Codex · B02 added core libraries and the shared fake clock. LIB-001–007 and backend gates passed with 36 unit and 10 integration cases.
+- 2026-12-09 · Codex · B01 verified injected journal timestamps and UTC day lookup with JRN-004. Backend gates passed with 11 unit and 10 integration cases.
+- 2026-12-09 · Codex · B01 added typed config, migrations, idempotent seeds, and the append-only journal. CFG-001–005, DB-001–002, JRN-001–003, and backend gates passed.
+- 2026-12-09 · Codex · B00 added the backend package, CI, PostgreSQL setup, and root excludes. SETUP-001 and both sets of gates passed.
+- 2026-12-09 · Claude (chat) · Added the architecture, prompts B00–B19, and agent instructions.

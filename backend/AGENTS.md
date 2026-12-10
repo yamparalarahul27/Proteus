@@ -33,6 +33,7 @@ If code and `backend/docs` disagree, follow the docs and say so. If a doc is wro
 7. **Stay inside `backend/`.** Touch root files only when the prompt names them (B00 and B19). Never edit `src/`, `tests/` or Rahul's config otherwise.
 8. **No commits, pushes or PRs.** The owner commits.
 9. **Postgres runs on host port 5434** for this backend. Never use 5432 or 5433.
+10. Never call an external API (CoinGecko, Jupiter, RPC, Telegram) while a database transaction is open: fetch first, then write in one short transaction.
 
 ## Gates (run at the end of every session that changed code)
 

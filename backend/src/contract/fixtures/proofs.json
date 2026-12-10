@@ -1,0 +1,13 @@
+[
+  {
+    "day": "2026-12-10",
+    "row_count": 1,
+    "first_seq": 384,
+    "last_seq": 384,
+    "sha256": "695dd17f33fcd454fbfe291f6dfdd4fe2d61bd1462be3263e60fcafb24fb7678",
+    "memo": "LTL proof v1 2026-12-10 sha256=695dd17f33fcd454fbfe291f6dfdd4fe2d61bd1462be3263e60fcafb24fb7678 rows=1 seq=384-384",
+    "tx_signature": null,
+    "status": "pending",
+    "explorer_url": null
+  }
+]

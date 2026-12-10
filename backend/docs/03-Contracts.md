@@ -3,7 +3,7 @@
 ## §1 Shared types (`backend/src/contract/api.ts`, built by B11)
 <a id="s1"></a>
 
-The backend owner changes this file first, in its own commit, and tells the frontend owner. All USD values, prices and amounts are **strings**. All times are ISO-8601 UTC strings.
+The backend owner changes this file first, in its own commit, and tells the frontend owner. All USD values, prices and amounts are **strings**. All times are ISO-8601 UTC strings. The browser-safe [Zod 4 schemas](../src/contract/schemas.ts) and [examples](../src/contract/fixtures/) are maintained with the types. The backend formats USD to two decimal places and prices and percentages to at most ten significant digits. Quantities retain their exact UI units.
 
 ```ts
 export type Usd = string;          // "12.34"
@@ -115,6 +115,10 @@ The base path is `/api`. JSON only. Pagination uses `limit` (default 50, max 200
 | `GET /api/proofs` | — | `Proof[]` newest day first |
 | `GET /api/proofs/:day/rows` | — | `JournalEvent[]` for that day, so anyone can recompute the hash |
 
+- `status=open` includes positions waiting for their closing fill. `status=all` sorts by the close time for closed positions and by the open time for active positions, newest first. Lists include the full matching count even when the requested page is empty.
+- Book scorecards, risk limits, and daily brakes describe paper trading. Screener rows show the latest run's recorded decisions and the token's current main-pool metrics. A row without a pool uses zero for these metrics. Token details include complete daily candles for the current main pool.
+- Proof lookups use `YYYY-MM-DD` UTC dates. To verify a proof, hash newline-separated canonical response rows with sorted object keys and the numeric `seq` shown in the response.
+
 ### §2.2 Auth and wallet-scoped (B14)
 <a id="s2_2"></a>
 
@@ -177,7 +181,7 @@ Body: `ApiError`. Codes:
 - The client sends `{"subscribe": ["public"]}` and, after sign-in, `{"subscribe": ["wallet"], "token": "<bearer>"}`.
 - `public` receives `position.*` (paper only), `regime.changed`, `health.changed` and `proof.posted`. `wallet` receives `signal.*` and `position.*` for that wallet's alert positions.
 - The server sends `{"type":"ping"}` every 25 s. The client reconnects with backoff of 1 s, 2 s, 4 s, then a 30 s cap.
-- Events are `WsEvent` (§1). Bad JSON from a client closes the socket with code 1003.
+- Events are `WsEvent` (§1). Bad JSON from a client closes the socket with code 1003. B11 accepts wallet subscriptions and enables wallet event delivery in B14.
 
 ## §4 External APIs (fields we read; everything else is ignored)
 <a id="s4"></a>
@@ -202,7 +206,7 @@ Each client wraps responses with zod. A shape mismatch throws `ExternalDataError
 
 Relationship ids look like `solana_<address>`; strip the `solana_` prefix. Parse money from numeric strings or numbers into `Decimal`. The live `new_pools` response included high-precision USD prices in both fixed and scientific notation. The earlier smoke failure did not reproduce with diagnostics enabled across pages 1–5, so its exact field and value remain unknown. `new-pools-partial.json` uses the live envelope and representative malformed items to exercise recovery.
 
-All three pool methods return `{ pools, skipped }`. The envelope requires a `data` array and accepts an omitted `included` array. A malformed envelope throws `ExternalDataError` and reports a health failure. A valid envelope reports a healthy source even when some or all pool rows are skipped. `poolsMulti` sums skipped rows across its responses.
+All three pool methods return `{ pools, skipped }`. The envelope requires a `data` array and accepts an omitted `included` array. A malformed envelope throws `ExternalDataError` and reports a health failure. A valid envelope reports a healthy source even when some or all pool rows are skipped. Pool or base-token IDs with an explicit non-Solana prefix are skipped. Each returned pool carries `pagePosition`, its 1-based position in the original response, so discovery can retain the ranks of pools that follow skipped rows. `poolsMulti` sums skipped rows across its responses.
 
 A pool needs a nonempty address, a base-token relationship and matching included token metadata, a positive USD price, nonnegative USD liquidity, and a valid creation timestamp. Missing, null, or malformed optional volume, price change, token decimals, pool name, quote token, or DEX produces `null` for that field. Smoke diagnostics show the failing data paths and safely printable values. The smoke command uses both trending pages and new pools to gather mint addresses, and prints the actual size of the `token_price` request. The follow-up live run accepted 20 new pools with zero skips and priced all 30 mints in one request.
 

@@ -68,6 +68,9 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - DISC-005 (I): mint info is read when unchecked or stale; a per-token RPC failure leaves the old values
 - DISC-006 (I): a CoinGecko failure journals `JOB_FAILED`, records `source_health`, and keeps earlier data
 - DISC-007 (I): `DISCOVERY_RUN` is journalled with counts
+- DISC-008 (I): authority recheck covers tracked tokens only, including tokens at the tracking cutoff
+- DISC-009 (I): no network calls inside the database transaction, and CoinGecko errors are marked as journaled after `JOB_FAILED` commits
+- DISC-010 (I): RPC failures are recorded when every attempted mint read fails, any success marks RPC healthy, and `AUTHORITY_CHECK` records the final counts
 
 ## §6 Screen — B06
 <a id="s6"></a>
@@ -76,6 +79,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - SCR-003 (U): `PRICE_GAP` is skipped when `NO_PRICE`
 - SCR-004 (U): boundary values (exactly at a minimum) pass
 - SCR-005 (I): a screen run stores results for every tracked token and journals `SCREEN_RUN`
+- SCR-006 (I): no network call inside the screen transaction
 
 ## §7 Regime and candles — B07
 <a id="s7"></a>
@@ -85,6 +89,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - REG-004 (I): no screen run yet gives `RISK_OFF` with a count of 0
 - CAN-001 (I): candles are fetched when missing or stale, upserted, and the partial current day is dropped
 - CAN-002 (I): fresh candles aren't refetched
+- CAN-003 (I): a pool fetched within 6 h is not refetched even if yesterday's candle is missing
 
 ## §8 Books — B08
 <a id="s8"></a>
@@ -96,6 +101,8 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - BOOK-006 (I): a book run is idempotent per slot (second call does nothing) — [05 §2.4](05-Lifecycle.md#s2_4)
 - BOOK-007 (I): the runner stops at free slots and writes `book_runs` counts and `BOOK_RUN`
 - BOOK-008 (U): slot calculation for `book_interval_hours` 4 and 1, offset 5 minutes, across midnight UTC
+- BOOK-009 (I): a candle fetch error for one token skips that token and the slot completes for all books
+- BOOK-010 (I): an error inside one book still writes `BOOK_RUN` with its counts and the next book runs
 
 ## §9 Risk — B09
 <a id="s9"></a>
@@ -103,10 +110,13 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - RISK-002 (U): paper below the minimum is `TOO_SMALL`; live is raised to the minimum
 - RISK-003 (U): a pot cap below the minimum is `POT_FULL`; otherwise the size is capped
 - RISK-004 (U): checks run in the exact order; the first failure is the code returned — [06 §4.2](06-Strategies-and-Risk.md#s4_2)
-- RISK-005 (U): `STALE_DATA` when any source is null or older than `stale_after_sec`
-- RISK-006 (I): `LOSS_BRAKE` uses realized PnL of positions closed today (UTC) in that book and mode (and wallet for alert); journals `LOSS_BRAKE_TRIPPED` once per day
+- RISK-005 (U): `STALE_DATA` names CoinGecko when its latest success is missing, null, or older than `stale_after_sec`; the exact cutoff passes
+- RISK-006 (I): `LOSS_BRAKE` uses realized PnL of positions closed today (UTC) in that book and mode (and wallet for alert)
 - RISK-007 (U): `IMPACT_TOO_HIGH` above the cap; exactly at the cap passes
 - RISK-008 (I): every reject journals `RISK_REJECT` with the code; `NO_SLOT` and `LOSS_BRAKE` end the run
+- RISK-009 (U): Jupiter and RPC staleness alone never block an entry
+- RISK-010 (U/I): a stale screen run or regime snapshot blocks with `STALE_DATA` naming it
+- RISK-011 (I): `LOSS_BRAKE_TRIPPED` is journaled once per book/mode/wallet per UTC day
 
 ## §10 Paper execution and positions — B10
 <a id="s10"></a>

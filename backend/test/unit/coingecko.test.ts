@@ -247,7 +247,9 @@ it('CG-012 newPools skips invalid items and keeps valid ones', async () => {
   const { pools, skipped } = await cg.newPools(1);
 
   expect(skipped).toBe(2);
-  expect(pools.map(({ address }) => address)).toEqual(['fixture-new-one', 'fixture-new-two']);
+  expect(pools.map(({ address, pagePosition }) => [address, pagePosition])).toEqual([
+    ['fixture-new-one', 1], ['fixture-new-two', 4],
+  ]);
   expect(pools[0]).toMatchObject({
     tokenMint: 'fixture-one', tokenDecimals: null, volume24hUsd: null, priceChange24hPct: null,
     priceUsd: new Decimal('7.7681520904424694881297890422322918138243463819916337122733224e-7'),
@@ -262,6 +264,17 @@ it('CG-012 newPools skips invalid items and keeps valid ones', async () => {
   ]);
   expect(onOk).toHaveBeenCalledExactlyOnceWith('coingecko', clock.now());
   expect(onError).not.toHaveBeenCalled();
+});
+
+it('CG-012 skips a pool explicitly identified as belonging to another network', async () => {
+  const response = fixture('trending-pools') as { data: { id: string }[] };
+  response.data[0]!.id = response.data[0]!.id.replace('solana_', 'eth_');
+  const { cg, onOk } = harness(() => Response.json(response));
+
+  const { pools, skipped } = await cg.trendingPools(1);
+  expect(skipped).toBe(1);
+  expect(pools.map(({ pagePosition }) => pagePosition)).toEqual([2]);
+  expect(onOk).toHaveBeenCalledOnce();
 });
 
 it('CG-012 poolsMulti sums skipped items across batches and keeps valid envelopes healthy', async () => {

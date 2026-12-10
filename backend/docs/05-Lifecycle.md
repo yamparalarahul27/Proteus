@@ -44,23 +44,19 @@ Rules:
 ### §2.1 Discovery (B05)
 <a id="s2_1"></a>
 
-1. Fetch `trending_pages` pages of trending pools and `new_pages` pages of new pools. Record each pool's trending rank (1-based, across pages).
-2. Keep pools on Solana whose base token is not in `excluded_mints`. Upsert the tokens (setting `last_seen_at = now`) and pools. Clear `trending_rank` on pools not trending in this run.
-3. Refresh tracked pools: the main pool of every token with `last_seen_at ≥ now − track_days`, fetched with `poolsMulti` in batches of 30. Update liquidity, volume, price, change and `updated_at`.
-4. Set each token's `main_pool` to its highest-liquidity pool.
-5. Read the authorities: for tokens with `authority_checked_at` null or older than `screen_authority_recheck_hours`, call `getMintInfo`. Store the decimals and authorities. Per-token failures leave them unchanged, and the screen will say `AUTHORITY_UNKNOWN`.
-6. Mark `coingecko` (and `rpc` if any mint read succeeded) healthy. Journal `DISCOVERY_RUN`.
-7. If a CoinGecko call fails, the whole run fails (`JOB_FAILED`), and `source_health.coingecko` records the error. Data from earlier runs stays.
+1. **Fetch market data.** Read the current main pools for tokens with `last_seen_at ≥ now − track_days`. Fetch `trending_pages` pages of trending pools and `new_pages` pages of new pools, preserving 1-based trending ranks across pages. Keep Solana pools whose base mint is outside `excluded_mints`. Fetch the tracked main pools with `poolsMulti` in batches of 30. All fetches run outside a database transaction. If CoinGecko fails, abort before the market writes, record `source_health.coingecko` and `JOB_FAILED` together, then rethrow with `journaled = true` once that transaction commits.
+2. **Commit market data.** In one short transaction under the discovery advisory lock, upsert observed tokens and pools, set `last_seen_at` for observed tokens, and clear departed trending ranks. Apply the fetched liquidity, volume, price, change, and `updated_at` to tracked pools. Select the highest-liquidity main pool for each token, mark `coingecko` healthy, and append `DISCOVERY_RUN`. Its authority counts are zero because the authority phase starts after commit.
+3. **Check mint authorities.** After the market commit, select tokens within the same tracking cutoff whose `authority_checked_at` is null or older than `screen_authority_recheck_hours`. Call `getMintInfo` outside a transaction and save each successful result in its own write. A failed read preserves the stored decimals and authorities. Mark `rpc` healthy if any read succeeded, or report the last RPC error if every attempted read failed. Keep RPC health as recorded if no read was due. Append `AUTHORITY_CHECK` with the final successful and failed read counts, committing the health update with it.
 
 ### §2.2 Screen (B06)
 <a id="s2_2"></a>
 
 Runs right after a successful discovery.
 
-1. Create a `screen_runs` row.
-2. Fetch aggregated prices for all tracked tokens (`tokenPrices`, batched).
-3. Apply [06 §1](06-Strategies-and-Risk.md#s1) to each tracked token and insert the `screen_results`.
-4. Journal `SCREEN_RUN`.
+1. Read all tracked tokens and their main pools outside a transaction.
+2. Fetch aggregated prices for those mints (`tokenPrices`, batched). A price-fetch failure aborts the screen job before any writes.
+3. Apply [06 §1](06-Strategies-and-Risk.md#s1) to each tracked token.
+4. In one short transaction, create the `screen_runs` row, insert all `screen_results`, and append `SCREEN_RUN`.
 
 ### §2.3 Regime (B07)
 <a id="s2_3"></a>
@@ -76,14 +72,14 @@ If there is no screen run yet, the regime is `RISK_OFF` with a breadth count of 
 
 For each enabled book, in id order:
 
-1. Insert `book_runs(book_id, slot)`. On a conflict, stop: this slot already ran.
-2. **Load candles.** For each passed token's main pool, load day candles (`limit = 30`) from the `candles` table. Re-fetch from CoinGecko when there is no stored candle for yesterday (UTC), then upsert. Today's partial candle is never stored. Skip this step for `trending-control`.
+1. Insert `book_runs(book_id, slot)`. On a conflict, skip this book and continue to the next enabled book.
+2. **Load candles.** For each passed token's main pool, load day candles (`limit = 30`) from the `candles` table. Use the cache if it contains yesterday's UTC candle or its newest day candle was fetched less than six hours ago. Otherwise fetch from CoinGecko and upsert only complete candles. Skip failed candle loads and report one CoinGecko source error for the slot if any failed. Skip all candle loading for `trending-control`.
 3. Build the `RecipeInput` and run the recipe ([06 §3](06-Strategies-and-Risk.md#s3)).
 4. Go through the candidates in order, for each target, until the book is out of slots or the list ends:
    - **Paper** (always): run the entry checks ([06 §4.2](06-Strategies-and-Risk.md#s4_2)) with paper risk, then a paper fill (§2.5).
    - **Alert** (if `live_mode='alert'`): for each wallet subscribed to the book, run the checks with live risk scoped to that wallet (steps 1–6 only; the quote happens at prepare). If they pass, create a buy signal (§3.1).
    - **Auto** (if `live_mode='auto'` and `AUTO_MODE_ENABLED`): run the checks with live risk, then an auto fill (§4).
-5. Update `book_runs` counts and journal `BOOK_RUN`.
+5. Update `book_runs` counts and journal `BOOK_RUN` in the same transaction. If the recipe or entry processing threw, record the counts so far and the sanitized error, then continue to the next enabled book.
 
 ### §2.5 Paper fill (B10)
 <a id="s2_5"></a>
@@ -193,4 +189,6 @@ New entries in every mode are blocked by check 1.
 - Every client call reports success or failure to `data/health.ts`, which upserts `source_health`.
 - `stale` = `last_ok_at` is null or older than `stale_after_sec`.
 - `Health.status` = `ok` when no source is stale; otherwise `degraded`.
-- Broadcast `health.changed` when `status` or any source's `stale` value flips.
+- Source health feeds `/api/health` and the dashboard. Entry gating checks the last CoinGecko success, latest screen run, and latest regime snapshot under [06 §4.2](06-Strategies-and-Risk.md#s4_2).
+- Entry quotes check Jupiter liveness, and the screen checks RPC authority data per token via `authority_checked_at`.
+- Broadcast `health.changed` when `status` or any source's `stale` value flips. While public WebSocket clients are subscribed, the server samples persisted health once a second so that expiring freshness can trigger an event.

@@ -14,6 +14,7 @@ function epochDate(msPerUnit: number) {
 }
 
 export const poolItemSchema = z.object({
+  id: optionalValue,
   attributes: z.object({
     address: identifier,
     name: optionalValue,

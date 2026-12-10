@@ -57,7 +57,7 @@ Shared helpers (unit-tested on their own):
 
 - `avgDailyRangePct(candles, n)` = mean over the last `n` candles of `(high − low) / close × 100`. Returns null if there are fewer than `n` candles.
 - `changePct(candles, n)` = `(last.close − candles[len−1−n].close) / candles[len−1−n].close × 100`. Returns null if there aren't enough candles.
-- `avgVolume(candles, n)` = the mean `volume_usd` of the last `n` candles.
+- `avgVolume(candles, n)` = the mean `volume_usd` of the last `n` candles. Returns null if there are fewer than `n` candles.
 
 ### §3.1 Calm Rise — `calm-rise`
 <a id="s3_1"></a>
@@ -92,9 +92,9 @@ Params: `{ stop_pct: 10, trail_trigger_pct: 0, trail_pct: 0, max_hold_hours: 72,
 
 Book descriptions (shown in the UI, stored in code next to each recipe):
 
-- **Calm Rise**: "In a rising market, buys the calmest third of safe tokens trading above their 3-day average. 8% stop, 12% trailing stop after +15%, 7 days max."
-- **Steady Climber**: "In a rising market, buys safe tokens up over 1 and 7 days with rising volume. 10% stop, 15% trailing stop after +20%, 3 days max."
-- **Trending Control**: "Buys the top 5 trending safe tokens with no market filter. 10% stop, 3 days max. The yardstick the other books must beat."
+- **Calm Rise**: "In a rising market, buys the calmest third of safe tokens trading above their 3-day average, with an 8% stop, a 12% trailing stop after a 15% gain, and a 7-day hold limit."
+- **Steady Climber**: "In a rising market, buys safe tokens up over 1 and 7 days with rising volume, with a 10% stop, a 15% trailing stop after a 20% gain, and a 3-day hold limit."
+- **Trending Control**: "Buys the top 5 trending safe tokens with no market filter, using a 10% stop and a 3-day hold limit."
 
 ## §4 Risk (B09)
 <a id="s4"></a>
@@ -117,7 +117,7 @@ Example: paper, $50 risk, 8% stop → $625. Live, $2 risk, 8% stop → $25.
 | # | Code | Rejects when |
 |---|---|---|
 | 1 | `KILL_SWITCH` | the `kill_switch` setting is true |
-| 2 | `STALE_DATA` | any of coingecko, jupiter or rpc has `last_ok_at` older than `stale_after_sec` (or null) |
+| 2 | `STALE_DATA` | CoinGecko `last_ok_at` or the latest screen run's `run_at` is older than `stale_after_sec`, the latest regime snapshot's `at` is older than `2 × regime_interval_sec`, or any of these inputs is missing. The detail names each stale or missing input. |
 | 3 | `LOSS_BRAKE` | the book's realized PnL today (UTC, positions closed today in this mode) ≤ −`daily_loss_limit_usd` |
 | 4 | `NO_SLOT` | the open + closing count ≥ `max_open` |
 | 5 | `ALREADY_HOLDING` | the book (and wallet, for alert) already has a non-closed position in this token |
@@ -127,7 +127,9 @@ Example: paper, $50 risk, 8% stop → $625. Live, $2 risk, 8% stop → $25.
 
 `adverseImpactPct` is `max(0, −priceImpactPct)`. `fills.price_impact_pct` stores the signed `priceImpactPct` in percentage points.
 
-Each reject writes `RISK_REJECT` with `{ token_mint, code, detail }`. `NO_SLOT` and `LOSS_BRAKE` end the book run early, since later candidates would fail too. The first time the brake trips in a UTC day it also writes `LOSS_BRAKE_TRIPPED`.
+The book runner checks the screen run and regime snapshot it loaded for the slot. Check 7 verifies Jupiter liveness through the quote. RPC authority data is checked per token through `authority_checked_at` in the screen (`AUTHORITY_UNKNOWN`, §1).
+
+Each reject writes `RISK_REJECT` with `{ token_mint, code, detail }`. `NO_SLOT` and `LOSS_BRAKE` end the book run early, since later candidates would fail too. The first brake rejection per `(book, mode, wallet)` each UTC day also writes `LOSS_BRAKE_TRIPPED` in the same transaction.
 
 ### §4.3 Fill maths (paper, alert and auto alike)
 <a id="s4_3"></a>
@@ -186,8 +188,8 @@ Computed per book from `mode='paper'` positions.
   - `win_rate_pct` = 100 × wins ÷ trades, or 0 when there are no trades
   - `net_pnl_usd` = the sum of `pnl_usd`
   - `avg_pnl_usd` = net ÷ trades
-- **`max_drawdown_usd`**: walk the closed trades in `closed_at` order, tracking cumulative PnL. It is the largest peak − trough, reported as a positive number, or 0 if there are none.
-- **Open:**
+- **`max_drawdown_usd`**: walk the closed trades in `closed_at` order, tracking cumulative PnL. Start at zero before the first trade and report the largest peak − trough as a nonnegative USD amount.
+- **Open** (includes positions waiting for their closing fill):
   - `open_count`
   - `open_cost_usd` = the sum of `entry_cost_usd`
   - `open_unrealized_usd` = Σ (`last_price × qty_ui − entry_cost_usd`)

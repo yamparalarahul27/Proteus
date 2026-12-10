@@ -66,6 +66,8 @@ There are two kinds of configuration:
 | `screen_authority_recheck_hours` | `24` |
 | `excluded_mints` | USDC, USDT, SOL, mSOL, jitoSOL, bSOL, JupSOL mints listed below |
 
+Discovery excludes pools when their base mint appears in `excluded_mints`. The seed inserts the following array if the setting is missing and preserves any existing value.
+
 | Token | Mint |
 |---|---|
 | USDC | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` |
@@ -99,7 +101,7 @@ There are two kinds of configuration:
 | `live_daily_loss_limit_usd` | `6` | |
 | `impact_cap_pct` | `1` | Entry quote impact must be ≤ this |
 | `min_notional_usd` | `5` | Paper: skip smaller. Live: raise to this if the risk-based size is smaller. |
-| `stale_after_sec` | `600` | A source older than this blocks entries |
+| `stale_after_sec` | `600` | Maximum age of CoinGecko success and screen runs for entry. Also sets the dashboard source health threshold. |
 | `slippage_bps` | `100` | Sent to Jupiter |
 | `tx_fee_usd` | `0.01` | Added to costs per fill (paper and live) |
 | `signal_ttl_min` | `10` | Alert signal lifetime |
