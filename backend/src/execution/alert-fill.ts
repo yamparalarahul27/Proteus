@@ -8,7 +8,7 @@ import { readSignal, type SignalRow } from '../db/repos/signals.js';
 import { RiskRejectError } from '../lib/errors.js';
 import { newId } from '../lib/id.js';
 import { d, fromRaw } from '../lib/money.js';
-import { appendExitTriggered, publishPosition } from '../positions/events.js';
+import { appendExitTriggered, publishPosition, type PositionEvents } from '../positions/events.js';
 import { buyFill, sellFill } from './fill-math.js';
 import { publishSignal, transitionSignal, type SignalDeps } from './signals.js';
 
@@ -16,6 +16,8 @@ interface Amounts {
   inRaw: string;
   outRaw: string;
 }
+
+export type LiveSettlementDeps = SignalDeps & { notifyPosition?: PositionEvents['notify'] };
 
 function positiveRaw(amount: unknown): amount is string {
   return typeof amount === 'string' && /^\d{1,40}$/.test(amount) && d(amount).gt(0);
@@ -33,7 +35,7 @@ export function inspectQuote(quote: QuoteResult, wallet: string, amountRaw: stri
   throw new RiskRejectError('QUOTE_FAILED');
 }
 
-export async function completeLive(deps: SignalDeps, submitted: SignalRow, amounts: Amounts) {
+export async function completeLive(deps: LiveSettlementDeps, submitted: SignalRow, amounts: Amounts) {
   const { db, clock, journal } = deps;
   const settled = await withTransaction(db, async (tx) => {
     const autoBuy = submitted.mode === 'auto' && submitted.side === 'buy';
@@ -105,12 +107,13 @@ export async function completeLive(deps: SignalDeps, submitted: SignalRow, amoun
     });
     if (buying) await tx.query('UPDATE signals SET position_id = $2 WHERE id = $1', [row.id, position.id]);
     const signal = await transitionSignal(tx, deps, { ...row, position_id: position.id }, 'filled', at, 'SIGNAL_FILLED');
-    return { signal, position, at, buying };
+    return { signal, position, at, buying, impact };
   });
   if (!settled) return null;
 
   await publishSignal(deps, settled.signal, 'signal.updated');
-  await publishPosition({ db }, settled.buying ? 'position.opened' : 'position.closed', settled.at, settled.position);
+  await publishPosition({ db, notify: deps.notifyPosition }, settled.buying ? 'position.opened' : 'position.closed',
+    settled.at, settled.position, settled.impact);
   return settled;
 }
 
@@ -124,7 +127,7 @@ export async function failLive(deps: SignalDeps, submitted: SignalRow, reason: s
   return failed;
 }
 
-export function createSubmittedExecution(deps: SignalDeps & { jup: Pick<Jupiter, 'execute'> }) {
+export function createSubmittedExecution(deps: LiveSettlementDeps & { jup: Pick<Jupiter, 'execute'> }) {
   const executing = new Map<string, number>();
 
   return {

@@ -39,7 +39,7 @@ export async function burnerSigner(env: AutoEnv) {
   }
 }
 
-interface AutoDeps extends SignalDeps, Pick<EntryCheckDeps, 'health'> {
+interface AutoDeps extends SignalDeps, Pick<EntryCheckDeps, 'health' | 'notifyBrake'> {
   jup: Pick<Jupiter, 'quote'>;
   rpc: Pick<SolanaRpc, 'getBalances' | 'getTokenBalance'>;
   getSettings(): Settings | Promise<Settings>;

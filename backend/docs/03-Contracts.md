@@ -254,17 +254,18 @@ Constants: `USDC_MINT = EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (6 decimal
 
 `POST https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/sendMessage` with `{ chat_id: TELEGRAM_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true }`.
 
-- The chat is a public channel users can join.
-- The limiter allows 20 messages per minute. Extra messages are queued, and the queue is capped at 200 (drop the oldest and journal it).
-- A failure never blocks trading.
+- The channel is public. It carries paper and auto fills and daily loss brakes, admin kill-switch changes, and posted proofs. Alert signals, fills, exits and brakes stay private. Messages omit wallet addresses in every mode.
+- Producers enqueue after the database commits. A background worker attempts at most 20 sends in any rolling minute. On HTTP 429 it waits for Telegram's `parameters.retry_after` before the next attempt. If the queue reaches 200 waiting messages, drop the oldest to make room and log the drop count. [Telegram Bot API response parameters](https://core.telegram.org/bots/api#responseparameters)
+- The notifier runs when both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set. It logs sanitized failures, including removal of the bot URL and token, and never writes to the database or waits for Telegram on the trading path. Shutdown aborts delivery and discards unsent messages.
 
 Message templates (exact):
 
 ```text
 🟢 <b>{book}</b> BUY {symbol} · ${cost} at {price} · stop {stop} · impact {impact}%  [{mode}]
 🔴 <b>{book}</b> SELL {symbol} · {reason} · PnL ${pnl} ({pnl_pct}%)  [{mode}]
-🔔 Signal for {wallet_short}: {side} {symbol} on {book}, expires {hh:mm} UTC
 ⛔ <b>{book}</b> daily loss brake: ${realized} today, limit ${limit}
 🛑 Kill switch {ON|OFF}
 🧾 Proof for {day}: {sha256_short} · https://solscan.io/tx/{sig}
 ```
+
+`{book}` is the display name. `{sha256_short}` is the first 12 hex characters of the digest. `{day}` is the date of the proof in UTC.

@@ -70,7 +70,7 @@ export async function enterPaper(ctx: PaperContext, { book, candidate, notional,
   });
 
   if (!position) throw new RiskRejectError('KILL_SWITCH');
-  await publishPosition(ctx, 'position.opened', at, position);
+  await publishPosition(ctx, 'position.opened', at, position, impactPct);
   return position;
 }
 

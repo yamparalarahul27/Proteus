@@ -13,10 +13,11 @@ import { registerWebSocket } from './ws.js';
 interface ServerOptions {
   deps: ReadDeps & { db: Pool };
   walletActions?: WalletActions;
+  notifyKillSwitch?(on: boolean): void;
   env: { WEB_ORIGIN: readonly string[]; LOG_LEVEL?: Env['LOG_LEVEL']; ADMIN_TOKEN?: string };
 }
 
-export function buildServer({ deps, env, walletActions }: ServerOptions) {
+export function buildServer({ deps, env, walletActions, notifyKillSwitch }: ServerOptions) {
   const app = Fastify({
     logger: {
       level: env.LOG_LEVEL ?? 'info',
@@ -35,7 +36,7 @@ export function buildServer({ deps, env, walletActions }: ServerOptions) {
   app.register(async (api) => {
     registerAuthRoutes(api, deps);
     registerWalletRoutes(api, deps, walletActions);
-    registerAdminRoutes(api, deps, env.ADMIN_TOKEN);
+    registerAdminRoutes(api, deps, env.ADMIN_TOKEN, notifyKillSwitch);
   }, { prefix: '/api' });
   return app;
 }

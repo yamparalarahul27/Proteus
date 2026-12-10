@@ -12,7 +12,7 @@ import { createRegimeRepo } from '../db/repos/regime.js';
 import { createScreenRepo } from '../db/repos/screen.js';
 import type { append } from '../journal/journal.js';
 import type { Clock } from '../lib/clock.js';
-import { d, toRaw } from '../lib/money.js';
+import { d, fmtUsd, toRaw } from '../lib/money.js';
 import { appendBrakeTrip, brakeTripped, realizedToday, type PositionScope } from './brake.js';
 import { limitsFor } from './limits.js';
 import { size, type SizingReject } from './sizing.js';
@@ -25,6 +25,7 @@ export interface EntryCheckDeps {
     'kill_switch' | 'stale_after_sec' | 'regime_interval_sec' | 'min_notional_usd' | 'slippage_bps' | 'impact_cap_pct'>;
   health: { getHealth(db: Queryable, now: Date, staleAfterSec: number): Promise<Partial<Record<Source, SourceHealth>>> };
   journal: { append: typeof append };
+  notifyBrake?(event: { book: string; mode: 'paper' | 'auto'; realized: string; limit: string }): void;
 }
 
 export interface EntryDataTimes {
@@ -33,7 +34,7 @@ export interface EntryDataTimes {
 }
 
 interface EntryTarget extends Pick<PositionScope, 'mode' | 'wallet'> {
-  book: Pick<Book, 'id'>;
+  book: Pick<Book, 'id'> & Partial<Pick<Book, 'name'>>;
   candidate: Pick<Candidate, 'token_mint' | 'stop_pct'>;
   tokenDecimals: number | null;
   dataTimes?: EntryDataTimes;
@@ -58,16 +59,20 @@ function isFresh(at: string | Date | null | undefined, now: Date, maxAgeSec: num
 }
 
 export function entryRejection(
-  { db, clock, journal }: Pick<EntryCheckDeps, 'db' | 'clock' | 'journal'>,
+  { db, clock, journal, notifyBrake }: Pick<EntryCheckDeps, 'db' | 'clock' | 'journal' | 'notifyBrake'>,
   target: EntryTarget,
   now = clock.now(),
 ) {
   return async (code: RejectCode, detail: string, brake?: { pnl: Decimal; limit: Decimal }): Promise<Rejected> => {
     const { book, mode, wallet } = target;
-    await withTransaction(db, async (tx) => {
+    const tripped = await withTransaction(db, async (tx) => {
       await appendEntryRejection(tx, journal, target, { code, detail }, now);
-      if (brake) await appendBrakeTrip(tx, journal.append, { bookId: book.id, mode, wallet, now, ...brake });
+      if (brake) return appendBrakeTrip(tx, journal.append, { bookId: book.id, mode, wallet, now, ...brake });
+      return false;
     });
+    if (tripped && brake && mode !== 'alert') {
+      notifyBrake?.({ book: book.name ?? book.id, mode, realized: fmtUsd(brake.pnl), limit: fmtUsd(brake.limit) });
+    }
     return { ok: false, code, detail };
   };
 }
