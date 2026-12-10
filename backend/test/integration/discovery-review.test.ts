@@ -9,6 +9,8 @@ const mintInfo = { decimals: 5, mintAuthority: null, freezeAuthority: null };
 
 beforeEach(async () => {
   await seedSettings(db);
+  // These tests exercise the new-pools feed, which is off by default.
+  await setSetting(db, 'new_pages', 1);
 });
 
 it('DISC-008 authority recheck covers tracked tokens only', async () => {

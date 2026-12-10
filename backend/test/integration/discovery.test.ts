@@ -13,6 +13,8 @@ async function ranks() {
 
 beforeEach(async () => {
   await seedSettings(db);
+  // These tests exercise the new-pools feed, which is off by default.
+  await setSetting(db, 'new_pages', 1);
 });
 
 it('DISC-001 upserts both feeds, ranks in page order, and clears departed ranks', async () => {
@@ -237,4 +239,20 @@ it('DISC-007 rolls back market and health changes when the success journal canno
   expect(await ranks()).toEqual([]);
   expect((await db.query('SELECT source FROM source_health')).rows).toEqual([]);
   expect(await entries()).toEqual([]);
+});
+
+it('DISC-011 skips the new-pools feed by default, so only trending tokens are added', async () => {
+  await db.query("DELETE FROM settings WHERE key = 'new_pages'");
+  await seedSettings(db);
+  expect((await getSettings(db)).new_pages).toBe(0);
+  const { cg, run } = setup();
+  const a = pool('a');
+  cg.setTrendingPools(1, [a]);
+  cg.setNewPools(1, [pool('fresh')]);
+  const recent = vi.spyOn(cg, 'newPools');
+
+  await run();
+
+  expect(recent).not.toHaveBeenCalled();
+  expect((await db.query('SELECT mint FROM tokens ORDER BY mint')).rows).toEqual([{ mint: a.tokenMint }]);
 });

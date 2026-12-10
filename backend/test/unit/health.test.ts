@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { getHealth, reportError, reportOk } from '../../src/data/health.js';
+import { getHealth, overallStatus, reportError, reportOk, type SourceHealth } from '../../src/data/health.js';
 import type { Queryable } from '../../src/db/pool.js';
 
 function database(rows: unknown[] = []) {
@@ -56,4 +56,14 @@ it('CG-010 returns all sources and marks null or older successes stale', async (
   await expect(getHealth(db, now, 60)).resolves.toMatchObject({
     rpc: { last_ok_at: null, stale: true, last_error: 'failed on first request' },
   });
+});
+
+it('API-006 overall status needs fresh CoinGecko and no failing source; idle or unused Jupiter and RPC stay ok', () => {
+  const fresh: SourceHealth = { last_ok_at: '2026-01-02T12:00:00.000Z', stale: false, last_error: null };
+  const unused: SourceHealth = { last_ok_at: null, stale: true, last_error: null };
+  const sources = { coingecko: fresh, jupiter: unused, rpc: unused };
+
+  expect(overallStatus(sources, new Set())).toBe('ok');
+  expect(overallStatus({ ...sources, coingecko: { ...fresh, stale: true } }, new Set())).toBe('degraded');
+  expect(overallStatus(sources, new Set(['jupiter'] as const))).toBe('degraded');
 });

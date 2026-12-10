@@ -1,6 +1,6 @@
 import { getSettings } from '../config/settings.js';
 import type { Health, JournalEvent } from '../contract/api.js';
-import { getHealth } from '../data/health.js';
+import { failingSources, getHealth, overallStatus } from '../data/health.js';
 import type { Queryable } from '../db/pool.js';
 import { createRegimeRepo } from '../db/repos/regime.js';
 import type { JournalRow } from '../journal/journal.js';
@@ -27,12 +27,13 @@ export function serializeJournal(row: JournalRow): JournalEvent {
 export async function readHealth({ db, clock }: ReadDeps): Promise<Health> {
   const now = clock.now();
   const settings = await getSettings(db);
-  const [sources, latest] = await Promise.all([
+  const [sources, failing, latest] = await Promise.all([
     getHealth(db, now, settings.stale_after_sec),
+    failingSources(db),
     createRegimeRepo(db, clock).latestSnapshot(),
   ]);
   return {
-    status: Object.values(sources).some(({ stale }) => stale) ? 'degraded' : 'ok',
+    status: overallStatus(sources, failing),
     sources, regime: latest?.state ?? null, kill_switch: settings.kill_switch, server_time: now.toISOString(),
   };
 }

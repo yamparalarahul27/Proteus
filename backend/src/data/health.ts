@@ -55,3 +55,22 @@ export async function getHealth(db: Queryable, now: Date, staleAfterSec: number)
   }
   return health;
 }
+
+/**
+ * Sources whose most recent call failed: an error newer than the last success, or an error with no success yet.
+ */
+export async function failingSources(db: Queryable): Promise<Set<Source>> {
+  const { rows } = await db.query<{ source: Source }>(`
+    SELECT source FROM source_health
+    WHERE last_error_at IS NOT NULL AND (last_ok_at IS NULL OR last_error_at > last_ok_at)
+  `);
+  return new Set(rows.map(({ source }) => source));
+}
+
+/**
+ * Overall `/api/health` status. CoinGecko is polled on a timer, so it must be fresh.
+ * Jupiter and RPC are called on demand, so idle or never-used is normal: they count only when their latest call failed.
+ */
+export function overallStatus(sources: Record<Source, SourceHealth>, failing: ReadonlySet<Source>): 'ok' | 'degraded' {
+  return sources.coingecko.stale || failing.size > 0 ? 'degraded' : 'ok';
+}

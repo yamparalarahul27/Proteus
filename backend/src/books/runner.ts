@@ -159,7 +159,12 @@ export function createBookRunner(options: BookRunnerOptions) {
           await createBooksRepo(tx).finishRun(book.id, slot, counts);
           await journal.append(tx, {
             at: clock.now(), kind: 'BOOK_RUN', book_id: book.id,
-            payload: { slot: slot.toISOString(), ...counts, candle_failures: candleFailures, ...(error !== undefined ? { error } : {}) },
+            payload: {
+              slot: slot.toISOString(), ...counts, candle_failures: candleFailures,
+              // The regime the recipes saw. regime_at is null when no snapshot existed and RISK_OFF was assumed.
+              regime: input?.regimeState ?? null, regime_at: input?.dataTimes.regimeSnapshotAt?.toISOString() ?? null,
+              ...(error !== undefined ? { error } : {}),
+            },
           });
         });
       }
