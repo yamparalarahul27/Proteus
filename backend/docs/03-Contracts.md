@@ -3,7 +3,7 @@
 ## §1 Shared types (`backend/src/contract/api.ts`, built by B11)
 <a id="s1"></a>
 
-The backend owner changes this file first, in its own commit, and tells the frontend owner. All USD values, prices and amounts are **strings**. All times are ISO-8601 UTC strings.
+The backend owner changes this file first, in its own commit, and tells the frontend owner. All USD values, prices and amounts are **strings**. All times are ISO-8601 UTC strings. The browser-safe [Zod 4 schemas](../src/contract/schemas.ts) and [examples](../src/contract/fixtures/) are maintained with the types. The backend formats USD to two decimal places and prices and percentages to at most ten significant digits. Quantities retain their exact UI units.
 
 ```ts
 export type Usd = string;          // "12.34"
@@ -115,6 +115,10 @@ The base path is `/api`. JSON only. Pagination uses `limit` (default 50, max 200
 | `GET /api/proofs` | — | `Proof[]` newest day first |
 | `GET /api/proofs/:day/rows` | — | `JournalEvent[]` for that day, so anyone can recompute the hash |
 
+- `status=open` includes positions waiting for their closing fill. `status=all` sorts by the close time for closed positions and by the open time for active positions, newest first. Lists include the full matching count even when the requested page is empty.
+- Book scorecards, risk limits, and daily brakes describe paper trading. Screener rows show the latest run's recorded decisions and the token's current main-pool metrics. A row without a pool uses zero for these metrics. Token details include complete daily candles for the current main pool.
+- Proof lookups use `YYYY-MM-DD` UTC dates. To verify a proof, hash newline-separated canonical response rows with sorted object keys and the numeric `seq` shown in the response.
+
 ### §2.2 Auth and wallet-scoped (B14)
 <a id="s2_2"></a>
 
@@ -177,7 +181,7 @@ Body: `ApiError`. Codes:
 - The client sends `{"subscribe": ["public"]}` and, after sign-in, `{"subscribe": ["wallet"], "token": "<bearer>"}`.
 - `public` receives `position.*` (paper only), `regime.changed`, `health.changed` and `proof.posted`. `wallet` receives `signal.*` and `position.*` for that wallet's alert positions.
 - The server sends `{"type":"ping"}` every 25 s. The client reconnects with backoff of 1 s, 2 s, 4 s, then a 30 s cap.
-- Events are `WsEvent` (§1). Bad JSON from a client closes the socket with code 1003.
+- Events are `WsEvent` (§1). Bad JSON from a client closes the socket with code 1003. B11 accepts wallet subscriptions and enables wallet event delivery in B14.
 
 ## §4 External APIs (fields we read; everything else is ignored)
 <a id="s4"></a>

@@ -4,7 +4,7 @@ import { avgDailyRangePct, meanLast } from '../helpers.js';
 import { entryParamsSchema, toCandidate, type Candidate, type RecipeInput } from './index.js';
 
 export const id = 'calm-rise';
-export const description = 'In a rising market, buys the calmest third of safe tokens trading above their 3-day average. 8% stop, 12% trailing stop after +15%, 7 days max.';
+export const description = 'In a rising market, buys the calmest third of safe tokens trading above their 3-day average, with an 8% stop, a 12% trailing stop after a 15% gain, and a 7-day hold limit.';
 
 export const paramsSchema = entryParamsSchema.extend({
   calm_days: z.int().positive(),

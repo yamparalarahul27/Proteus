@@ -1,0 +1,44 @@
+{
+  "id": "calm-rise",
+  "name": "Calm Rise",
+  "recipe": "calm-rise",
+  "live_mode": "off",
+  "enabled": true,
+  "description": "In a rising market, buys the calmest third of safe tokens trading above their 3-day average, with an 8% stop, a 12% trailing stop after a 15% gain, and a 7-day hold limit.",
+  "scorecard": {
+    "trades": 1,
+    "wins": 1,
+    "win_rate_pct": "100",
+    "net_pnl_usd": "3.00",
+    "avg_pnl_usd": "3.00",
+    "max_drawdown_usd": "0.00",
+    "open_count": 1,
+    "open_unrealized_usd": "2.00",
+    "open_cost_usd": "10.00"
+  },
+  "last_run_at": "2026-12-10T08:06:00.000Z",
+  "next_run_at": "2026-12-10T12:05:00.000Z",
+  "params": {
+    "stop_pct": 8,
+    "trail_trigger_pct": 15,
+    "trail_pct": 12,
+    "max_hold_hours": 168,
+    "calm_days": 14,
+    "avg_days": 3,
+    "calm_fraction": 0.3333
+  },
+  "risk": {
+    "risk_per_trade_usd": "50.00",
+    "max_open": 10,
+    "pot_usd": "5000.00",
+    "daily_loss_limit_usd": "150.00",
+    "impact_cap_pct": "1"
+  },
+  "equity": [
+    {
+      "at": "2026-12-10T08:30:00.000Z",
+      "cum_pnl_usd": "3.00"
+    }
+  ],
+  "brake_tripped_today": false
+}

@@ -191,4 +191,4 @@ New entries in every mode are blocked by check 1.
 - `Health.status` = `ok` when no source is stale; otherwise `degraded`.
 - Source health feeds `/api/health` and the dashboard. Entry gating checks the last CoinGecko success, latest screen run, and latest regime snapshot under [06 §4.2](06-Strategies-and-Risk.md#s4_2).
 - Entry quotes check Jupiter liveness, and the screen checks RPC authority data per token via `authority_checked_at`.
-- Broadcast `health.changed` when `status` or any source's `stale` value flips.
+- Broadcast `health.changed` when `status` or any source's `stale` value flips. While public WebSocket clients are subscribed, the server samples persisted health once a second so that expiring freshness can trigger an event.

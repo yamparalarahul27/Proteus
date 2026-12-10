@@ -1,0 +1,15 @@
+{
+  "run_at": "2026-12-10T08:30:00.000Z",
+  "rows": [
+    {
+      "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6Jmikd5NopM1kpPB",
+      "symbol": "BONK",
+      "passed": true,
+      "reasons": [],
+      "liquidity_usd": "123456.79",
+      "volume_24h_usd": "76543.21",
+      "pool_age_days": "4",
+      "price_usd": "0.000012"
+    }
+  ]
+}

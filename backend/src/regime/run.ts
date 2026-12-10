@@ -1,24 +1,16 @@
 import type { Pool } from 'pg';
+import { broadcast as broadcastWs } from '../api/ws.js';
+import type { WsEvent } from '../contract/api.js';
 import type { CoinGecko } from '../data/coingecko/client.js';
 import { withTransaction } from '../db/pool.js';
 import { createRegimeRepo } from '../db/repos/regime.js';
 import { createScreenRepo } from '../db/repos/screen.js';
 import type { append } from '../journal/journal.js';
 import type { Clock } from '../lib/clock.js';
-import { computeRegime, type RegimeSettings, type RegimeState } from './regime.js';
+import { computeRegime, type RegimeSettings } from './regime.js';
+import { serializeRegime } from './view.js';
 
-export interface RegimeChangedEvent {
-  type: 'regime.changed';
-  at: string;
-  data: {
-    at: string;
-    sol_price: string;
-    sol_3d_avg: string;
-    breadth_up_pct: string;
-    breadth_count: number;
-    state: RegimeState;
-  };
-}
+export type RegimeChangedEvent = Extract<WsEvent, { type: 'regime.changed' }>;
 
 interface RegimeJobOptions {
   db: Pool;
@@ -26,10 +18,10 @@ interface RegimeJobOptions {
   clock: Clock;
   getSettings(): RegimeSettings | Promise<RegimeSettings>;
   journal: { append: typeof append };
-  broadcast(event: RegimeChangedEvent): void | Promise<void>;
+  broadcast?(event: RegimeChangedEvent): void | Promise<void>;
 }
 
-export function createRegimeJob({ db, cg, clock, getSettings, journal, broadcast }: RegimeJobOptions) {
+export function createRegimeJob({ db, cg, clock, getSettings, journal, broadcast = broadcastWs }: RegimeJobOptions) {
   const screen = createScreenRepo(db);
 
   return {
@@ -61,7 +53,7 @@ export function createRegimeJob({ db, cg, clock, getSettings, journal, broadcast
         });
         return {
           type: 'regime.changed', at,
-          data: { at, ...metrics, breadth_count: snapshot.breadth_count, state: snapshot.state },
+          data: serializeRegime(snapshot),
         };
       });
 

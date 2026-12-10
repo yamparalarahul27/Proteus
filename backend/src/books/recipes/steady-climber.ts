@@ -3,7 +3,7 @@ import { avgVolume, changePct } from '../helpers.js';
 import { entryParamsSchema, toCandidate, type Candidate, type RecipeInput } from './index.js';
 
 export const id = 'steady-climber';
-export const description = 'In a rising market, buys safe tokens up over 1 and 7 days with rising volume. 10% stop, 15% trailing stop after +20%, 3 days max.';
+export const description = 'In a rising market, buys safe tokens up over 1 and 7 days with rising volume, with a 10% stop, a 15% trailing stop after a 20% gain, and a 3-day hold limit.';
 
 export const paramsSchema = entryParamsSchema.extend({
   lookback_days: z.int().positive(),

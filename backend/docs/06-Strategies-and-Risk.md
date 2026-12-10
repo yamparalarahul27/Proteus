@@ -92,9 +92,9 @@ Params: `{ stop_pct: 10, trail_trigger_pct: 0, trail_pct: 0, max_hold_hours: 72,
 
 Book descriptions (shown in the UI, stored in code next to each recipe):
 
-- **Calm Rise**: "In a rising market, buys the calmest third of safe tokens trading above their 3-day average. 8% stop, 12% trailing stop after +15%, 7 days max."
-- **Steady Climber**: "In a rising market, buys safe tokens up over 1 and 7 days with rising volume. 10% stop, 15% trailing stop after +20%, 3 days max."
-- **Trending Control**: "Buys the top 5 trending safe tokens with no market filter. 10% stop, 3 days max. The yardstick the other books must beat."
+- **Calm Rise**: "In a rising market, buys the calmest third of safe tokens trading above their 3-day average, with an 8% stop, a 12% trailing stop after a 15% gain, and a 7-day hold limit."
+- **Steady Climber**: "In a rising market, buys safe tokens up over 1 and 7 days with rising volume, with a 10% stop, a 15% trailing stop after a 20% gain, and a 3-day hold limit."
+- **Trending Control**: "Buys the top 5 trending safe tokens with no market filter, using a 10% stop and a 3-day hold limit."
 
 ## §4 Risk (B09)
 <a id="s4"></a>
@@ -188,8 +188,8 @@ Computed per book from `mode='paper'` positions.
   - `win_rate_pct` = 100 × wins ÷ trades, or 0 when there are no trades
   - `net_pnl_usd` = the sum of `pnl_usd`
   - `avg_pnl_usd` = net ÷ trades
-- **`max_drawdown_usd`**: walk the closed trades in `closed_at` order, tracking cumulative PnL. It is the largest peak − trough, reported as a positive number, or 0 if there are none.
-- **Open:**
+- **`max_drawdown_usd`**: walk the closed trades in `closed_at` order, tracking cumulative PnL. Start at zero before the first trade and report the largest peak − trough as a nonnegative USD amount.
+- **Open** (includes positions waiting for their closing fill):
   - `open_count`
   - `open_cost_usd` = the sum of `entry_cost_usd`
   - `open_unrealized_usd` = Σ (`last_price × qty_ui − entry_cost_usd`)

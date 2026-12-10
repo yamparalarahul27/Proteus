@@ -1,0 +1,23 @@
+{
+  "status": "degraded",
+  "sources": {
+    "coingecko": {
+      "last_ok_at": "2026-12-10T08:30:00.000Z",
+      "stale": false,
+      "last_error": null
+    },
+    "jupiter": {
+      "last_ok_at": "2026-12-10T08:30:00.000Z",
+      "stale": false,
+      "last_error": null
+    },
+    "rpc": {
+      "last_ok_at": null,
+      "stale": true,
+      "last_error": "RPC timed out"
+    }
+  },
+  "regime": "RISK_ON",
+  "kill_switch": false,
+  "server_time": "2026-12-10T08:30:00.000Z"
+}

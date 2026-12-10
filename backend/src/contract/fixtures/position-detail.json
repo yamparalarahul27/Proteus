@@ -1,0 +1,56 @@
+{
+  "id": "pos_01KBNXWJ80WM8Z4JWP0SJRX4BM",
+  "book_id": "calm-rise",
+  "mode": "paper",
+  "wallet": null,
+  "token": {
+    "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6Jmikd5NopM1kpPB",
+    "symbol": "BONK",
+    "name": "Bonk"
+  },
+  "status": "open",
+  "qty": "1000000",
+  "entry_cost_usd": "10.00",
+  "entry_price": "0.00001",
+  "stop_price": "0.0000092",
+  "trail_armed": true,
+  "trail_price": "0.00001056",
+  "high_price": "0.000012",
+  "last_price": "0.000012",
+  "last_price_at": "2026-12-10T08:30:00.000Z",
+  "unrealized_pnl_usd": "2.00",
+  "opened_at": "2026-12-10T08:06:00.000Z",
+  "closes_by": "2026-12-17T08:06:00.000Z",
+  "exit_reason": null,
+  "exit_price": null,
+  "closed_at": null,
+  "pnl_usd": null,
+  "fills": [
+    {
+      "side": "buy",
+      "usd_value": "9.99",
+      "price_impact_pct": "-0.12",
+      "fee_usd": "0.01",
+      "tx_signature": null,
+      "at": "2026-12-10T08:06:00.000Z"
+    }
+  ],
+  "events": [
+    {
+      "seq": 384,
+      "at": "2026-12-10T08:06:00.000Z",
+      "kind": "ENTRY_FILLED",
+      "book_id": "calm-rise",
+      "position_id": "pos_01KBNXWJ80WM8Z4JWP0SJRX4BM",
+      "payload": {
+        "mode": "paper",
+        "token_mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6Jmikd5NopM1kpPB",
+        "qty_raw": "100000000000",
+        "cost_usd": "10.00",
+        "price": "0.00001",
+        "impact_pct": "-0.12",
+        "tx_signature": null
+      }
+    }
+  ]
+}
