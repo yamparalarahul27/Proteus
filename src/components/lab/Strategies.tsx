@@ -18,6 +18,7 @@ import { exitPlan } from "@/lib/lab/plan";
 import { LineChart, Meter, Slots, Sparkline, type Series } from "./charts";
 import { useLab } from "./context";
 import { PositionRow } from "./Positions";
+import { StopOutcomes } from "./StopOutcomes";
 import { Change, EmptyState, InfoTip, Num, Page, Panel, Tag } from "./ui";
 import { FollowButton } from "./Wallet";
 
@@ -306,6 +307,8 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
           </div>
         </Panel>
       </div>
+
+      <StopOutcomes key={book.id} book={book} />
 
       <Panel title="Risk limits" icon={GaugeIcon} hint="Read-only. Set by the backend for every strategy.">
         <div className="lt-limits">

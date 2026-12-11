@@ -1,0 +1,21 @@
+{
+  "method": "paper-fixed-stop-v1",
+  "book_id": "calm-rise",
+  "as_of": "2026-12-11T00:05:00.000Z",
+  "first_trigger_at": null,
+  "summary": {
+    "triggered": 0,
+    "closed": 0,
+    "unresolved": 0,
+    "within_budget": 0,
+    "over_budget": 0,
+    "incomplete": 0,
+    "worst_over_budget": null
+  },
+  "cases": {
+    "items": [],
+    "total": 0,
+    "limit": 50,
+    "offset": 0
+  }
+}

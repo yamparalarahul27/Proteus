@@ -6,7 +6,7 @@ import { price, timestamp, usd } from "@/lib/lab/mock-data";
 type Point = { at: string; value: number };
 
 /** Width of an element, tracked with ResizeObserver. */
-function useWidth<T extends HTMLElement>(fallback: number) {
+export function useWidth<T extends HTMLElement>(fallback: number) {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {

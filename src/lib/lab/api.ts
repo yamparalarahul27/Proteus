@@ -13,6 +13,7 @@ import {
   positionsResponseSchema,
   regimeResponseSchema,
   screenerResponseSchema,
+  stopScorecardSchema,
   tokenDetailSchema,
 } from "@lab-contract/schemas";
 import type {
@@ -243,19 +244,23 @@ export class LabApiError extends Error {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const PAGE_LIMIT = 200;
+/** The stop scorecard's page size: the backend's default. */
+export const STOP_PAGE_LIMIT = 50;
 
 export function createLabApi(baseUrl: string, fetchImpl: Fetch = fetch) {
   const base = baseUrl.replace(/\/+$/, "");
   async function get<T extends z.ZodType>(
     path: string,
     schema: T,
+    cancel?: AbortSignal,
   ): Promise<z.infer<T>> {
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     let response: Response;
     try {
       response = await fetchImpl(`${base}/api${path}`, {
         headers: { accept: "application/json" },
         cache: "no-store",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: cancel ? AbortSignal.any([cancel, timeout]) : timeout,
       });
     } catch {
       throw new LabApiError(path, 0, "NETWORK");
@@ -288,8 +293,15 @@ export function createLabApi(baseUrl: string, fetchImpl: Fetch = fetch) {
           return items;
       }
     },
-    position: (positionId: string) =>
-      get(`/positions/${id(positionId)}`, positionDetailSchema),
+    position: (positionId: string, cancel?: AbortSignal) =>
+      get(`/positions/${id(positionId)}`, positionDetailSchema, cancel),
+    /** B20 fixed-stop outcomes for one book: all-time totals and one page of cases. */
+    stopScorecard: (bookId: string, offset = 0, cancel?: AbortSignal) =>
+      get(
+        `/books/${id(bookId)}/stop-scorecard?limit=${STOP_PAGE_LIMIT}&offset=${offset}`,
+        stopScorecardSchema,
+        cancel,
+      ),
     screener: () => get("/screener", screenerResponseSchema),
     regime: () => get("/regime", regimeResponseSchema),
     health: () => get("/health", healthSchema),
