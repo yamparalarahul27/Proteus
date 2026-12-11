@@ -4,6 +4,7 @@
     {
       "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6Jmikd5NopM1kpPB",
       "symbol": "BONK",
+      "image_url": null,
       "passed": true,
       "reasons": [],
       "liquidity_usd": "123456.79",

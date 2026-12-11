@@ -18,6 +18,9 @@ export const signalStatusSchema = z.enum([
 
 const count = z.int().nonnegative();
 const side = z.enum(['buy', 'sell']);
+// Token logo URL (03-Contracts §1). Added after the first release, so a reply
+// from an older backend without the field reads as null instead of failing.
+const imageUrlSchema = z.string().nullable().default(null);
 
 export const sourceHealthSchema = z.strictObject({
   last_ok_at: isoSchema.nullable(), stale: z.boolean(), last_error: z.string().nullable(),
@@ -56,7 +59,7 @@ export const bookDetailSchema = bookSummarySchema.extend({
 
 export const positionSchema = z.strictObject({
   id: z.string(), book_id: z.string(), mode: modeSchema, wallet: z.string().nullable(),
-  token: z.strictObject({ mint: z.string(), symbol: z.string(), name: z.string() }),
+  token: z.strictObject({ mint: z.string(), symbol: z.string(), name: z.string(), image_url: imageUrlSchema }),
   status: z.enum(['open', 'closing', 'closed']), qty: decimalSchema, entry_cost_usd: usdSchema,
   entry_price: priceSchema, stop_price: priceSchema, trail_armed: z.boolean(), trail_price: priceSchema.nullable(),
   high_price: priceSchema, last_price: priceSchema, last_price_at: isoSchema, unrealized_pnl_usd: usdSchema.nullable(),
@@ -78,7 +81,7 @@ export const positionDetailSchema = positionSchema.extend({
 }) satisfies z.ZodType<PositionDetail>;
 
 export const screenRowSchema = z.strictObject({
-  mint: z.string(), symbol: z.string(), passed: z.boolean(), reasons: z.array(z.string()),
+  mint: z.string(), symbol: z.string(), image_url: imageUrlSchema, passed: z.boolean(), reasons: z.array(z.string()),
   liquidity_usd: usdSchema, volume_24h_usd: usdSchema, pool_age_days: decimalSchema, price_usd: priceSchema,
 }) satisfies z.ZodType<ScreenRow>;
 
@@ -87,7 +90,7 @@ export const candleSchema = z.strictObject({
 }) satisfies z.ZodType<Candle>;
 
 export const tokenDetailSchema = z.strictObject({
-  mint: z.string(), symbol: z.string(), name: z.string(), decimals: count.nullable(),
+  mint: z.string(), symbol: z.string(), name: z.string(), image_url: imageUrlSchema, decimals: count.nullable(),
   mint_authority_revoked: z.boolean().nullable(), freeze_authority_revoked: z.boolean().nullable(),
   pools: z.array(z.strictObject({
     address: z.string(), dex: z.string(), liquidity_usd: usdSchema, volume_24h_usd: usdSchema,
@@ -99,7 +102,7 @@ export const tokenDetailSchema = z.strictObject({
 
 export const signalSchema = z.strictObject({
   id: z.string(), book_id: z.string(), wallet: z.string(), side,
-  token: z.strictObject({ mint: z.string(), symbol: z.string() }), position_id: z.string().nullable(),
+  token: z.strictObject({ mint: z.string(), symbol: z.string(), image_url: imageUrlSchema }), position_id: z.string().nullable(),
   notional_usd: usdSchema.nullable(), reason: z.string(), status: signalStatusSchema, reject_reason: z.string().nullable(),
   created_at: isoSchema, expires_at: isoSchema,
 }) satisfies z.ZodType<Signal>;

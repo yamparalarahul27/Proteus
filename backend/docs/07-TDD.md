@@ -42,6 +42,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - CG-011 (U): the in-memory CoinGecko fake implements the client interface with configurable data and failures
 - CG-012 (U): newPools skips invalid items and keeps valid ones
 - CG-013 (U): envelope mismatch still throws ExternalDataError
+- CG-014 (U): pools keep the base token's https `image_url` from the included token metadata; a missing, null, non-https, unparsable or over-long value becomes null and never skips the pool — [03 §4.1](03-Contracts.md#s4_1)
 
 ## §4 Jupiter and Solana clients — B04
 <a id="s4"></a>
@@ -72,6 +73,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - DISC-009 (I): no network calls inside the database transaction, and CoinGecko errors are marked as journaled after `JOB_FAILED` commits
 - DISC-010 (I): RPC failures are recorded when every attempted mint read fails, any success marks RPC healthy, and `AUTHORITY_CHECK` records the final counts
 - DISC-011 (I): with the default `new_pages` of 0, discovery makes no new-pools request and stores only trending tokens
+- DISC-012 (I): discovery stores a token's image URL, and a later response without one keeps the stored URL — [02 §2](02-Data-Models.md)
 
 ## §6 Screen — B06
 <a id="s6"></a>
@@ -143,6 +145,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - API-004 (I): CORS allows only `WEB_ORIGIN`
 - API-005 (I): `/api/proofs/:day/rows` returns rows whose recomputed hash equals the stored hash
 - API-006 (U, I): `Health.status` is `degraded` only when CoinGecko is stale or a source's latest call failed; unused or idle Jupiter and RPC keep it `ok` — [05 §5](05-Lifecycle.md#s5)
+- API-007 (I): screener rows, token details, positions and wallet signals carry the token's `image_url`, or null when none is stored — [03 §1](03-Contracts.md#s1)
 - WS-001 (I): `public` subscribers get paper position and regime events; they don't get wallet events — [03 §3](03-Contracts.md#s3)
 - WS-002 (I): ping every 25 s; bad JSON closes with 1003
 
@@ -211,6 +214,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - INT-004 (U): with `NEXT_PUBLIC_LAB_API_URL` unset, the app uses the existing fixtures and labels them as sample data; with it set, live data, and a failed request shows an error state, never fixtures silently
 - INT-005 (U): no CoinGecko key or backend secret is read by client code; only `NEXT_PUBLIC_LAB_API_URL` and `NEXT_PUBLIC_LAB_WS_URL`
 - INT-006: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` pass at the repo root
+- INT-007 (U): the mappers pass a token's https `image_url` to the dashboard's token mark as an optional `image` on `Position` and `ScreenToken`, and drop any other value
 
 ## §18 Deploy and handoff — B17, B18
 <a id="s18"></a>

@@ -169,7 +169,7 @@ it('AUTH-004 delivers wallet events only to an authenticated matching WebSocket 
   }
 
   const signal: Signal = {
-    id: 'sig-owned', book_id: book, wallet: owner.wallet, side: 'sell', token: { mint, symbol: 'BONK' },
+    id: 'sig-owned', book_id: book, wallet: owner.wallet, side: 'sell', token: { mint, symbol: 'BONK', image_url: null },
     notional_usd: null, position_id: 'alert-open', reason: 'TIME', status: 'pending', reject_reason: null,
     created_at: now.toISOString(), expires_at: now.toISOString(),
   };

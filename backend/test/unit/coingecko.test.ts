@@ -313,3 +313,39 @@ it('CG-013 smoke schema diagnostics expose only safe paths and offending values'
   expect(format(['authorization'], 'Bearer another-fixture-value')).toEqual({ path: ['[redacted]'], value: '[redacted]' });
   expect(format(['missing'], undefined)).toEqual({ path: ['missing'], value: '[missing]' });
 });
+
+const solImage = 'https://coin-images.coingecko.com/coins/images/4128/large/solana.png?1718769756';
+
+function withSolImage(value: unknown) {
+  const response = fixture('trending-pools') as { included: { attributes: Record<string, unknown> }[] };
+  const sol = response.included.find((item) => item.attributes.symbol === 'SOL')!;
+  if (value === undefined) delete sol.attributes.image_url;
+  else sol.attributes.image_url = value;
+  return response;
+}
+
+it('CG-014 keeps a base token https image_url from the included token', async () => {
+  const { cg, onSchemaIssue } = harness(() => Response.json(withSolImage(solImage)));
+  const { pools, skipped } = await cg.trendingPools(1);
+
+  expect(skipped).toBe(0);
+  expect(pools.map((pool) => [pool.tokenSymbol, pool.tokenImageUrl])).toEqual([['SOL', solImage], ['JUP', null]]);
+  expect(onSchemaIssue).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['absent', undefined],
+  ['null', null],
+  ['empty', ''],
+  ['the missing placeholder', 'missing.png'],
+  ['plain http', 'http://coin-images.coingecko.com/coins/images/4128/large/solana.png'],
+  ['a script URL', 'javascript:alert(1)'],
+  ['a number', 42],
+  ['too long', `https://coin-images.coingecko.com/${'a'.repeat(2048)}.png`],
+])('CG-014 stores no image and keeps the pool when image_url is %s', async (_label, value) => {
+  const { cg } = harness(() => Response.json(withSolImage(value)));
+  const { pools, skipped } = await cg.trendingPools(1);
+
+  expect(skipped).toBe(0);
+  expect(pools[0]).toMatchObject({ tokenSymbol: 'SOL', tokenImageUrl: null });
+});

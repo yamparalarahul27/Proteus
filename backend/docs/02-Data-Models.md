@@ -21,6 +21,7 @@ CREATE TABLE tokens (
   mint              text PRIMARY KEY,
   symbol            text NOT NULL,
   name              text NOT NULL,
+  image_url         text,                      -- https logo from CoinGecko; null = none (migration 007)
   decimals          int,                       -- null until RPC mint read
   mint_authority    text,                      -- null = revoked
   freeze_authority  text,                      -- null = revoked
@@ -232,6 +233,8 @@ CREATE TABLE subscriptions (
 ```
 
 Migration `005_alert_execution.sql` adds internal entry parameters and prepared transaction metadata to `signals`. The metadata stores a hash of the Solana transaction message, token decimals, and the USD fee used for fill accounting. Partial unique indexes enforce one live signal per (wallet, book, token, side) and one signal per transaction signature. The migration also indexes nonce and session expiry and adds `journal.private_wallet` for wallet-scoped rows.
+
+Migration `007_token_image.sql` adds `tokens.image_url`, the logo URL from CoinGecko's included token metadata. Discovery writes it on each token upsert; a response without a usable image keeps the stored URL. No decision reads it.
 
 Migration `006_auto_execution.sql` adds `signals.mode` (defaults to `alert`), `recent_blockhash` and `kill_requested`. New submissions store their decoded blockhash. The live-signal uniqueness key includes mode, and each position can have one submitted auto sell. The kill switch marks submitted auto buys for exit if they fill. Auto journal rows are public.
 

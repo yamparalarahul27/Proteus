@@ -7,6 +7,7 @@ export interface PositionToken {
   mint: string;
   symbol: string;
   name: string;
+  image_url: string | null;
   decimals: number | null;
 }
 
@@ -33,7 +34,8 @@ interface PositionQuery {
 }
 
 const joined = `SELECT p.*, jsonb_build_object('mint', t.mint, 'symbol', t.symbol,
-  'name', t.name, 'decimals', t.decimals) AS token FROM positions p JOIN tokens t ON t.mint = p.token_mint`;
+  'name', t.name, 'image_url', t.image_url, 'decimals', t.decimals) AS token
+  FROM positions p JOIN tokens t ON t.mint = p.token_mint`;
 const recentFirst = 'COALESCE(closed_at, opened_at) DESC, id DESC';
 
 export function createPositionReads(db: Queryable) {
@@ -80,13 +82,13 @@ export function createPositionReads(db: Queryable) {
     },
 
     async token(mint: string) {
-      const { rows: [row] } = await db.query<PositionToken>('SELECT mint, symbol, name, decimals FROM tokens WHERE mint = $1', [mint]);
+      const { rows: [row] } = await db.query<PositionToken>('SELECT mint, symbol, name, image_url, decimals FROM tokens WHERE mint = $1', [mint]);
       return row ?? null;
     },
 
     async tokenWithBook(mint: string, bookId: string) {
       const { rows: [row] } = await db.query<PositionToken & { book_name: string }>(`
-        SELECT t.mint, t.symbol, t.name, t.decimals, b.name AS book_name
+        SELECT t.mint, t.symbol, t.name, t.image_url, t.decimals, b.name AS book_name
         FROM tokens t JOIN books b ON b.id = $2 WHERE t.mint = $1
       `, [mint, bookId]);
       return row ?? null;

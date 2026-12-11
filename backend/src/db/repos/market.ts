@@ -28,14 +28,15 @@ export function createMarketRepo(db: Queryable) {
   return {
     async upsertTokens(pools: readonly PoolRecord[], at: Date): Promise<void> {
       if (!pools.length) return;
-      const tokens = new Map(pools.map(({ tokenMint: mint, tokenSymbol: symbol, tokenName: name }) =>
-        [mint, { mint, symbol, name }]));
+      const tokens = new Map(pools.map(({ tokenMint: mint, tokenSymbol: symbol, tokenName: name, tokenImageUrl: image_url }) =>
+        [mint, { mint, symbol, name, image_url }]));
       await db.query(`
-        INSERT INTO tokens (mint, symbol, name, first_seen_at, last_seen_at)
-        SELECT mint, symbol, name, $2, $2
-        FROM jsonb_to_recordset($1::jsonb) AS token(mint text, symbol text, name text)
+        INSERT INTO tokens (mint, symbol, name, image_url, first_seen_at, last_seen_at)
+        SELECT mint, symbol, name, image_url, $2, $2
+        FROM jsonb_to_recordset($1::jsonb) AS token(mint text, symbol text, name text, image_url text)
         ON CONFLICT (mint) DO UPDATE SET
-          symbol = EXCLUDED.symbol, name = EXCLUDED.name, last_seen_at = EXCLUDED.last_seen_at
+          symbol = EXCLUDED.symbol, name = EXCLUDED.name, last_seen_at = EXCLUDED.last_seen_at,
+          image_url = COALESCE(EXCLUDED.image_url, tokens.image_url)
       `, [JSON.stringify([...tokens.values()]), at]);
     },
 

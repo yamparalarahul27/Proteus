@@ -2,6 +2,7 @@
   "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6Jmikd5NopM1kpPB",
   "symbol": "BONK",
   "name": "Bonk",
+  "image_url": "https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587",
   "decimals": 5,
   "mint_authority_revoked": true,
   "freeze_authority_revoked": true,

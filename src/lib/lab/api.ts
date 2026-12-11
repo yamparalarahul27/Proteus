@@ -104,6 +104,24 @@ export function mapBook(detail: ApiBookDetail): Book | null {
 }
 
 /**
+ * A token logo the dashboard may load: a well-formed https URL of reasonable
+ * length, as the backend stores it. Anything else draws the generated mark.
+ */
+export function tokenImage(url: string | null | undefined): string | null {
+  if (!url || url.length > 2048) return null;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+const withImage = (url: string | null | undefined) => {
+  const image = tokenImage(url);
+  return image ? { image } : {};
+};
+
+/**
  * The backend folds each fill's fee into `entry_price`, `entry_cost_usd` and
  * `exit_price` (backend/docs/06 §4.3). The dashboard's `netPnl` subtracts
  * `fees` itself, so entry capital and prices here are before fees. That keeps
@@ -143,6 +161,7 @@ export function mapPosition(
     high: num(position.high_price),
     // Fills store Jupiter's signed impact; the dashboard shows the cost.
     impact: buy ? -num(buy.price_impact_pct) : 0,
+    ...withImage(position.token.image_url),
   };
 }
 
@@ -173,6 +192,7 @@ export function mapScreenRow(
       (!unknown && !has("FREEZE_AUTHORITY")),
     gap: Number.NaN,
     reasons: row.reasons.map(screenReasonLabel),
+    ...withImage(row.image_url),
   };
 }
 

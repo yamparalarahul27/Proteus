@@ -76,6 +76,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] Token icons: review the contract change (`image_url` on positions, screen rows, token details and signals). Migration 007 runs with the normal startup migration. DISC-012 and API-007 passed in PR #39's CI.
 - [ ] B20 backend owner runs the [inventory SQL](examples/stop-scorecard-inventory.sql) against the deployed database and returns per-book counts, the verified API base URL and an example public stop if available. See the [handoff](08-Stop-Loss-Scorecard.md) for the command and delivery order.
 
 - [ ] B17 VM cutover and public certificate check. Configure `.env.prod` with `API_DOMAIN`, the generated `POSTGRES_PASSWORD` and `ADMIN_TOKEN`, the production API credentials and `WEB_ORIGIN`. Keep auto mode off. Stop the laptop backend, restore its dump, and verify public `/api/health` before handing the API URL to Rahul.
@@ -91,7 +92,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 - B20 dashboard shows the backend's grades and amounts as sent and recomputes nothing. Its walkthrough chart derives display prices only: entry as `entry_cost_usd ÷ qty` and net exit as `net_proceeds_usd ÷ qty`. Evidence links go to the Proofs page; a link that opens one UTC day is not built yet.
 - B20 uses the buy fill’s recorded modeled fee to estimate the exit fee known at entry. The actual paper exit uses the recorded sell fee. The backend grades against the position’s stored fixed stop before rounding.
-
+- ALERT-003 failed intermittently in CI with `[202, 409]`. The two concurrent submits race: the fake `execute` checked for any open transaction in the database, and the losing request's short claim transaction was sometimes still open, so the check threw and the route answered 202. `expectNoOpenTransaction` now waits up to 2 s for such transactions to finish. A transaction held across the external call can never finish while the call waits, so the guarantee is unchanged. No product code changed.
+- Token icons: the contract's `image_url` schemas read a missing field as `null` (`.nullable().default(null)`), so a newer dashboard still parses an older backend; the backend always sends it. Only `https:` URLs up to 2048 characters are kept, and a bad value never skips a pool. A token upsert keeps the stored URL when a response has none. INT-001 says the mappers keep the frontend types; INT-007 adds an optional `image` to `Position` and `ScreenToken`, present only with a usable URL, so INT-001's key checks still hold.
 - B19 maps positions with fees outside entry capital. The backend folds each fill's fee into `entry_price`, `entry_cost_usd` and `exit_price`, while the dashboard's `netPnl` subtracts `fees` itself. `api.ts` uses entry capital `entry_cost_usd − buy fee`, entry `cost ÷ qty` and a closed mark of `exit_price + sell fee ÷ qty`, so the dashboard PnL equals `pnl_usd` and `unrealized_pnl_usd` exactly.
 - B19 shows a dash for the screener's 24-hour change and price gap, which `ScreenRow` does not carry. The gap check passes or fails from the `PRICE_GAP` and `NO_PRICE` reasons. Token details are fetched only for passed rows (for names). Rejected rows show a shortened mint when no position names the token.
 - B19 reads the kill switch from `GET /api/health` and the impact cap from the first book's `risk`. With only `NEXT_PUBLIC_LAB_API_URL` set, the WebSocket URL defaults to that URL with `ws(s)://` and `/ws`.
@@ -143,11 +145,19 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Root lint, typecheck, tests and build passed. Backend gates not rerun: `backend/` code is unchanged since the handoff. Live mode was checked against a local stand-in serving the contract fixtures, including a failed first load and a failed refresh.
 - **Docs** This file only.
 
+### 2026-12-11 · Claude (Code) · Token icons (contract change at Rahul's request)
+
+- **Changed** `migrations/007_token_image.sql` (new), `src/data/coingecko/{schemas,pools}.ts`, `src/db/repos/{market,market-reads,position-reads,signals}.ts`, `src/api/routes/market.ts`, `src/positions/view.ts`, `src/execution/alert.ts`, `src/contract/{api,schemas}.ts` and 8 contract fixtures. Root: `src/lib/lab/{api,mock-data}.ts` and the Lab components. A cross-area change made at Rahul's request, for the backend owner to review.
+- **Tests** CG-014 (9 unit) passed; backend unit 246 of 246. INT-007 passed; root 43 of 43. DISC-012 and API-007 (3 integration tests) passed in PR #39's CI.
+- **Gates** Backend lint, typecheck, unit and build passed. Integration not run: no PostgreSQL on this machine, so the PR's CI `backend` job runs it. Root lint, typecheck, tests and build passed.
+- **Docs** 03-Contracts §1 and §4.1, 02-Data-Models (tokens table, migration 007), 07-TDD (CG-014, DISC-012, API-007, INT-007), 01-Conventions §2 migration list.
+
 ### 2026-12-11 · Codex · B20 fixed-stop scorecard handoff
 
 - Added the architecture, owner requests and frontend integration plan in `08-Stop-Loss-Scorecard.md`, the read-only inventory in `docs/examples/`, and shared response schema and JSON fixtures. Updated the contracts, test checklist and docs index.
 - STOPCARD-001 passed four fixture tests and one PostgreSQL inventory test. Lint, typechecking, 241 backend unit tests, 139 integration tests, 42 root tests and both builds passed with zero skips in an isolated checkout. The root build reported its existing filesystem tracing warning in `src/lib/ops/store.ts`.
 - The deployed inventory, new HTTP route and frontend integration are pending. The frontend can use the shared samples immediately. No new environment variables.
+
 
 ### 2026-12-11 · Claude (Code) · B19 wire the dashboard to the backend
 
@@ -198,15 +208,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, 217 unit tests, 101 PostgreSQL integration tests, and build passed with zero skips. The changed test passed strict TypeScript checking.
 - **Docs** Updated `05-Lifecycle.md` §2.7 and `07-TDD.md`. No new environment variables or blockers. B17 is next.
 
-### 2026-12-10 · Codex · B13 Daily proof
-
-- **Changed** `src/journal/{canonical,proof}.ts`, `src/db/repos/proofs.ts`, `migrations/003_proof_attempt_lifetime.sql`, the Memo helper, scheduler and startup wiring, proof API serialization, and `scripts/{proof-now,verify-proof}.ts`.
-- **Tests** PROOF-001 (1), PROOF-002 (2), PROOF-003 (1), PROOF-004 (2), and PROOF-005 (6) passed. Added scheduler timing and proof CLI config coverage. The verifier produced `MATCH` and `MISMATCH` with mocked API responses and the expected exit codes.
-- **Gates** Lint, typecheck, 217 unit tests, 99 PostgreSQL integration tests, build, and zero skips passed. The changed scripts and tests passed strict TypeScript checking.
-- **Docs** Updated the proof sections in `02-Data-Models.md`, `03-Contracts.md`, `05-Lifecycle.md`, `06-Strategies-and-Risk.md`, `07-TDD.md`, and the B13 prompt. No new environment variables. A live Memo submission is reserved for the owner's check.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B13 added the daily proof, its scheduler and the proof CLIs. PROOF-001–005 passed with 217 unit and 99 integration tests.
 - 2026-12-10 · Claude (chat) · Pre-deploy fixes after the first live paper trades: health status, `BOOK_RUN` regime fields and `new_pages` default 0. API-006, BOOK-011 and DISC-011 added; the owner's gates passed.
 - 2026-12-10 · Codex · B12 added the scheduler and paper E2E. MAIN-001, E2E-001, lint, typecheck and 210 unit tests passed. That session’s integration gate stopped during PostgreSQL setup before the build.
 

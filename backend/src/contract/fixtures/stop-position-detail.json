@@ -6,7 +6,8 @@
   "token": {
     "mint": "sample-mint-over",
     "symbol": "DEMO-OVER",
-    "name": "Sample token"
+    "name": "Sample token",
+    "image_url": null
   },
   "status": "closed",
   "qty": "1000",

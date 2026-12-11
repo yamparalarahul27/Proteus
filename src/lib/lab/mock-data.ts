@@ -83,6 +83,8 @@ export type ScreenToken = {
   freezeRevoked: boolean;
   gap: number;
   reasons: string[];
+  /** https logo from CoinGecko, when the backend has one. */
+  image?: string;
 };
 export const tokens: ScreenToken[] = [
   {
@@ -203,6 +205,8 @@ export type Position = {
   exitReason?: string;
   high: number;
   impact: number;
+  /** https logo from CoinGecko, when the backend has one. */
+  image?: string;
 };
 export const positions: Position[] = [
   {

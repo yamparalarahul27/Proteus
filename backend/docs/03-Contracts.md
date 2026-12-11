@@ -45,7 +45,7 @@ export interface BookDetail extends BookSummary {
 
 export interface Position {
   id: string; book_id: string; mode: Mode; wallet: string | null;
-  token: { mint: string; symbol: string; name: string };
+  token: { mint: string; symbol: string; name: string; image_url: string | null };
   status: 'open'|'closing'|'closed';
   qty: string;                                           // UI units
   entry_cost_usd: Usd; entry_price: Price;
@@ -59,10 +59,10 @@ export interface Fill { side: 'buy'|'sell'; usd_value: Usd; price_impact_pct: st
 export interface JournalEvent { seq: number; at: Iso; kind: string; book_id: string | null; position_id: string | null; payload: Record<string, unknown> }
 export interface PositionDetail extends Position { fills: Fill[]; events: JournalEvent[] }
 
-export interface ScreenRow { mint: string; symbol: string; passed: boolean; reasons: string[]; liquidity_usd: Usd; volume_24h_usd: Usd; pool_age_days: string; price_usd: Price }
+export interface ScreenRow { mint: string; symbol: string; image_url: string | null; passed: boolean; reasons: string[]; liquidity_usd: Usd; volume_24h_usd: Usd; pool_age_days: string; price_usd: Price }
 export interface Candle { ts: Iso; open: Price; high: Price; low: Price; close: Price; volume_usd: Usd }
 export interface TokenDetail {
-  mint: string; symbol: string; name: string; decimals: number | null;
+  mint: string; symbol: string; name: string; image_url: string | null; decimals: number | null;
   mint_authority_revoked: boolean | null; freeze_authority_revoked: boolean | null;
   pools: { address: string; dex: string; liquidity_usd: Usd; volume_24h_usd: Usd; price_usd: Price; created_at: Iso }[];
   screen: { run_at: Iso; passed: boolean; reasons: string[] } | null;
@@ -71,7 +71,7 @@ export interface TokenDetail {
 
 export interface Signal {
   id: string; book_id: string; wallet: string; side: 'buy'|'sell';
-  token: { mint: string; symbol: string }; position_id: string | null;
+  token: { mint: string; symbol: string; image_url: string | null }; position_id: string | null;
   notional_usd: Usd | null; reason: string; status: SignalStatus; reject_reason: string | null;
   created_at: Iso; expires_at: Iso;
 }
@@ -92,6 +92,8 @@ export type WsEvent =
   | { type: 'health.changed'; at: Iso; data: Health }
   | { type: 'proof.posted'; at: Iso; data: Proof };
 ```
+
+`image_url` on tokens (positions, screen rows, token details, signals) is the token's logo from CoinGecko: an https URL, or `null` when CoinGecko has none. It is display only. The field was added after the first release, so the zod schemas read a missing `image_url` as `null`; a newer dashboard still parses an older backend's replies. The backend always sends it.
 
 ## §2 REST API
 <a id="s2"></a>
@@ -204,7 +206,7 @@ Each client wraps responses with zod. A shape mismatch throws `ExternalDataError
 
 | Method | Endpoint | Fields we read |
 |---|---|---|
-| `trendingPools(page)` | `GET /onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=` | `data[].attributes.{address,name,pool_created_at,reserve_in_usd,base_token_price_usd,volume_usd.h24,price_change_percentage.h24}`, `data[].relationships.{base_token,quote_token,dex}.data.id`, `included[]` tokens `attributes.{address,symbol,name,decimals}` |
+| `trendingPools(page)` | `GET /onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=` | `data[].attributes.{address,name,pool_created_at,reserve_in_usd,base_token_price_usd,volume_usd.h24,price_change_percentage.h24}`, `data[].relationships.{base_token,quote_token,dex}.data.id`, `included[]` tokens `attributes.{address,symbol,name,decimals,image_url}` |
 | `newPools(page)` | `GET /onchain/networks/solana/new_pools?include=…&page=` | same |
 | `poolsMulti(addresses)` | `GET /onchain/networks/solana/pools/multi/{comma-addresses}?include=base_token,quote_token,dex` | same, up to 30 addresses per request |
 | `poolOhlcv(pool, 'day'\|'hour', limit)` | `GET /onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}?aggregate=1&limit=&currency=usd&token=base` | `data.attributes.ohlcv_list: [unix_s, o, h, l, c, volume_usd][]` (newest first: sort it) |
@@ -215,7 +217,7 @@ Relationship ids look like `solana_<address>`; strip the `solana_` prefix. Parse
 
 All three pool methods return `{ pools, skipped }`. The envelope requires a `data` array and accepts an omitted `included` array. A malformed envelope throws `ExternalDataError` and reports a health failure. A valid envelope reports a healthy source even when some or all pool rows are skipped. Pool or base-token IDs with an explicit non-Solana prefix are skipped. Each returned pool carries `pagePosition`, its 1-based position in the original response, so discovery can retain the ranks of pools that follow skipped rows. `poolsMulti` sums skipped rows across its responses.
 
-A pool needs a nonempty address, a base-token relationship and matching included token metadata, a positive USD price, nonnegative USD liquidity, and a valid creation timestamp. Missing, null, or malformed optional volume, price change, token decimals, pool name, quote token, or DEX produces `null` for that field. Smoke diagnostics show the failing data paths and safely printable values. The smoke command uses both trending pages and new pools to gather mint addresses, and prints the actual size of the `token_price` request. The follow-up live run accepted 20 new pools with zero skips and priced all 30 mints in one request.
+A pool needs a nonempty address, a base-token relationship and matching included token metadata, a positive USD price, nonnegative USD liquidity, and a valid creation timestamp. Missing, null, or malformed optional volume, price change, token decimals, pool name, quote token, or DEX produces `null` for that field. A token `image_url` is kept only when it is a well-formed `https:` URL of at most 2048 characters. Anything else, including CoinGecko's `missing.png` placeholder, becomes `null` and never skips the pool. Smoke diagnostics show the failing data paths and safely printable values. The smoke command uses both trending pages and new pools to gather mint addresses, and prints the actual size of the `token_price` request. The follow-up live run accepted 20 new pools with zero skips and priced all 30 mints in one request.
 
 ### §4.2 Jupiter Swap API v2 (B04)
 <a id="s4_2"></a>

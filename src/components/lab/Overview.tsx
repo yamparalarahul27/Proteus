@@ -22,7 +22,7 @@ import { GUIDE } from "./Guide";
 import { PositionRow } from "./Positions";
 import { ProofStreak, useProofs } from "./Proofs";
 import { CheckDots } from "./Screener";
-import { Change, EmptyState, Num, Page, Panel, Tag, useHydrated, useStored } from "./ui";
+import { Change, EmptyState, Num, Page, Panel, Tag, TokenMark, useHydrated, useStored } from "./ui";
 
 const utcRange = (start: string, end: string) => {
   const f = (at: string) =>
@@ -219,7 +219,10 @@ export function Overview() {
             {tokens.slice(0, 5).map((t, i) => (
               <li key={`${t.symbol}-${i}`}>
                 <Link href={`/screener?token=${encodeURIComponent(t.symbol)}`}>
-                  <strong>{t.symbol}</strong>
+                  <span className="lt-screen-token">
+                    <TokenMark symbol={t.symbol} image={t.image} size={24} />
+                    <strong>{t.symbol}</strong>
+                  </span>
                   <CheckDots token={t} />
                 </Link>
               </li>

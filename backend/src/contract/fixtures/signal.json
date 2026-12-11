@@ -5,7 +5,8 @@
   "side": "buy",
   "token": {
     "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6Jmikd5NopM1kpPB",
-    "symbol": "BONK"
+    "symbol": "BONK",
+    "image_url": null
   },
   "position_id": null,
   "notional_usd": "25.00",

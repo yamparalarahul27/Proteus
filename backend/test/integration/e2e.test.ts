@@ -31,6 +31,7 @@ function market(clock: FakeClock) {
     tokenSymbol: `PAPER${index}`,
     tokenName: `Paper test token ${index}`,
     tokenDecimals: 6,
+    tokenImageUrl: null,
     quoteMint: USDC_MINT,
     dex: 'test-dex',
     name: `Paper token ${index} / USDC`,

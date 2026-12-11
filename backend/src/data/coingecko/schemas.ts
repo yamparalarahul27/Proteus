@@ -36,8 +36,21 @@ export const includedTokenSchema = z.object({
     symbol: z.string(),
     name: z.string(),
     decimals: optionalValue,
+    image_url: optionalValue,
   }),
 });
+
+const MAX_IMAGE_URL_LENGTH = 2048;
+
+/** A token logo is kept only as a well-formed https URL; anything else is no image. */
+export function tokenImageUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !value || value.length > MAX_IMAGE_URL_LENGTH) return null;
+  try {
+    return new URL(value).protocol === 'https:' ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 export const poolNameSchema = z.string().nullish();
 export const poolMetricSchema = z.object({ h24: decimal.nullish() }).nullish();

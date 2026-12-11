@@ -8,6 +8,7 @@ export interface SignalRow extends Omit<Signal, 'token' | 'created_at' | 'expire
   token_mint: string;
   symbol: string;
   name: string;
+  image_url: string | null;
   decimals: number | null;
   created_at: Date;
   expires_at: Date;
@@ -25,7 +26,7 @@ export interface SignalRow extends Omit<Signal, 'token' | 'created_at' | 'expire
   kill_requested: boolean;
 }
 
-const joined = 'SELECT s.*, t.symbol, t.name, t.decimals FROM signals s JOIN tokens t ON t.mint = s.token_mint';
+const joined = 'SELECT s.*, t.symbol, t.name, t.image_url, t.decimals FROM signals s JOIN tokens t ON t.mint = s.token_mint';
 
 export async function readSignal(db: Queryable, id: string, lock = false) {
   const { rows: [row] } = await db.query<SignalRow>(
@@ -56,7 +57,7 @@ export async function submittedSignals(db: Queryable) {
 export function serializeSignal(row: SignalRow): Signal {
   return {
     id: row.id, book_id: row.book_id, wallet: row.wallet, side: row.side,
-    token: { mint: row.token_mint, symbol: row.symbol }, position_id: row.position_id,
+    token: { mint: row.token_mint, symbol: row.symbol, image_url: row.image_url }, position_id: row.position_id,
     notional_usd: row.notional_usd === null ? null : fmtUsd(row.notional_usd), reason: row.reason,
     status: row.status, reject_reason: row.reject_reason,
     created_at: row.created_at.toISOString(), expires_at: row.expires_at.toISOString(),

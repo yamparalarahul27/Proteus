@@ -103,12 +103,20 @@ async function prepare(id: string) {
   return response.json();
 }
 
+/**
+ * No transaction stays open while an external call runs. A concurrent request
+ * (ALERT-003 submits twice at once) can hold a short transaction of its own,
+ * so wait for it to finish. A transaction held open across this call could
+ * never finish while the call waits here, so it still fails.
+ */
 async function expectNoOpenTransaction() {
-  const { rows } = await db.query(`
-    SELECT count(*)::int AS count FROM pg_stat_activity
-    WHERE datname = current_database() AND state = 'idle in transaction'
-  `);
-  expect(rows).toEqual([{ count: 0 }]);
+  await vi.waitFor(async () => {
+    const { rows } = await db.query(`
+      SELECT count(*)::int AS count FROM pg_stat_activity
+      WHERE datname = current_database() AND state = 'idle in transaction'
+    `);
+    expect(rows).toEqual([{ count: 0 }]);
+  }, { timeout: 2_000, interval: 25 });
 }
 
 async function stored(id: string) {
@@ -332,4 +340,11 @@ it('ALERT-007 enforces the live-signal key across concurrent inserts and isolate
   expect(await walletSignals()).toEqual([]);
   expect(await walletSignals(eligible)).toHaveLength(1);
   expect((await db.query("SELECT kind FROM journal WHERE kind = 'SIGNAL_CREATED'")).rowCount).toBe(1);
+});
+
+it('API-007 wallet signals carry the token image_url', async () => {
+  const image = 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587';
+  await db.query('UPDATE tokens SET image_url = $1', [image]);
+  const signal = await buy();
+  expect(signal.token).toEqual({ mint: signal.token.mint, symbol: signal.token.symbol, image_url: image });
 });

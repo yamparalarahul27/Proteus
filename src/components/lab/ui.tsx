@@ -107,9 +107,10 @@ export function TokenMark({
   image?: string | null;
   size?: number;
 }) {
-  const [failed, setFailed] = useState(false);
+  // The URL that failed to load, so a new URL for the token gets a fresh try.
+  const [failed, setFailed] = useState<string | null>(null);
   const [bg, fg] = hueFor(symbol);
-  if (image && !failed)
+  if (image && failed !== image)
     return (
       // Token logos come from arbitrary hosts; next/image would need each one allow-listed.
       // eslint-disable-next-line @next/next/no-img-element
@@ -119,7 +120,10 @@ export function TokenMark({
         alt=""
         width={size}
         height={size}
-        onError={() => setFailed(true)}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(image)}
       />
     );
   return (

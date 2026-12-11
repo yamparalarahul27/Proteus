@@ -9,6 +9,7 @@ interface MarketFields {
 interface ScreenMarket extends MarketFields {
   mint: string;
   symbol: string;
+  image_url: string | null;
   passed: boolean;
   reasons: string[];
   pool_created_at: Date | null;
@@ -18,6 +19,7 @@ interface TokenRow {
   mint: string;
   symbol: string;
   name: string;
+  image_url: string | null;
   decimals: number | null;
   mint_authority: string | null;
   freeze_authority: string | null;
@@ -38,7 +40,7 @@ export function createMarketReads(db: Queryable) {
   return {
     async token(mint: string) {
       const { rows: [row] } = await db.query<TokenRow>(`
-        SELECT mint, symbol, name, decimals, mint_authority, freeze_authority, authority_checked_at, main_pool
+        SELECT mint, symbol, name, image_url, decimals, mint_authority, freeze_authority, authority_checked_at, main_pool
         FROM tokens WHERE mint = $1
       `, [mint]);
       return row ?? null;
@@ -70,7 +72,7 @@ export function createMarketReads(db: Queryable) {
 
     async screenRows(runId: string, passed: boolean | undefined) {
       const { rows } = await db.query<ScreenMarket>(`
-        SELECT t.mint, t.symbol, r.passed, r.reasons, p.pool_created_at,
+        SELECT t.mint, t.symbol, t.image_url, r.passed, r.reasons, p.pool_created_at,
           COALESCE(p.liquidity_usd, 0) AS liquidity_usd, COALESCE(p.volume_24h_usd, 0) AS volume_24h_usd,
           COALESCE(p.price_usd, 0) AS price_usd
         FROM screen_results r JOIN tokens t ON t.mint = r.token_mint

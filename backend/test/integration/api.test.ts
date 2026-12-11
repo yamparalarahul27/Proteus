@@ -212,3 +212,17 @@ it('API-006 reports degraded health when CoinGecko is stale or a source\'s lates
   await db.query("UPDATE source_health SET last_ok_at = $1 WHERE source = 'coingecko'", [new Date(now.getTime() - 600_001)]);
   expect(await status()).toBe('degraded');
 });
+
+it('API-007 screener rows, token details and positions carry the token image_url, or null', async () => {
+  const image = 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587';
+  await db.query('UPDATE tokens SET image_url = $1 WHERE mint = $2', [image, mint]);
+  const get = async <T>(path: string) => (await app.inject(`/api${path}`)).json<T>();
+
+  const screener = await get<{ rows: { mint: string; image_url?: unknown }[] }>('/screener');
+  expect(screener.rows.map((row) => [row.mint, row.image_url])).toEqual([[mint, image], ['no-pool-mint', null]]);
+  expect(await get(`/tokens/${mint}`)).toMatchObject({ image_url: image });
+  expect(await get('/tokens/no-pool-mint')).toMatchObject({ image_url: null });
+  const positions = await get<{ items: { token: unknown }[] }>('/positions');
+  expect(positions.items.map((item) => item.token)).toEqual([{ mint, symbol: 'BONK', name: 'Bonk', image_url: image }]);
+  expect(await get('/positions/paper-open')).toMatchObject({ token: { image_url: image } });
+});
