@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+!.env.prod.example
+node_modules
+dist
+coverage
+.reports
+*.keypair.json

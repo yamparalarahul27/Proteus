@@ -46,6 +46,7 @@ next-env.d.ts
 
 # Local workspace database (contains private team context)
 .data/
+node_modules/
 
 # Local browser verification artifacts (selected screenshots live in docs/evidence)
 /output/playwright/

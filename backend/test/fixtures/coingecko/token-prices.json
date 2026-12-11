@@ -1,0 +1,13 @@
+{
+  "data": {
+    "id": "solana",
+    "type": "simple_token_price",
+    "attributes": {
+      "token_prices": {
+        "So11111111111111111111111111111111111111112": "142.56789012345678901",
+        "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN": null,
+        "DezXAZ8z7PnrnRJjz3wXBoRgixCa6vNMENaqAFgSuhZp": 0.00001735
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "meta": { "err": null },
+    "transaction": {
+      "message": {
+        "instructions": [
+          {
+            "parsed": "Auto-Claim",
+            "program": "spl-memo",
+            "programId": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+            "stackHeight": null
+          },
+          { "data": "PcB3tF1KHa2Wg1BZnD451Q", "programId": "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m" }
+        ]
+      },
+      "signatures": ["36ejgi6nwcipQF7a7T99tdY9gAK1Tk1iZVkeFUpFDKYqgvKvqdhvD7B18vbTeyV8wCwyaHYXEf52ruCetBuxkPrj"]
+    },
+    "version": "legacy"
+  }
+}

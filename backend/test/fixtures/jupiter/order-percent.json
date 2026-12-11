@@ -1,0 +1,7 @@
+{
+  "requestId": "fixture-order-percent",
+  "inAmount": "25000000",
+  "outAmount": "120000000000",
+  "priceImpact": -0.12,
+  "transaction": null
+}

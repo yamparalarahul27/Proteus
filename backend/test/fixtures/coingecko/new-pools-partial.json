@@ -1,0 +1,71 @@
+{
+  "data": [
+    {
+      "type": "pool",
+      "attributes": {
+        "address": "fixture-new-one",
+        "name": "ONE / SOL",
+        "pool_created_at": "2026-12-09T11:48:57Z",
+        "reserve_in_usd": "616.8674",
+        "base_token_price_usd": "7.7681520904424694881297890422322918138243463819916337122733224e-7"
+      },
+      "relationships": {
+        "base_token": { "data": { "id": "solana_fixture-one", "type": "token" } },
+        "quote_token": { "data": { "id": "solana_fixture-sol", "type": "token" } },
+        "dex": { "data": { "id": "pump-fun", "type": "dex" } }
+      }
+    },
+    {
+      "type": "pool",
+      "attributes": {
+        "address": "fixture-missing-price",
+        "name": "ONE / SOL",
+        "pool_created_at": "2026-12-09T11:48:21Z",
+        "reserve_in_usd": "3224.7604",
+        "base_token_price_usd": null,
+        "volume_usd": { "h24": "156.789037402" }
+      },
+      "relationships": { "base_token": { "data": { "id": "solana_fixture-one", "type": "token" } } }
+    },
+    {
+      "type": "pool",
+      "attributes": {
+        "address": "fixture-missing-base",
+        "pool_created_at": "2026-12-09T11:47:31Z",
+        "reserve_in_usd": "187.9174",
+        "base_token_price_usd": "0.00000015847757529064558"
+      },
+      "relationships": { "base_token": { "data": null } }
+    },
+    {
+      "type": "pool",
+      "attributes": {
+        "address": "fixture-new-two",
+        "pool_created_at": "2026-12-09T11:46:53Z",
+        "reserve_in_usd": 1538.0165,
+        "base_token_price_usd": "0.00000177823741555199816182954196317606266374770697825371019170493414",
+        "volume_usd": { "h24": null },
+        "price_change_percentage": { "h24": "20.152" }
+      },
+      "relationships": { "base_token": { "data": { "id": "solana_fixture-two", "type": "token" } } }
+    }
+  ],
+  "included": [
+    {
+      "id": "solana_fixture-one",
+      "type": "token",
+      "attributes": { "address": "fixture-one", "symbol": "ONE", "name": "Fixture One" }
+    },
+    {
+      "id": "solana_fixture-two",
+      "type": "token",
+      "attributes": { "address": "fixture-two", "symbol": "TWO", "name": "Fixture Two", "decimals": 6 }
+    },
+    {
+      "id": "solana_fixture-sol",
+      "type": "token",
+      "attributes": { "address": "fixture-sol", "symbol": "SOL", "name": "Wrapped SOL", "decimals": 9 }
+    },
+    { "id": "pump-fun", "type": "dex", "attributes": { "name": "Pump.fun" } }
+  ]
+}
