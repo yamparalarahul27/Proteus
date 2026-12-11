@@ -6,6 +6,7 @@ import { FakeCoinGecko } from '../fakes/fake-coingecko.js';
 const start = new Date('2026-01-02T12:00:00Z');
 const pool: PoolRecord = {
   address: 'pool-fixture', tokenMint: 'mint-fixture', tokenSymbol: 'FIX', tokenName: 'Fixture', tokenDecimals: 6,
+  tokenImageUrl: null,
   quoteMint: 'quote-fixture', dex: 'dex-fixture', name: 'FIX / USD', liquidityUsd: d('100000'),
   volume24hUsd: d('75000'), priceUsd: d('1.23'), priceChange24hPct: null, poolCreatedAt: start,
 };

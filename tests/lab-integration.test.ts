@@ -464,3 +464,27 @@ test("INT-005 client code reads only the two public Lab variables", () => {
 // Compile-time check: the mappers return the existing frontend types.
 const _typed: (Position | null)[] = [mapPosition(positionDetail, [])];
 void _typed;
+
+test("INT-007 passes a token's https image_url to the token mark and drops anything else", () => {
+  const image =
+    "https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587";
+  const row = (image_url: string | null) => ({ ...screener.rows[0], image_url });
+  const position = (image_url: string | null) => ({
+    ...positionDetail,
+    token: { ...positionDetail.token, image_url },
+  });
+  assert.equal(mapScreenRow(row(image)).image, image);
+  assert.equal(mapPosition(position(image), [])?.image, image);
+  for (const bad of [
+    null,
+    "",
+    "missing.png",
+    "http://coin-images.coingecko.com/coins/images/1/large/a.png",
+    "javascript:alert(1)",
+    `https://coin-images.coingecko.com/${"a".repeat(2048)}.png`,
+  ]) {
+    const label = String(bad).slice(0, 40);
+    assert.equal("image" in mapScreenRow(row(bad)), false, label);
+    assert.equal("image" in mapPosition(position(bad), [])!, false, label);
+  }
+});

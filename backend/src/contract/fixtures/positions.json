@@ -8,7 +8,8 @@
       "token": {
         "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6Jmikd5NopM1kpPB",
         "symbol": "BONK",
-        "name": "Bonk"
+        "name": "Bonk",
+        "image_url": null
       },
       "status": "open",
       "qty": "1000000",

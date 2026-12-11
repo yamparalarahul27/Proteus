@@ -37,7 +37,7 @@ export interface BookDetail extends BookSummary {
 
 export interface Position {
   id: string; book_id: string; mode: Mode; wallet: string | null;
-  token: { mint: string; symbol: string; name: string };
+  token: { mint: string; symbol: string; name: string; image_url: string | null };   // image_url: https logo or null
   status: 'open'|'closing'|'closed';
   qty: string;                                           // UI units
   entry_cost_usd: Usd; entry_price: Price;
@@ -51,10 +51,10 @@ export interface Fill { side: 'buy'|'sell'; usd_value: Usd; price_impact_pct: st
 export interface JournalEvent { seq: number; at: Iso; kind: string; book_id: string | null; position_id: string | null; payload: Record<string, unknown> }
 export interface PositionDetail extends Position { fills: Fill[]; events: JournalEvent[] }
 
-export interface ScreenRow { mint: string; symbol: string; passed: boolean; reasons: string[]; liquidity_usd: Usd; volume_24h_usd: Usd; pool_age_days: string; price_usd: Price }
+export interface ScreenRow { mint: string; symbol: string; image_url: string | null; passed: boolean; reasons: string[]; liquidity_usd: Usd; volume_24h_usd: Usd; pool_age_days: string; price_usd: Price }
 export interface Candle { ts: Iso; open: Price; high: Price; low: Price; close: Price; volume_usd: Usd }
 export interface TokenDetail {
-  mint: string; symbol: string; name: string; decimals: number | null;
+  mint: string; symbol: string; name: string; image_url: string | null; decimals: number | null;
   mint_authority_revoked: boolean | null; freeze_authority_revoked: boolean | null;
   pools: { address: string; dex: string; liquidity_usd: Usd; volume_24h_usd: Usd; price_usd: Price; created_at: Iso }[];
   screen: { run_at: Iso; passed: boolean; reasons: string[] } | null;
@@ -63,7 +63,7 @@ export interface TokenDetail {
 
 export interface Signal {
   id: string; book_id: string; wallet: string; side: 'buy'|'sell';
-  token: { mint: string; symbol: string }; position_id: string | null;
+  token: { mint: string; symbol: string; image_url: string | null }; position_id: string | null;
   notional_usd: Usd | null; reason: string; status: SignalStatus; reject_reason: string | null;
   created_at: Iso; expires_at: Iso;
 }

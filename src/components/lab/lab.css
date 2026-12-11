@@ -1374,6 +1374,11 @@ a.lt-row:hover {
   padding: 7px 0;
   border-top: 1px solid var(--line-2);
 }
+.lt-screen-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .lt-checks {
   display: inline-flex;
   gap: 4px;

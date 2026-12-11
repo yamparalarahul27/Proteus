@@ -73,6 +73,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] Token icons: review the contract change (`image_url` on positions, screen rows, token details and signals). Migration 007 runs with the normal startup migration. Confirm DISC-012 and API-007 in CI or locally.
 - [ ] B17 VM cutover and public certificate check. Configure `.env.prod` with `API_DOMAIN`, the generated `POSTGRES_PASSWORD` and `ADMIN_TOKEN`, the production API credentials and `WEB_ORIGIN`. Keep auto mode off. Stop the laptop backend, restore its dump, and verify public `/api/health` before handing the API URL to Rahul.
 - [ ] B16 owner live check. Add the bot as a channel admin, configure the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and confirm the next paper fill appears. No new environment variables.
 - B15 has no new environment variables. Keep `AUTO_MODE_ENABLED=false` on the public server. Configure the existing `ADMIN_TOKEN` to use the admin routes. An operator-run auto environment also needs the existing `AUTO_WALLET_SECRET` and a funded burner.
@@ -84,6 +85,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- Token icons: the contract's `image_url` schemas read a missing field as `null` (`.nullable().default(null)`), so a newer dashboard still parses an older backend; the backend always sends it. Only `https:` URLs up to 2048 characters are kept, and a bad value never skips a pool. A token upsert keeps the stored URL when a response has none. INT-001 says the mappers keep the frontend types; INT-007 adds an optional `image` to `Position` and `ScreenToken`, present only with a usable URL, so INT-001's key checks still hold.
 - B19 maps positions with fees outside entry capital. The backend folds each fill's fee into `entry_price`, `entry_cost_usd` and `exit_price`, while the dashboard's `netPnl` subtracts `fees` itself. `api.ts` uses entry capital `entry_cost_usd − buy fee`, entry `cost ÷ qty` and a closed mark of `exit_price + sell fee ÷ qty`, so the dashboard PnL equals `pnl_usd` and `unrealized_pnl_usd` exactly.
 - B19 shows a dash for the screener's 24-hour change and price gap, which `ScreenRow` does not carry. The gap check passes or fails from the `PRICE_GAP` and `NO_PRICE` reasons. Token details are fetched only for passed rows (for names). Rejected rows show a shortened mint when no position names the token.
 - B19 reads the kill switch from `GET /api/health` and the impact cap from the first book's `risk`. With only `NEXT_PUBLIC_LAB_API_URL` set, the WebSocket URL defaults to that URL with `ws(s)://` and `/ws`.
@@ -127,6 +129,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-11 · Claude (Code) · Token icons (contract change at Rahul's request)
+
+- **Changed** `migrations/007_token_image.sql` (new), `src/data/coingecko/{schemas,pools}.ts`, `src/db/repos/{market,market-reads,position-reads,signals}.ts`, `src/api/routes/market.ts`, `src/positions/view.ts`, `src/execution/alert.ts`, `src/contract/{api,schemas}.ts` and 8 contract fixtures. Root: `src/lib/lab/{api,mock-data}.ts` and the Lab components. A cross-area change made at Rahul's request, for the backend owner to review.
+- **Tests** CG-014 (9 unit) passed; backend unit 246 of 246. INT-007 passed; root 43 of 43. DISC-012 and API-007 (3 integration tests) are written but not run here.
+- **Gates** Backend lint, typecheck, unit and build passed. Integration not run: no PostgreSQL on this machine, so the PR's CI `backend` job runs it. Root lint, typecheck, tests and build passed.
+- **Docs** 03-Contracts §1 and §4.1, 02-Data-Models (tokens table, migration 007), 07-TDD (CG-014, DISC-012, API-007, INT-007), 01-Conventions §2 migration list.
 
 ### 2026-12-11 · Claude (Code) · B19 wire the dashboard to the backend
 
@@ -191,15 +200,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Owner ran `npm --prefix backend run gates` with Docker up: all passed (lint, typecheck, unit, integration with zero skips, build).
 - **Docs** `02-Data-Models.md` §BOOK_RUN, `04-Config.md` and `CONFIG.md` (`new_pages`), `05-Lifecycle.md` §2.1, §2.4 and §5, `07-TDD.md` (BOOK-011, DISC-011, API-006).
 
-### 2026-12-10 · Codex · B12 main and paper E2E
-
-- **Changed** `src/main.ts`, `src/scheduler/scheduler.ts`, `test/unit/main/lifecycle.test.ts`, `test/integration/e2e.test.ts`, and this agreement.
-- **Tests** MAIN-001 passed all four unit cases. E2E-001 passed with 12 safe tokens, a 04:05 Calm Rise entry, a losing stop, ordered journal events, and one API trade.
-- **Gates** Lint, typecheck, and all 210 unit tests passed. The single gate run stopped at `test:integration` during PostgreSQL setup before reaching the build.
-- **Next** Verify `DATABASE_URL_TEST` for the gate and run the remaining checks through `scripts/gates.sh`. No new environment variables.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B12 added `main.ts` startup and shutdown and the paper E2E. MAIN-001 and E2E-001 passed with 210 unit tests; the gate stopped at PostgreSQL setup before the build.
 - 2026-12-10 · Codex · B11 added scorecards, the public read API, WebSocket and the shared contract. SCORE-001–002, API-001–005 and WS-001–002 passed with 199 unit and 87 integration tests and green root checks.
 - 2026-12-10 · Codex · B10 added paper fills and exits, passed PAPER-001–003 and POS-001–007, and passed backend and root gates with 197 unit and 78 integration tests.
 - 2026-12-09 · Codex · B09 review added entry freshness and scoped brake coverage. RISK-005/009–011 passed with 193 unit and 69 integration tests and green build gates.

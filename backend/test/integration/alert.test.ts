@@ -333,3 +333,10 @@ it('ALERT-007 enforces the live-signal key across concurrent inserts and isolate
   expect(await walletSignals(eligible)).toHaveLength(1);
   expect((await db.query("SELECT kind FROM journal WHERE kind = 'SIGNAL_CREATED'")).rowCount).toBe(1);
 });
+
+it('API-007 wallet signals carry the token image_url', async () => {
+  const image = 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587';
+  await db.query('UPDATE tokens SET image_url = $1', [image]);
+  const signal = await buy();
+  expect(signal.token).toEqual({ mint: signal.token.mint, symbol: signal.token.symbol, image_url: image });
+});

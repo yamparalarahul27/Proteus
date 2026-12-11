@@ -32,6 +32,7 @@ import {
   type SubmitResult,
   type WalletPosition,
 } from "@/lib/lab/wallet";
+import { tokenImage } from "@/lib/lab/api";
 import { useLab, useShell } from "./context";
 import {
   Change,
@@ -249,7 +250,7 @@ function Desk() {
                   <Tag tone={s.side === "buy" ? "positive" : "warning"} icon={s.side === "buy" ? ArrowDownLeftIcon : ArrowUpRightIcon}>
                     {s.side === "buy" ? "Buy" : "Sell"}
                   </Tag>
-                  <TokenName symbol={s.token.symbol} sub={bookName(s.book_id)} />
+                  <TokenName symbol={s.token.symbol} image={tokenImage(s.token.image_url)} sub={bookName(s.book_id)} />
                   <span className="lt-num-cell">
                     <Num>{s.notional_usd ? usd(Number(s.notional_usd)) : "Whole position"}</Num>
                     <small>{s.reason}</small>
@@ -319,7 +320,7 @@ function Desk() {
                 const pnl = Number(p.status === "closed" ? p.pnl_usd : p.unrealized_pnl_usd);
                 return (
                   <li key={p.id} className="lt-row lt-mine-row">
-                    <TokenName symbol={p.token.symbol} sub={names[p.token.symbol] ?? p.token.name} />
+                    <TokenName symbol={p.token.symbol} image={tokenImage(p.token.image_url)} sub={names[p.token.symbol] ?? p.token.name} />
                     <span className="lt-num-cell">
                       <Num>{price(Number(p.entry_price))}</Num>
                       <small>entry</small>
@@ -450,7 +451,7 @@ function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
   return (
     <div className="lt-review">
       <div className="lt-detail-hero">
-        <TokenName symbol={signal.token.symbol} sub={signal.reason} size={40} />
+        <TokenName symbol={signal.token.symbol} image={tokenImage(signal.token.image_url)} sub={signal.reason} size={40} />
         <Tag tone={signal.side === "buy" ? "positive" : "warning"}>{signal.side === "buy" ? "Buy" : "Sell"}</Tag>
       </div>
 

@@ -24,7 +24,7 @@ export function registerMarketRoutes(app: FastifyInstance, { db, clock }: ReadDe
     ]);
     const result = run ? await market.tokenScreen(token.mint, run.id) : null;
     return {
-      mint: token.mint, symbol: token.symbol, name: token.name, decimals: token.decimals,
+      mint: token.mint, symbol: token.symbol, name: token.name, image_url: token.image_url, decimals: token.decimals,
       mint_authority_revoked: token.authority_checked_at === null ? null : token.mint_authority === null,
       freeze_authority_revoked: token.authority_checked_at === null ? null : token.freeze_authority === null,
       pools: pools.map((pool) => ({
@@ -47,7 +47,7 @@ export function registerMarketRoutes(app: FastifyInstance, { db, clock }: ReadDe
     return {
       run_at: run.run_at.toISOString(),
       rows: rows.map((row) => ({
-        mint: row.mint, symbol: row.symbol, passed: row.passed, reasons: row.reasons,
+        mint: row.mint, symbol: row.symbol, image_url: row.image_url, passed: row.passed, reasons: row.reasons,
         liquidity_usd: fmtUsd(row.liquidity_usd), volume_24h_usd: fmtUsd(row.volume_24h_usd),
         price_usd: fmtPrice(row.price_usd),
         pool_age_days: fmtPrice(row.pool_created_at

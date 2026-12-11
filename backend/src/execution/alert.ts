@@ -164,7 +164,7 @@ export function createAlertExecution(deps: AlertDeps, execution = createSubmitte
     if (result.status === 'filled') {
       return { signal: serializeSignal(result.signal), position: serializePosition({
         ...result.position, token: { mint: row.token_mint, symbol: row.symbol,
-          name: row.name, decimals: row.prepared_decimals },
+          name: row.name, image_url: row.image_url, decimals: row.prepared_decimals },
       }) };
     }
 
