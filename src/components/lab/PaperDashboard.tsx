@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
+import {
+  Suspense,
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { BooksIcon } from "@phosphor-icons/react/dist/csr/Books";
@@ -16,29 +23,84 @@ import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import {
-  books,
-  positions,
-  tokens,
-  scorecard,
-  equityPoints,
-  drawdown,
-  bookFor,
+  scorecard as scorecardOf,
+  equityPoints as equityPointsOf,
+  drawdown as drawdownOf,
+  bookFor as bookIn,
   netPnl,
-  stopPrice,
-  closesAt,
+  stopPrice as stopPriceIn,
+  closesAt as closesAtIn,
   usd,
   signedUsd,
   pct,
   price,
   compact,
   timestamp,
-  DEMO_AT,
   type Book,
   type BookId,
   type Position,
   type ScreenToken,
 } from "@/lib/lab/mock-data";
+import { SCREEN_REASON_LABELS } from "@/lib/lab/api";
+import { statusLine, useLabData, type LabData } from "@/lib/lab/source";
 import "./paper-dashboard.css";
+
+const LabDataContext = createContext<LabData | null>(null);
+/** The dashboard's data (sample or live) with the fixture helpers bound to it. */
+function useLab() {
+  const data = useContext(LabDataContext)!;
+  const { books, positions, since } = data;
+  const end = data.asOf ?? since;
+  return {
+    ...data,
+    live: data.status !== "sample",
+    scorecard: (id?: BookId) => scorecardOf(id, positions, books),
+    equityPoints: (id?: BookId) =>
+      equityPointsOf(id, positions, books, since, end),
+    drawdown: (id?: BookId) => drawdownOf(id, positions, books, since, end),
+    bookFor: (id: BookId) => bookIn(id, books),
+    stopPrice: (p: Position) => stopPriceIn(p, books),
+    closesAt: (p: Position) => closesAtIn(p, books),
+  };
+}
+const utcClock = (at: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    hour12: false,
+  }).format(new Date(at));
+const utcParts = (at: string) => {
+  const d = new Date(at);
+  return {
+    day: String(d.getUTCDate()).padStart(2, "0"),
+    month: new Intl.DateTimeFormat("en-GB", {
+      month: "short",
+      timeZone: "UTC",
+    }).format(d),
+    year: d.getUTCFullYear(),
+  };
+};
+/** "01–07 Dec 2026" for a range inside one month. */
+function dateRange(start: string, end: string) {
+  const a = utcParts(start),
+    b = utcParts(end);
+  if (a.year !== b.year)
+    return `${a.day} ${a.month} ${a.year}–${b.day} ${b.month} ${b.year}`;
+  if (a.month !== b.month)
+    return `${a.day} ${a.month}–${b.day} ${b.month} ${b.year}`;
+  if (a.day !== b.day) return `${a.day}–${b.day} ${b.month} ${b.year}`;
+  return `${b.day} ${b.month} ${b.year}`;
+}
+/** UTC midnights for the chart axis, about four of them. */
+function dayTicks(start: number, end: number) {
+  const day = 86400000;
+  const step = Math.max(1, Math.ceil((end - start) / day / 4)) * day;
+  const ticks: string[] = [];
+  for (let t = Math.ceil(start / day) * day; t <= end; t += step)
+    ticks.push(new Date(t).toISOString());
+  return ticks.length ? ticks : [new Date(start).toISOString()];
+}
 
 export type LabView = "overview" | "books" | "positions" | "screener";
 const navigation = [
@@ -86,6 +148,7 @@ function Change({
   value: number;
   percent?: boolean;
 }) {
+  if (!Number.isFinite(value)) return <span className="lab-change">—</span>;
   return (
     <span className={`lab-change ${value < 0 ? "negative" : "positive"}`}>
       {percent ? pct(value) : signedUsd(value)}
@@ -140,8 +203,19 @@ function Empty({ reset }: { reset: () => void }) {
     </div>
   );
 }
+function Notice({ title, text }: { title: string; text: string }) {
+  return (
+    <section className="lab-panel">
+      <div className="lab-empty" role="alert">
+        <WarningCircleIcon size={28} aria-hidden />
+        <h3>{title}</h3>
+        <p>{text}</p>
+      </div>
+    </section>
+  );
+}
 function TokenName({ symbol }: { symbol: string }) {
-  const token = tokens.find((t) => t.symbol === symbol)!;
+  const { names } = useLab();
   return (
     <span className="lab-token">
       <span
@@ -152,7 +226,7 @@ function TokenName({ symbol }: { symbol: string }) {
       </span>
       <span>
         <strong>{symbol}</strong>
-        <small>{token.name}</small>
+        <small>{names[symbol]}</small>
       </span>
     </span>
   );
@@ -164,7 +238,11 @@ export function PaperDashboard({
   view: LabView;
   bookId?: BookId;
 }) {
-  return (
+  const data = useLabData();
+  const live = data.status !== "sample";
+  const status = statusLine(data);
+  const book = bookId && data.books.find((b) => b.id === bookId);
+  const page = (
     <div className="lab">
       <a className="lab-skip" href="#lab-main">
         Skip to content
@@ -221,50 +299,104 @@ export function PaperDashboard({
           </div>
         </aside>
         <main id="lab-main" className="lab-main" tabIndex={-1}>
-          <div className="lab-demo">
-            <span>
-              <FlaskIcon size={18} aria-hidden />
-              <strong>Interactive paper preview</strong>
+          {data.status === "error" ? (
+            // The status line is hidden below 1200px; this banner is not.
+            <div className="lab-demo" role="alert">
               <span>
-                Fictional tokens and simulated results. No live quotes or
-                trades.
+                <WarningCircleIcon size={18} aria-hidden />
+                <strong>Backend unreachable</strong>
+                <span>
+                  {data.asOf
+                    ? `Showing data from ${utcClock(data.asOf)} UTC. Retrying every 30 seconds.`
+                    : "Retrying every 30 seconds."}
+                </span>
               </span>
-            </span>
-            <span>FIXED SAMPLE · 07 DEC 2026</span>
-          </div>
+              <span>PAPER · LIVE DATA</span>
+            </div>
+          ) : live ? (
+            <div className="lab-demo">
+              <span>
+                <FlaskIcon size={18} aria-hidden />
+                <strong>Live paper workspace</strong>
+                <span>
+                  Live market data and simulated fills. No wallet signs and no
+                  trade is sent.
+                </span>
+              </span>
+              <span>PAPER · LIVE DATA</span>
+            </div>
+          ) : (
+            <div className="lab-demo">
+              <span>
+                <FlaskIcon size={18} aria-hidden />
+                <strong>Interactive paper preview</strong>
+                <span>
+                  Fictional tokens and simulated results. No live quotes or
+                  trades.
+                </span>
+              </span>
+              <span>FIXED SAMPLE · 07 DEC 2026</span>
+            </div>
+          )}
           <div className="lab-page-heading">
             <div>
               <span className="lab-eyebrow">
                 PAPER LAB / {bookId ? "BOOK DETAIL" : view.toUpperCase()}
               </span>
-              <h1>{bookId ? bookFor(bookId).name : titles[view][0]}</h1>
-              <p>{bookId ? bookFor(bookId).description : titles[view][1]}</p>
+              <h1>{bookId ? bookIn(bookId).name : titles[view][0]}</h1>
+              <p>{bookId ? bookIn(bookId).description : titles[view][1]}</p>
             </div>
             <div className="lab-asof">
-              <span className="status-dot pending-dot" />
-              Sample snapshot
-              <br />
-              <time dateTime={DEMO_AT}>07 Dec 2026 · 08:30 UTC</time>
+              <span className={`status-dot ${status.tone}-dot`} />
+              {status.label}
+              {status.detail && (
+                <>
+                  <br />
+                  <time dateTime={status.at}>{status.detail}</time>
+                </>
+              )}
             </div>
           </div>
-          <Suspense
-            fallback={
-              <div className="lab-loading" role="status">
-                Opening paper workspace…
-              </div>
-            }
-          >
-            {view === "overview" && <Overview />}
-            {view === "books" &&
-              (bookId ? <BookDetail book={bookFor(bookId)} /> : <Books />)}
-            {view === "positions" && <Positions />}
-            {view === "screener" && <Screener />}
-          </Suspense>
+          {data.status === "loading" ? (
+            <div className="lab-loading" role="status">
+              Loading live paper data…
+            </div>
+          ) : data.status === "error" && !data.asOf ? (
+            <Notice
+              title="Backend unreachable"
+              text="Live paper data could not be loaded. The page retries every 30 seconds."
+            />
+          ) : (
+            <Suspense
+              fallback={
+                <div className="lab-loading" role="status">
+                  Opening paper workspace…
+                </div>
+              }
+            >
+              {view === "overview" && <Overview />}
+              {view === "books" &&
+                (!bookId ? (
+                  <Books />
+                ) : book ? (
+                  <BookDetail book={book} />
+                ) : (
+                  <Notice
+                    title="Book not found"
+                    text="The backend does not list this book."
+                  />
+                ))}
+              {view === "positions" && <Positions />}
+              {view === "screener" && <Screener />}
+            </Suspense>
+          )}
           <footer className="lab-footer">
             <span>
               Data by CoinGecko API <span aria-hidden>↗</span>
               <small>
-                Preview uses local fixtures; CoinGecko is not queried.
+                {live
+                  ? "Market data from CoinGecko, quotes from Jupiter."
+                  : "Preview uses local fixtures; CoinGecko is not queried."}
               </small>
             </span>
             <span>
@@ -277,8 +409,10 @@ export function PaperDashboard({
       </div>
     </div>
   );
+  return <LabDataContext.Provider value={data}>{page}</LabDataContext.Provider>;
 }
 function Stats({ bookId }: { bookId?: BookId }) {
+  const { scorecard, drawdown } = useLab();
   const s = scorecard(bookId);
   return (
     <div className="lab-metrics">
@@ -311,7 +445,9 @@ function Stats({ bookId }: { bookId?: BookId }) {
   );
 }
 function Overview() {
+  const { books, scorecard, regime: r, live, since, asOf } = useLab();
   const s = scorecard();
+  const on = r.state === "RISK_ON";
   return (
     <>
       <Stats />
@@ -319,8 +455,8 @@ function Overview() {
         <section className="lab-panel">
           <SectionHead
             title="Paper equity"
-            note="01–07 Dec 2026 · all three books"
-            action={<Badge>7-day sample</Badge>}
+            note={`${dateRange(since, asOf ?? since)} · all three books`}
+            action={<Badge>{live ? "Paper" : "7-day sample"}</Badge>}
           />
           <EquityChart />
           <div className="lab-chart-foot">
@@ -328,35 +464,71 @@ function Overview() {
               <i className="lab-legend" />
               Equity after modeled fees
             </span>
-            <span>Open positions marked at sample price</span>
+            <span>
+              Open positions marked at {live ? "last" : "sample"} price
+            </span>
           </div>
         </section>
         <section className="lab-panel lab-regime">
           <SectionHead
             title="Market regime"
-            action={<Badge tone="positive">Risk on</Badge>}
+            action={
+              <Badge tone={on ? "positive" : "warning"}>
+                {on ? "Risk on" : "Risk off"}
+              </Badge>
+            }
           />
-          <h3>Conditions allow entries.</h3>
-          <p>Sample SOL trend and breadth pass the regime filter.</p>
+          <h3>
+            {on
+              ? "Conditions allow entries."
+              : r.state
+                ? "Strategy entries are paused."
+                : "No regime reading yet."}
+          </h3>
+          <p>
+            {!live
+              ? "Sample SOL trend and breadth pass the regime filter."
+              : on
+                ? "SOL trend and breadth pass the regime filter."
+                : r.state
+                  ? "SOL trend or breadth fails the regime filter."
+                  : "Strategy books treat a missing reading as risk off."}
+          </p>
           <dl>
             <div>
               <dt>SOL / 3-day average</dt>
-              <dd>$238.40 / $231.20</dd>
+              <dd>
+                {r.solPrice === null || r.sol3dAvg === null
+                  ? "—"
+                  : `${usd(r.solPrice)} / ${usd(r.sol3dAvg)}`}
+              </dd>
             </div>
             <div>
               <dt>Eligible tokens up in 24h</dt>
               <dd>
-                3 of 4 <span>· 75%</span>
+                {r.breadthUp === null || r.breadthPct === null ? (
+                  "—"
+                ) : (
+                  <>
+                    {r.breadthUp} of {r.breadthCount}{" "}
+                    <span>· {Number(r.breadthPct.toFixed(1))}%</span>
+                  </>
+                )}
               </dd>
             </div>
             <div>
               <dt>Entry price-impact cap</dt>
-              <dd>1.00%</dd>
+              <dd>
+                {r.impactCapPct === null
+                  ? "—"
+                  : `${r.impactCapPct.toFixed(2)}%`}
+              </dd>
             </div>
             <div>
               <dt>New-entry kill switch</dt>
               <dd>
-                Off <span>· sample state</span>
+                {r.killSwitch === null ? "—" : r.killSwitch ? "On" : "Off"}{" "}
+                <span>· {live ? "backend setting" : "sample state"}</span>
               </dd>
             </div>
           </dl>
@@ -398,11 +570,12 @@ function Overview() {
   );
 }
 function EquityChart({ bookId }: { bookId?: BookId }) {
+  const { equityPoints, live } = useLab();
   const points = equityPoints(bookId);
   const min = Math.min(...points.map((p) => p.value)) - 30;
   const max = Math.max(...points.map((p) => p.value)) + 30;
   const start = Date.parse(points[0].at),
-    end = Date.parse(DEMO_AT);
+    end = Math.max(Date.parse(points[points.length - 1].at), start + 86400000);
   const x = (at: string) =>
     72 + ((Date.parse(at) - start) / (end - start)) * 650;
   const y = (value: number) => 20 + ((max - value) / (max - min)) * 170;
@@ -415,7 +588,7 @@ function EquityChart({ bookId }: { bookId?: BookId }) {
       <svg
         viewBox="0 0 750 240"
         role="img"
-        aria-label="Sample paper equity at closed fills and the final open-position mark. Full values follow in an expandable table."
+        aria-label={`${live ? "Paper" : "Sample paper"} equity at closed fills and the final open-position mark. Full values follow in an expandable table.`}
       >
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
@@ -459,14 +632,9 @@ function EquityChart({ bookId }: { bookId?: BookId }) {
             <title>{`${timestamp(p.at)} UTC: ${usd(p.value)}`}</title>
           </circle>
         ))}
-        {[1, 3, 5, 7].map((day) => (
-          <text
-            key={day}
-            x={x(`2026-12-0${day}T00:00:00Z`)}
-            y="228"
-            textAnchor="middle"
-          >
-            Dec {String(day).padStart(2, "0")}
+        {dayTicks(start, end).map((at) => (
+          <text key={at} x={x(at)} y="228" textAnchor="middle">
+            {utcParts(at).month} {utcParts(at).day}
           </text>
         ))}
       </svg>
@@ -474,7 +642,9 @@ function EquityChart({ bookId }: { bookId?: BookId }) {
         <summary>View equity data</summary>
         <div className="lab-scroll">
           <table className="lab-table">
-            <caption className="lab-sr-only">Sample equity points</caption>
+            <caption className="lab-sr-only">
+              {live ? "Paper" : "Sample"} equity points
+            </caption>
             <thead>
               <tr>
                 <th scope="col">Time (UTC)</th>
@@ -496,6 +666,7 @@ function EquityChart({ bookId }: { bookId?: BookId }) {
   );
 }
 function BookCard({ book }: { book: Book }) {
+  const { scorecard } = useLab();
   const s = scorecard(book.id);
   return (
     <article className={`lab-book-card book-${book.id}`}>
@@ -542,14 +713,24 @@ function BookCard({ book }: { book: Book }) {
   );
 }
 function Books() {
+  const { books, scorecard, drawdown, live } = useLab();
   return (
     <>
       <div className="lab-info-strip">
         <BooksIcon size={20} aria-hidden />
-        <span>
-          <strong>Fixed recipes. A shared benchmark.</strong> All books start
-          with $5,000 in this sample. Rules are read-only in the paper preview.
-        </span>
+        {live ? (
+          <span>
+            <strong>Fixed recipes. A shared benchmark.</strong> All books start
+            with {usd(books[0]?.pot ?? 0, 0)} of paper capital. Rules are
+            read-only.
+          </span>
+        ) : (
+          <span>
+            <strong>Fixed recipes. A shared benchmark.</strong> All books start
+            with $5,000 in this sample. Rules are read-only in the paper
+            preview.
+          </span>
+        )}
       </div>
       <div className="lab-book-grid">
         {books.map((b) => (
@@ -611,11 +792,11 @@ function Books() {
                 },
                 {
                   label: "Regime filter",
-                  values: [
-                    "Risk on only",
-                    "Risk on only",
-                    "Bypassed (control)",
-                  ],
+                  values: books.map((b) =>
+                    b.id === "trending-control"
+                      ? "Bypassed (control)"
+                      : "Risk on only",
+                  ),
                 },
               ].map((row) => (
                 <tr key={row.label}>
@@ -628,17 +809,27 @@ function Books() {
             </tbody>
           </table>
         </div>
-        <p className="lab-panel-note">
-          ¹ Open marks subtract entry fees only; exit costs are not yet
-          incurred. Price impact is embedded in fixture fill prices. Drawdown
-          uses sparse sample equity points, not a continuous mark-to-market
-          series.
-        </p>
+        {live ? (
+          <p className="lab-panel-note">
+            ¹ Open marks subtract entry fees only; exit costs are not yet
+            incurred. Price impact is embedded in quoted fill prices. Drawdown
+            uses equity at closed trades, not a continuous mark-to-market
+            series.
+          </p>
+        ) : (
+          <p className="lab-panel-note">
+            ¹ Open marks subtract entry fees only; exit costs are not yet
+            incurred. Price impact is embedded in fixture fill prices. Drawdown
+            uses sparse sample equity points, not a continuous mark-to-market
+            series.
+          </p>
+        )}
       </section>
     </>
   );
 }
 function BookDetail({ book }: { book: Book }) {
+  const { scorecard, positions, regime, live, since, asOf } = useLab();
   const s = scorecard(book.id),
     benchmark = scorecard("trending-control");
   return (
@@ -652,7 +843,7 @@ function BookDetail({ book }: { book: Book }) {
         <section className="lab-panel">
           <SectionHead
             title="Book equity"
-            note="01–07 Dec 2026 · sample fills and final mark"
+            note={`${dateRange(since, asOf ?? since)} · ${live ? "paper fills and latest mark" : "sample fills and final mark"}`}
             action={<Badge>Paper</Badge>}
           />
           <EquityChart bookId={book.id} />
@@ -674,7 +865,10 @@ function BookDetail({ book }: { book: Book }) {
           <p>{book.exit}</p>
           <div className="lab-inline-note">
             <FlaskIcon size={18} aria-hidden />
-            <span>Sample results do not establish a strategy’s edge.</span>
+            <span>
+              {live ? "Paper" : "Sample"} results do not establish a strategy’s
+              edge.
+            </span>
           </div>
         </section>
       </div>
@@ -697,7 +891,7 @@ function BookDetail({ book }: { book: Book }) {
           <Metric
             label="Open slots"
             value={`${s.open.length} / ${book.maxSlots}`}
-            note="1% entry price-impact cap"
+            note={`${regime.impactCapPct ?? "—"}% entry price-impact cap`}
           />
           <Metric
             label="Daily loss brake"
@@ -745,6 +939,7 @@ function BookSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { books } = useLab();
   return (
     <label className="lab-select-label">
       Book
@@ -780,6 +975,7 @@ function Search({
   );
 }
 function Positions() {
+  const { books, positions, names, live } = useLab();
   const { params, set, reset } = useFilters();
   const status = params.get("status") === "closed" ? "closed" : "open";
   const book = books.some((b) => b.id === params.get("book"))
@@ -790,9 +986,7 @@ function Positions() {
     (p) =>
       Boolean(p.closedAt) === (status === "closed") &&
       (book === "all" || p.bookId === book) &&
-      `${p.symbol} ${tokens.find((t) => t.symbol === p.symbol)?.name}`
-        .toLowerCase()
-        .includes(q.toLowerCase()),
+      `${p.symbol} ${names[p.symbol]}`.toLowerCase().includes(q.toLowerCase()),
   );
   return (
     <>
@@ -846,10 +1040,17 @@ function Positions() {
       </section>
       <div className="lab-info-strip">
         <WarningCircleIcon size={20} aria-hidden />
-        <span>
-          These positions are fixtures. No Jupiter quotes, wallet signatures, or
-          on-chain fills are involved. Open PnL excludes future exit fees.
-        </span>
+        {live ? (
+          <span>
+            Paper fills use live Jupiter quotes. No wallet signs and no
+            transaction is sent. Open PnL excludes future exit fees.
+          </span>
+        ) : (
+          <span>
+            These positions are fixtures. No Jupiter quotes, wallet signatures,
+            or on-chain fills are involved. Open PnL excludes future exit fees.
+          </span>
+        )}
       </div>
     </>
   );
@@ -861,6 +1062,7 @@ function PositionTable({
   rows: Position[];
   compactView?: boolean;
 }) {
+  const { bookFor, stopPrice, closesAt, live } = useLab();
   return (
     <div className="lab-scroll">
       <table className="lab-table lab-positions-table">
@@ -962,13 +1164,21 @@ function PositionTable({
                         <dd>{usd(p.fees)}</dd>
                       </div>
                     </dl>
-                    <p>
-                      {p.closedAt
-                        ? `Exit: ${p.exitReason}.`
-                        : "Trailing threshold has not been reached."}{" "}
-                      Fixture fill price includes modeled impact. No transaction
-                      exists.
-                    </p>
+                    {live ? (
+                      <p>
+                        {p.closedAt ? `Exit: ${p.exitReason}. ` : ""}
+                        Paper fill priced from a Jupiter quote, including price
+                        impact. No transaction exists.
+                      </p>
+                    ) : (
+                      <p>
+                        {p.closedAt
+                          ? `Exit: ${p.exitReason}.`
+                          : "Trailing threshold has not been reached."}{" "}
+                        Fixture fill price includes modeled impact. No
+                        transaction exists.
+                      </p>
+                    )}
                   </div>
                 </details>
               </td>
@@ -980,7 +1190,9 @@ function PositionTable({
   );
 }
 function Screener() {
+  const { tokens, live, screenAt } = useLab();
   const { params, set, reset } = useFilters();
+  const passed = tokens.filter((t) => !t.reasons.length).length;
   const result = ["passed", "rejected"].includes(params.get("result") || "")
     ? params.get("result")!
     : "all";
@@ -996,16 +1208,22 @@ function Screener() {
     <>
       <div className="lab-screen-stats">
         <Metric
-          label="Sample universe"
-          value="8"
-          note="Fictional Solana tokens"
+          label={live ? "Screened universe" : "Sample universe"}
+          value={String(tokens.length)}
+          note={
+            live ? "Tokens in the latest screen" : "Fictional Solana tokens"
+          }
         />
         <Metric
           label="Passed screen"
-          value="4"
+          value={String(passed)}
           note="Eligible for strategy evaluation"
         />
-        <Metric label="Rejected" value="4" note="At least one failed check" />
+        <Metric
+          label="Rejected"
+          value={String(tokens.length - passed)}
+          note="At least one failed check"
+        />
         <Metric
           label="Screen thresholds"
           value="6 checks"
@@ -1025,7 +1243,13 @@ function Screener() {
                 : s === "passed"
                   ? "Passed"
                   : "Rejected"}
-              <span>{s === "all" ? 8 : 4}</span>
+              <span>
+                {s === "all"
+                  ? tokens.length
+                  : s === "passed"
+                    ? passed
+                    : tokens.length - passed}
+              </span>
             </button>
           ))}
         </div>
@@ -1034,8 +1258,8 @@ function Screener() {
       <section className="lab-panel">
         <SectionHead
           title="The screened universe"
-          note={`${rows.length} matches · sample screen at 08:30 UTC`}
-          action={<Badge>Fixed sample</Badge>}
+          note={`${rows.length} matches · ${!live ? "sample screen at 08:30 UTC" : screenAt ? `screen at ${utcClock(screenAt)} UTC` : "no screen run yet"}`}
+          action={<Badge>{live ? "Latest run" : "Fixed sample"}</Badge>}
         />
         {rows.length ? (
           <div className="lab-scroll">
@@ -1055,8 +1279,8 @@ function Screener() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((t) => (
-                  <tr key={t.symbol}>
+                {rows.map((t, i) => (
+                  <tr key={`${t.symbol}-${i}`}>
                     <td>
                       <TokenName symbol={t.symbol} />
                     </td>
@@ -1146,10 +1370,14 @@ function TokenChecks({
   token: ScreenToken;
   close: () => void;
 }) {
+  const { live } = useLab();
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus();
   }, [t.symbol]);
+  const unchecked = t.reasons.includes(SCREEN_REASON_LABELS.AUTHORITY_UNKNOWN);
+  const authority = (revoked: boolean) =>
+    revoked ? "Revoked" : unchecked ? "Unchecked" : "Active";
   const checks = [
     {
       label: "Pool liquidity",
@@ -1171,21 +1399,25 @@ function TokenChecks({
     },
     {
       label: "Mint authority",
-      value: t.mintRevoked ? "Revoked" : "Active",
+      value: authority(t.mintRevoked),
       rule: "Must be revoked",
       pass: t.mintRevoked,
     },
     {
       label: "Freeze authority",
-      value: t.freezeRevoked ? "Revoked" : "Active",
+      value: authority(t.freezeRevoked),
       rule: "Must be revoked",
       pass: t.freezeRevoked,
     },
     {
       label: "Price gap",
-      value: `${t.gap.toFixed(1)}%`,
+      // The live screener reports the gap only as a reason code.
+      value: Number.isFinite(t.gap) ? `${t.gap.toFixed(1)}%` : "—",
       rule: "No more than 2%",
-      pass: t.gap <= 2,
+      pass: Number.isFinite(t.gap)
+        ? t.gap <= 2
+        : !t.reasons.includes(SCREEN_REASON_LABELS.PRICE_GAP) &&
+          !t.reasons.includes(SCREEN_REASON_LABELS.NO_PRICE),
     },
   ];
   return (
@@ -1197,7 +1429,11 @@ function TokenChecks({
     >
       <SectionHead
         title={`${t.symbol} · screening checks`}
-        note="Sample checks only. This is a fictional token."
+        note={
+          live
+            ? "From the latest screen run."
+            : "Sample checks only. This is a fictional token."
+        }
         action={
           <button className="quiet-button" onClick={close}>
             Close checks

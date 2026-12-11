@@ -339,22 +339,28 @@ export const positions: Position[] = [
   },
 ];
 export const netPnl = (p: Position) => p.cost * (p.mark / p.entry - 1) - p.fees;
-export const bookFor = (id: BookId) => books.find((b) => b.id === id)!;
-export function stopPrice(p: Position) {
-  return p.entry * (1 - bookFor(p.bookId).stopPct / 100);
+// The helpers read the fixtures by default. Live data passes its own arrays.
+export const bookFor = (id: BookId, list: Book[] = books) =>
+  list.find((b) => b.id === id)!;
+export function stopPrice(p: Position, list: Book[] = books) {
+  return p.entry * (1 - bookFor(p.bookId, list).stopPct / 100);
 }
-export function closesAt(p: Position) {
+export function closesAt(p: Position, list: Book[] = books) {
   return new Date(
-    Date.parse(p.openedAt) + bookFor(p.bookId).holdDays * 86400000,
+    Date.parse(p.openedAt) + bookFor(p.bookId, list).holdDays * 86400000,
   ).toISOString();
 }
-export function scorecard(id?: BookId) {
-  const rows = positions.filter((p) => !id || p.bookId === id);
+export function scorecard(
+  id?: BookId,
+  all: Position[] = positions,
+  list: Book[] = books,
+) {
+  const rows = all.filter((p) => !id || p.bookId === id);
   const closed = rows.filter((p) => p.closedAt);
   const open = rows.filter((p) => !p.closedAt);
   const realized = closed.reduce((n, p) => n + netPnl(p), 0);
   const unrealized = open.reduce((n, p) => n + netPnl(p), 0);
-  const pot = id ? bookFor(id).pot : books.reduce((n, b) => n + b.pot, 0);
+  const pot = id ? bookFor(id, list).pot : list.reduce((n, b) => n + b.pot, 0);
   return {
     closed,
     open,
@@ -371,20 +377,32 @@ export function scorecard(id?: BookId) {
   };
 }
 /** Closed-fill equity with a final open-position mark; no invented intraday samples. */
-export function equityPoints(id?: BookId) {
-  const stats = scorecard(id);
+export function equityPoints(
+  id?: BookId,
+  all: Position[] = positions,
+  list: Book[] = books,
+  start = DEMO_START,
+  end = DEMO_AT,
+) {
+  const stats = scorecard(id, all, list);
   let equity = stats.pot;
   return [
-    { at: DEMO_START, value: equity },
+    { at: start, value: equity },
     ...[...stats.closed]
       .sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!))
       .map((p) => ({ at: p.closedAt!, value: (equity += netPnl(p)) })),
-    { at: DEMO_AT, value: stats.equity },
+    { at: end, value: stats.equity },
   ];
 }
-export function drawdown(id?: BookId) {
+export function drawdown(
+  id?: BookId,
+  all: Position[] = positions,
+  list: Book[] = books,
+  start = DEMO_START,
+  end = DEMO_AT,
+) {
   let peak = 0;
-  return equityPoints(id).reduce((worst, p) => {
+  return equityPoints(id, all, list, start, end).reduce((worst, p) => {
     peak = Math.max(peak, p.value);
     return Math.max(worst, ((peak - p.value) / peak) * 100);
   }, 0);
