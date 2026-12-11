@@ -1,0 +1,48 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import {
+  scorecard as scorecardOf,
+  equityPoints as equityPointsOf,
+  drawdown as drawdownOf,
+  bookFor as bookIn,
+  stopPrice as stopPriceIn,
+  closesAt as closesAtIn,
+  type BookId,
+  type Position,
+} from "@/lib/lab/mock-data";
+import type { LabData } from "@/lib/lab/source";
+
+export const LabDataContext = createContext<LabData | null>(null);
+
+/** The dashboard's data (sample or live) with the fixture helpers bound to it. */
+export function useLab() {
+  const data = useContext(LabDataContext);
+  if (!data) throw new Error("useLab needs <LabShell>");
+  const { books, positions, since } = data;
+  const end = data.asOf ?? since;
+  return {
+    ...data,
+    live: data.status !== "sample",
+    end,
+    scorecard: (id?: BookId) => scorecardOf(id, positions, books),
+    equityPoints: (id?: BookId) =>
+      equityPointsOf(id, positions, books, since, end),
+    drawdown: (id?: BookId) => drawdownOf(id, positions, books, since, end),
+    bookFor: (id: BookId) => bookIn(id, books),
+    stopPrice: (p: Position) => stopPriceIn(p, books),
+    closesAt: (p: Position) => closesAtIn(p, books),
+  };
+}
+export type Lab = ReturnType<typeof useLab>;
+
+/** Shell actions that views can call: open the guide or the wallet panel. */
+export type ShellActions = {
+  openGuide: (step?: number) => void;
+  openWallet: () => void;
+};
+export const ShellContext = createContext<ShellActions>({
+  openGuide: () => {},
+  openWallet: () => {},
+});
+export const useShell = () => useContext(ShellContext);

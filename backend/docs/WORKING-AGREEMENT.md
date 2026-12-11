@@ -11,7 +11,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Status** — Done. The production Compose stack runs private PostgreSQL 16, the non-root backend, and Caddy. DEP-001 and the local Compose cutover rehearsal passed.
 
-**Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. B19 also needs PR 27 merged. B18 final handoff follows in the run order.
+**Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. PR 27 is merged, and B19 (`feat/lab-live-data`) is in review with Rahul. B18 final handoff follows in the run order.
 
 ## Status by prompt
 
@@ -31,7 +31,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B11 Scorecard, API, WS, contract | done | 2026-12-10 | SCORE-001–002 (2 unit), API-001–005 and WS-001–002 (9 integration) | All 11 public routes, 24 fixtures, and backend and root checks passed |
 | B12 Scheduler, main, E2E | done | 2026-12-10 | SCHED-001–004 (7 unit), MAIN-001 (4 unit), E2E-001 (1 integration) | Merged. First live paper entries on 2026-12-10 (3 Trending Control fills, 2 `IMPACT_TOO_HIGH` rejects) |
 | B17 Deploy | done | 2026-12-10 | DEP-001 (1 Docker integration) | Local Compose HTTPS, admin block, WebSocket and PostgreSQL dump/restore passed |
-| B19 Wire the dashboard | not started | | | Needs PR 27 merged; Rahul reviews |
+| B19 Wire the dashboard | in progress | 2026-12-11 | INT-001–005 (10 root tests), INT-006 | PR open for Rahul's review. Live mode checked against a contract-fixture stand-in, not a real backend |
 | B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
 | B14 Auth + alert mode | done | 2026-12-10 | SIG-001, AUTH-002 (2 unit), AUTH-001/003/004 and ALERT-001–007 (21 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. |
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
@@ -79,10 +79,14 @@ The living status of the backend. Every agent reads this first and updates it la
 - B14 dashboard sign-in and signing UI remain with Rahul under B19. The wallet route and WS contract is in `03-Contracts.md` §2.2 and §3. Enable an alert book when testing the client. Existing Jupiter and Solana configuration covers live execution.
 - [ ] B13 owner live check. Configure the existing `PROOF_WALLET_SECRET` with a funded proof wallet, run `npm --prefix backend run proof:now` for yesterday, and use the Solscan link and `verify:proof` to confirm the result.
 - B11 added `src/contract/api.ts`, `schemas.ts`, and 24 JSON fixtures for Rahul to consume in B19. The wire types match `03-Contracts.md` §1.
-- [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
+- [x] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19. Merged 2026-12-11.
+- [ ] B19 Rahul reviews `feat/lab-live-data`. After the B17 cutover, set `NEXT_PUBLIC_LAB_API_URL` (and `NEXT_PUBLIC_LAB_WS_URL` if the WebSocket is not at the API URL's `/ws`) on the frontend host and rebuild, since Next.js inlines them at build time. Add the frontend origin to `WEB_ORIGIN`. Then check the live pages against the real backend.
 
 ## Decisions not covered by the docs
 
+- B19 maps positions with fees outside entry capital. The backend folds each fill's fee into `entry_price`, `entry_cost_usd` and `exit_price`, while the dashboard's `netPnl` subtracts `fees` itself. `api.ts` uses entry capital `entry_cost_usd − buy fee`, entry `cost ÷ qty` and a closed mark of `exit_price + sell fee ÷ qty`, so the dashboard PnL equals `pnl_usd` and `unrealized_pnl_usd` exactly.
+- B19 shows a dash for the screener's 24-hour change and price gap, which `ScreenRow` does not carry. The gap check passes or fails from the `PRICE_GAP` and `NO_PRICE` reasons. Token details are fetched only for passed rows (for names). Rejected rows show a shortened mint when no position names the token.
+- B19 reads the kill switch from `GET /api/health` and the impact cap from the first book's `risk`. With only `NEXT_PUBLIC_LAB_API_URL` set, the WebSocket URL defaults to that URL with `ws(s)://` and `/ws`.
 - B17 uses Ubuntu 24.04 in the runbook. The backend binds VM port 8080 on loopback for SSH forwarding. Caddy has a separate network from Postgres and returns 404 on admin paths over HTTP and HTTPS.
 - B16 uses a 12-character proof digest prefix and book display names. A zero-balance auto close journals `EXIT_FAILED` and keeps its position broadcast. Telegram SELL requires an executed fill.
 - B15 preserves B14 signal rows as alert rows in migration 006. Reconcile polls legacy submitted signals for a status. If they have no saved blockhash and RPC still finds no signature, they stay submitted for operator review.
@@ -123,6 +127,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-11 · Claude (Code) · B19 wire the dashboard to the backend
+
+- **Changed** Root `tsconfig.json` (`@lab-contract/*` alias), `.env.example`, `src/lib/lab/api.ts` and `source.ts` (new), `src/lib/lab/mock-data.ts` (helpers take the data arrays) and `src/components/lab/PaperDashboard.tsx`. No backend code changed.
+- **Tests** INT-001–005 passed in `tests/lab-integration.test.ts` (10 tests, contract fixtures). Root total 18 of 18.
+- **Gates** Root lint, typecheck, tests and build passed (INT-006). Backend gates not rerun: `backend/` code and the contract are unchanged.
+- **Docs** This file only. No Docker or PostgreSQL on the machine, so live mode was checked against a stand-in that serves schema-validated fixtures over REST and `/ws`.
 
 ### 2026-12-10 · Codex · B17 deployment
 
@@ -187,15 +198,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, and all 210 unit tests passed. The single gate run stopped at `test:integration` during PostgreSQL setup before reaching the build.
 - **Next** Verify `DATABASE_URL_TEST` for the gate and run the remaining checks through `scripts/gates.sh`. No new environment variables.
 
-### 2026-12-10 · Codex · B11 Scorecard, API and WebSocket
-
-- **Changed** `src/journal/scorecard.ts`, `src/api/`, market and position read repositories, position and regime serializers and publishers, recipe descriptions, and `src/contract/`. Added `@types/ws` for the existing Fastify WebSocket dependency.
-- **Tests** SCORE-001–002 passed in `test/unit/scorecard.test.ts` (2). API-001–005 passed in `test/integration/api.test.ts` (6). WS-001–002 passed in `test/integration/ws.test.ts` (3).
-- **Gates** Backend lint, typecheck, 199 unit tests, 87 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, all 8 tests, and build passed. Root build retained the existing Turbopack lockfile and filesystem tracing warnings.
-- **Docs** Updated `03-Contracts.md`, `05-Lifecycle.md`, and `06-Strategies-and-Risk.md` with B11 response and health behavior. B11 has no blockers or new environment variables. B12 is next.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B11 added scorecards, the public read API, WebSocket and the shared contract. SCORE-001–002, API-001–005 and WS-001–002 passed with 199 unit and 87 integration tests and green root checks.
 - 2026-12-10 · Codex · B10 added paper fills and exits, passed PAPER-001–003 and POS-001–007, and passed backend and root gates with 197 unit and 78 integration tests.
 - 2026-12-09 · Codex · B09 review added entry freshness and scoped brake coverage. RISK-005/009–011 passed with 193 unit and 69 integration tests and green build gates.
 - 2026-12-09 · Codex · B09 added Decimal sizing, scoped exposure and PnL, ordered checks and paper runner wiring. RISK-001–008 and gates passed with 188 unit and 67 integration tests.
