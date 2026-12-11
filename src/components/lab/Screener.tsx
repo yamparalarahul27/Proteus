@@ -14,12 +14,21 @@ import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { QuestionIcon } from "@phosphor-icons/react/dist/csr/Question";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { BinocularsIcon } from "@phosphor-icons/react/dist/csr/Binoculars";
-import { compact, price, usd, type ScreenToken } from "@/lib/lab/mock-data";
+import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
+import { DotsThreeCircleIcon } from "@phosphor-icons/react/dist/csr/DotsThreeCircle";
+import { shortMint } from "@/lib/lab/api";
+import { compact, price, type ScreenToken } from "@/lib/lab/mock-data";
 import {
   SCREEN_CHECKS,
   blockers,
   checkResults,
+  checkText,
+  findToken,
+  heldMints,
+  screenVerdict,
+  type BlockerKey,
   type CheckKey,
+  type ScreenVerdict,
 } from "@/lib/lab/plan";
 import { useLab } from "./context";
 import {
@@ -46,6 +55,12 @@ export const CHECK_ICONS: Record<CheckKey, Icon> = {
   freeze: SnowflakeIcon,
   price: ScalesIcon,
 };
+const BLOCKER_ICONS: Record<BlockerKey, Icon> = {
+  ...CHECK_ICONS,
+  excluded: ProhibitIcon,
+  unchecked: QuestionIcon,
+  other: DotsThreeCircleIcon,
+};
 
 const utcClock = (at: string) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -55,27 +70,36 @@ const utcClock = (at: string) =>
     hour12: false,
   }).format(new Date(at));
 
-function checkValue(t: ScreenToken, key: CheckKey) {
-  switch (key) {
-    case "liquidity":
-      return usd(t.liquidity, 0);
-    case "volume":
-      return usd(t.volume, 0);
-    case "age":
-      return `${t.age} ${t.age === 1 ? "day" : "days"}`;
-    case "mint":
-    case "freeze": {
-      const r = checkResults(t)[key];
-      return r === null ? "Unchecked" : r ? "Revoked" : "Active";
-    }
-    case "price":
-      return Number.isFinite(t.gap) ? `${t.gap.toFixed(1)}% gap` : checkResults(t).price ? "Within 2%" : "Too far apart";
-  }
+const RESULT_ICON: Record<ScreenVerdict["kind"], Icon> = {
+  passed: CheckIcon,
+  excluded: ProhibitIcon,
+  failed: XIcon,
+  unchecked: XIcon,
+  rejected: XIcon,
+};
+
+/** Passed, Excluded or Rejected, as the backend decided. */
+export function VerdictTag({ verdict }: { verdict: ScreenVerdict }) {
+  return (
+    <Tag tone={verdict.tone} icon={RESULT_ICON[verdict.kind]}>
+      {verdict.label}
+    </Tag>
+  );
 }
 
-/** Six small icons, one per check, coloured by result. */
+/**
+ * Six small icons, one per check, coloured by result. A token excluded by
+ * policy shows that instead, so its checks never read as a green pass.
+ */
 export function CheckDots({ token }: { token: ScreenToken }) {
   const results = checkResults(token);
+  if (screenVerdict(token).kind === "excluded")
+    return (
+      <span className="lt-checks lt-checks-excluded" role="img" aria-label="Excluded by policy">
+        <ProhibitIcon size={14} weight="bold" aria-hidden />
+        Excluded by policy
+      </span>
+    );
   return (
     <span className="lt-checks" role="list" aria-label="Safety checks">
       {SCREEN_CHECKS.map((c) => {
@@ -100,22 +124,23 @@ export function CheckDots({ token }: { token: ScreenToken }) {
 export function Screener() {
   const { tokens, live, screenAt, positions } = useLab();
   const { params, set, reset } = useQueryState();
-  const passed = tokens.filter((t) => !t.reasons.length);
+  const passed = tokens.filter((t) => t.passed);
   const result = ["passed", "rejected"].includes(params.get("result") || "") ? params.get("result")! : "all";
   const q = params.get("q") || "";
-  const selected = tokens.find((t) => t.symbol === params.get("token")) ?? null;
+  // Links name a token by mint: symbols repeat.
+  const selected = findToken(tokens, params.get("token"));
   const rows = tokens.filter(
     (t) =>
-      (result === "all" || (result === "passed" ? !t.reasons.length : t.reasons.length > 0)) &&
+      (result === "all" || (result === "passed") === t.passed) &&
       `${t.symbol} ${t.name}`.toLowerCase().includes(q.toLowerCase()),
   );
-  const held = new Set(positions.filter((p) => !p.closedAt).map((p) => p.symbol));
+  const held = heldMints(positions);
   const blocked = blockers(tokens);
   const max = Math.max(tokens.length, 1);
   const funnel = [
     { label: "Screened", count: tokens.length, note: "trending on CoinGecko" },
     { label: "Passed every check", count: passed.length, note: "eligible to buy" },
-    { label: "Held now", count: passed.filter((t) => held.has(t.symbol)).length, note: "in an open position" },
+    { label: "Held now", count: passed.filter((t) => held.has(t.mint)).length, note: "in an open position" },
   ];
 
   return (
@@ -147,12 +172,12 @@ export function Screener() {
         <Panel
           title="What blocks tokens"
           icon={ShieldWarningIcon}
-          hint="A token is rejected if it fails any check. Passing is an eligibility check, not a promise that a token is safe or sellable."
+          hint="A token is rejected if it fails any check, if a check can’t run, or if it is on the do-not-trade list. Passing is an eligibility check, not a promise that a token is safe or sellable."
         >
           {blocked.length ? (
             <ul className="lt-blockers">
               {blocked.map((b) => {
-                const BIcon = CHECK_ICONS[b.key];
+                const BIcon = BLOCKER_ICONS[b.key];
                 return (
                   <li key={b.key}>
                     <BIcon size={17} aria-hidden />
@@ -167,7 +192,7 @@ export function Screener() {
             </ul>
           ) : (
             <EmptyState icon={ShieldCheckIcon} title="Nothing blocked">
-              Every screened token passed all six checks.
+              Every screened token passed the screen.
             </EmptyState>
           )}
         </Panel>
@@ -213,39 +238,34 @@ export function Screener() {
               <span>Checks</span>
               <span>Result</span>
             </li>
-            {rows.map((t, i) => (
-              <li key={`${t.symbol}-${i}`}>
-                <button
-                  type="button"
-                  className="lt-row lt-token-row"
-                  onClick={() => set({ token: t.symbol })}
-                  aria-label={`${t.symbol} ${t.name}: ${t.reasons.length ? `rejected, ${t.reasons.join(", ")}` : "passed every check"}`}
-                >
-                  <TokenName symbol={t.symbol} image={t.image} name={t.name} />
-                  <span className="lt-num-cell">
-                    <Num>{price(t.price)}</Num>
-                    <small>
-                      <Change value={t.change} percent />
-                    </small>
-                  </span>
-                  <Num className="lt-hide-sm">{compact(t.liquidity)}</Num>
-                  <Num className="lt-hide-sm">{compact(t.volume)}</Num>
-                  <CheckDots token={t} />
-                  <span className="lt-result">
-                    {t.reasons.length ? (
-                      <Tag tone="negative" icon={XIcon}>
-                        Rejected
-                      </Tag>
-                    ) : (
-                      <Tag tone="positive" icon={CheckIcon}>
-                        Passed
-                      </Tag>
-                    )}
-                  </span>
-                  <CaretRightIcon size={16} className="lt-row-caret" aria-hidden />
-                </button>
-              </li>
-            ))}
+            {rows.map((t) => {
+              const verdict = screenVerdict(t);
+              return (
+                <li key={t.mint}>
+                  <button
+                    type="button"
+                    className="lt-row lt-token-row"
+                    onClick={() => set({ token: t.mint })}
+                    aria-label={`${t.symbol} ${t.name}: ${verdict.passed ? "passed every check" : `${verdict.label.toLowerCase()}, ${t.reasons.join(", ")}`}`}
+                  >
+                    <TokenName symbol={t.symbol} image={t.image} name={t.name} />
+                    <span className="lt-num-cell">
+                      <Num>{price(t.price)}</Num>
+                      <small>
+                        <Change value={t.change} percent />
+                      </small>
+                    </span>
+                    <Num className="lt-hide-sm">{compact(t.liquidity)}</Num>
+                    <Num className="lt-hide-sm">{compact(t.volume)}</Num>
+                    <CheckDots token={t} />
+                    <span className="lt-result">
+                      <VerdictTag verdict={verdict} />
+                    </span>
+                    <CaretRightIcon size={16} className="lt-row-caret" aria-hidden />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : tokens.length ? (
           <EmptyState
@@ -274,24 +294,37 @@ export function Screener() {
         title={selected ? `${selected.symbol} safety checks` : "Safety checks"}
         sub={live ? "From the latest screen run" : "Sample token, not a real asset"}
       >
-        {selected && <TokenDetail token={selected} />}
+        {selected && <TokenDetail token={selected} live={live} />}
       </SidePanel>
     </Page>
   );
 }
 
-function TokenDetail({ token: t }: { token: ScreenToken }) {
+const CALLOUT_ICON: Record<ScreenVerdict["kind"], Icon> = {
+  passed: ShieldCheckIcon,
+  excluded: ProhibitIcon,
+  failed: ShieldWarningIcon,
+  unchecked: QuestionIcon,
+  rejected: ShieldWarningIcon,
+};
+
+function TokenDetail({ token: t, live }: { token: ScreenToken; live: boolean }) {
   const results = checkResults(t);
-  const failed = SCREEN_CHECKS.filter((c) => results[c.key] === false).length;
+  const verdict = screenVerdict(t);
+  const CalloutIcon = CALLOUT_ICON[verdict.kind];
+  // Live tokens show their mint first, so two tokens with one symbol stay
+  // apart even when a long name is cut short.
+  const mint = shortMint(t.mint);
+  const sub = !live ? (
+    t.name
+  ) : (
+    <span title={t.mint}>{t.name === mint ? mint : `${mint} · ${t.name}`}</span>
+  );
   return (
     <div className="lt-detail">
       <div className="lt-detail-hero">
-        <TokenName symbol={t.symbol} image={t.image} sub={t.name} size={40} />
-        {t.reasons.length ? (
-          <Tag tone="negative" icon={XIcon}>Rejected</Tag>
-        ) : (
-          <Tag tone="positive" icon={CheckIcon}>Passed</Tag>
-        )}
+        <TokenName symbol={t.symbol} image={t.image} sub={sub} size={40} />
+        <VerdictTag verdict={verdict} />
       </div>
       <div className="lt-detail-pnl">
         <Num className="xl">{price(t.price)}</Num>
@@ -299,14 +332,19 @@ function TokenDetail({ token: t }: { token: ScreenToken }) {
           <Change value={t.change} percent /> in 24h
         </span>
       </div>
-      <p className={`lt-callout ${failed ? "negative" : "positive"}`}>
-        {failed ? <ShieldWarningIcon size={18} aria-hidden /> : <ShieldCheckIcon size={18} aria-hidden />}
-        <span>
-          {failed
-            ? `Failed ${failed} of 6 checks, so no strategy can buy it.`
-            : "Passed all 6 checks. Strategies may buy it if their entry rule is met."}
-        </span>
+      <p className={`lt-callout ${verdict.calloutTone}`}>
+        <CalloutIcon size={18} aria-hidden />
+        <span>{verdict.summary}</span>
       </p>
+      {!verdict.passed && t.reasons.length > 0 && (
+        <ul className="lt-reason-chips" aria-label="Reasons from the screen">
+          {t.reasons.map((r) => (
+            <li key={r}>
+              <Tag tone={verdict.tone}>{r}</Tag>
+            </li>
+          ))}
+        </ul>
+      )}
       <ul className="lt-check-list">
         {SCREEN_CHECKS.map((c) => {
           const CIcon = CHECK_ICONS[c.key];
@@ -320,7 +358,7 @@ function TokenDetail({ token: t }: { token: ScreenToken }) {
                 <strong>{c.label}</strong>
                 <small>{c.rule}</small>
               </span>
-              <span className="lt-num">{checkValue(t, c.key)}</span>
+              <span className="lt-num">{checkText(t, c.key)}</span>
               <span className="lt-check-state" aria-label={r === null ? "Not checked" : r ? "Passed" : "Failed"}>
                 {r === null ? (
                   <QuestionIcon size={16} weight="bold" aria-hidden />

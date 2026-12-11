@@ -13,10 +13,15 @@ import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { TerminalWindowIcon } from "@phosphor-icons/react/dist/csr/TerminalWindow";
 import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
+import { PaperPlaneTiltIcon } from "@phosphor-icons/react/dist/csr/PaperPlaneTilt";
+import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import {
   fetchProofRows,
   fetchProofs,
   labApiUrl,
+  proofClaim,
   proofDay,
   proofStatus,
   proofSummary,
@@ -73,6 +78,13 @@ export function useProofs() {
 
 const STATUS_ICON = {
   posted: SealCheckIcon,
+  pending: HourglassIcon,
+  failed: SealWarningIcon,
+} as const;
+
+/** Posting state as the API reports it. No seal or check: this page doesn't read the chain. */
+const POSTING_ICON = {
+  posted: PaperPlaneTiltIcon,
   pending: HourglassIcon,
   failed: SealWarningIcon,
 } as const;
@@ -286,36 +298,44 @@ function Verify({ proof, check, source }: { proof: Proof; check: Check; source: 
       </EmptyState>
     );
   const { ok, recomputed, expectedMemo, differences } = check.result;
+  const claim = proofClaim(proof, check.result);
+  const PostingIcon = POSTING_ICON[proof.status];
   return (
     <div className="lt-verify">
-      <div className={`lt-verdict ${ok ? "positive" : "negative"}`}>
-        {ok ? <SealCheckIcon size={30} weight="fill" aria-hidden /> : <SealWarningIcon size={30} weight="fill" aria-hidden />}
-        <div>
-          <strong>{ok ? "Match" : "Mismatch"}</strong>
-          <span>
-            {ok
-              ? `${recomputed.rowCount} journal ${recomputed.rowCount === 1 ? "row hashes" : "rows hash"} to the published SHA-256.`
-              : "The journal rows don’t reproduce this proof."}
-          </span>
+      <div className="lt-proof-facts">
+        <div className={`lt-proof-fact ${claim.hash.tone}`}>
+          {claim.hash.matches ? (
+            <CheckCircleIcon size={26} weight="fill" aria-hidden />
+          ) : (
+            <XCircleIcon size={26} weight="fill" aria-hidden />
+          )}
+          <div>
+            <strong>{claim.hash.label}</strong>
+            <span>{claim.hash.detail}</span>
+          </div>
+        </div>
+        <div className={`lt-proof-fact ${claim.posting.tone}`}>
+          <PostingIcon size={26} weight="fill" aria-hidden />
+          <div>
+            <strong>{claim.posting.label}</strong>
+            <span>{claim.posting.detail}</span>
+          </div>
         </div>
       </div>
       <ol className="lt-verify-steps">
-        <li className="ok">
-          <CheckIcon size={14} weight="bold" aria-hidden />
-          Fetched {recomputed.rowCount} public {recomputed.rowCount === 1 ? "row" : "rows"}{" "}
-            {recomputed.firstSeq !== null &&
-              (recomputed.firstSeq === recomputed.lastSeq
-                ? `(#${recomputed.firstSeq})`
-                : `(#${recomputed.firstSeq}–${recomputed.lastSeq})`)}
-        </li>
-        <li className={recomputed.sha256 === proof.sha256 ? "ok" : "bad"}>
-          {recomputed.sha256 === proof.sha256 ? <CheckIcon size={14} weight="bold" aria-hidden /> : <XIcon size={14} weight="bold" aria-hidden />}
-          Recomputed SHA-256 {recomputed.sha256 === proof.sha256 ? "matches" : "differs"}
-        </li>
-        <li className={proof.memo === expectedMemo ? "ok" : "bad"}>
-          {proof.memo === expectedMemo ? <CheckIcon size={14} weight="bold" aria-hidden /> : <XIcon size={14} weight="bold" aria-hidden />}
-          Memo text {proof.memo === expectedMemo ? "matches" : "differs"}
-        </li>
+        {claim.steps.map((step) => (
+          <li key={step.key} className={step.state}>
+            {step.state === "ok" ? (
+              <CheckIcon size={14} weight="bold" aria-hidden />
+            ) : step.state === "bad" ? (
+              <XIcon size={14} weight="bold" aria-hidden />
+            ) : (
+              <MinusIcon size={14} weight="bold" aria-hidden />
+            )}
+            <span className="lt-sr">{step.state === "ok" ? "Done: " : step.state === "bad" ? "Failed: " : "Not checked: "}</span>
+            {step.label}
+          </li>
+        ))}
       </ol>
       {!ok && (
         <ul className="lt-diffs">
@@ -329,7 +349,7 @@ function Verify({ proof, check, source }: { proof: Proof; check: Check; source: 
         <dd><code>{proof.sha256}</code></dd>
         <dt>Recomputed in your browser</dt>
         <dd><code>{recomputed.sha256}</code></dd>
-        <dt>{proof.explorer_url ? "Memo on Solana should read" : "Memo will read"}</dt>
+        <dt>{proof.status === "posted" ? "Memo on Solana should read" : "Memo will read"}</dt>
         <dd><code>{expectedMemo}</code></dd>
       </dl>
       {proof.explorer_url && (

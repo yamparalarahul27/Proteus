@@ -14,7 +14,7 @@ import { PowerIcon } from "@phosphor-icons/react/dist/csr/Power";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
 import { usd } from "@/lib/lab/mock-data";
-import { impactCost } from "@/lib/lab/plan";
+import { costBridge, impactCost } from "@/lib/lab/plan";
 import { proofDay, proofSummary, shortHash } from "@/lib/lab/proofs";
 import { Meter, Slots, Sparkline, Waterfall } from "./charts";
 import { useLab, useShell } from "./context";
@@ -35,14 +35,15 @@ export function Overview() {
   const { books, positions, tokens, regime: r, scorecard, equityPoints, since, end, live } = lab;
   const s = scorecard();
   const impact = impactCost(positions);
-  const before = s.net + s.fees + impact;
+  // Rounded to the cent as shown, so the bridge adds up to the headline.
+  const bridge = costBridge(s.net, [s.fees, impact]);
   const { openGuide } = useShell();
   const hydrated = useHydrated();
   const [guideCard, setGuideCard] = useStored("lab:guide-card");
   const { source } = useProofs();
   const proofs = proofSummary(source.proofs);
   const ranked = [...books].sort((a, b) => scorecard(b.id).net - scorecard(a.id).net);
-  const passed = tokens.filter((t) => !t.reasons.length);
+  const passed = tokens.filter((t) => t.passed);
   const open = s.open
     .slice()
     .sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt));
@@ -92,7 +93,7 @@ export function Overview() {
           className="span-2 lt-hero"
           title="Net result after costs"
           icon={ReceiptIcon}
-          hint="Paper results for all three strategies. Fees are charged on every fill. Price impact is estimated from each entry quote and is already inside the fill prices."
+          hint="Paper results for all three strategies. Fees are charged on every fill. Price impact is estimated from each entry quote and is already inside the fill prices. Amounts are rounded to the cent so the rows add up."
         >
           <div className="lt-hero-body">
             <div className="lt-hero-number">
@@ -116,11 +117,11 @@ export function Overview() {
               </dl>
             </div>
             <Waterfall
-              label={`Before costs ${usd(before)}, minus ${usd(s.fees)} fees and about ${usd(impact)} price impact, leaves ${usd(s.net)}`}
-              start={{ label: "Before costs", value: before }}
+              label={`Before costs ${usd(bridge.before)}, minus ${usd(bridge.costs[0])} fees and about ${usd(bridge.costs[1])} price impact, leaves ${usd(bridge.net)}`}
+              start={{ label: "Before costs", value: bridge.before }}
               costs={[
-                { label: "Fees", value: s.fees },
-                { label: "Price impact", value: impact },
+                { label: "Fees", value: bridge.costs[0] },
+                { label: "Price impact", value: bridge.costs[1] },
               ]}
             />
           </div>
@@ -211,14 +212,14 @@ export function Overview() {
           <div className="lt-screen-mini">
             <div>
               <Num className="xl">{passed.length}</Num>
-              <span>of {tokens.length} trending tokens passed all six checks</span>
+              <span>of {tokens.length} trending tokens passed the screen</span>
             </div>
             <Meter value={passed.length} max={Math.max(tokens.length, 1)} tone="positive" label="Share of tokens that passed" />
           </div>
           <ul className="lt-screen-list">
-            {tokens.slice(0, 5).map((t, i) => (
-              <li key={`${t.symbol}-${i}`}>
-                <Link href={`/screener?token=${encodeURIComponent(t.symbol)}`}>
+            {tokens.slice(0, 5).map((t) => (
+              <li key={t.mint}>
+                <Link href={`/screener?token=${encodeURIComponent(t.mint)}`}>
                   <span className="lt-screen-token">
                     <TokenMark symbol={t.symbol} image={t.image} size={24} />
                     <strong>{t.symbol}</strong>
