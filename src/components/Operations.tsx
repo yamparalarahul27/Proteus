@@ -156,7 +156,7 @@ export function Operations() {
     <div className="ops-shell">
       <header className="app-header">
         <div className="ops-header">
-          <Link className="wordmark" href="/">
+          <Link className="wordmark" href="/operations">
             <Image src="/brand/tokenedge.svg" width="23" height="23" alt="" />
             <span>Proteus</span>
           </Link>
@@ -194,7 +194,7 @@ export function Operations() {
                 Use at least 12 characters in your server environment, restart,
                 then sign in as Owner.
               </p>
-              <Link className="quiet-button" href="/">
+              <Link className="quiet-button" href="/operations">
                 Check configuration
               </Link>
             </>

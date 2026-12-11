@@ -15,7 +15,7 @@ export default async function PublishedReport({
   const project = state.projects.find((p) => p.id === report.projectId);
   return (
     <main className="published-report">
-      <Link className="wordmark" href="/">
+      <Link className="wordmark" href="/operations">
         Proteus
       </Link>
       <p className="ops-muted">

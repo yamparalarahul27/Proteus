@@ -6,11 +6,14 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
-  title: "Proteus · Market operations",
-  description: "Solana market operations, evidence-backed investigations, and team reporting with your own AI tools.",
+  title: "Long-Tail Lab · Paper workspace",
+  description:
+    "Explore Solana strategy books, paper positions, and token screening in a clearly labeled simulated dashboard.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body>{children}</body>
