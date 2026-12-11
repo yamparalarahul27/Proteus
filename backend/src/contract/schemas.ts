@@ -141,3 +141,71 @@ export const positionsResponseSchema = pageSchema(positionSchema) satisfies z.Zo
 export const screenerResponseSchema = z.strictObject({ run_at: isoSchema.nullable(), rows: z.array(screenRowSchema) });
 export const journalResponseSchema = z.array(journalEventSchema);
 export const proofsResponseSchema = z.array(proofSchema);
+
+const stopCaseBase = z.strictObject({
+  position_id: z.string(),
+  token: z.strictObject({ mint: z.string(), symbol: z.string() }),
+  entry_cost_usd: usdSchema,
+  stop_price: priceSchema,
+  retry_count: count,
+});
+
+const stopEvidence = z.strictObject({
+  qty: z.string().regex(/^\d+(?:\.\d+)?$/),
+  planned_exit_fee_usd: usdSchema,
+  planned_loss_usd: usdSchema,
+  triggered_at: isoSchema,
+  trigger_price: priceSchema,
+  trigger_seq: z.int().positive(),
+});
+
+const resolvedStop = stopCaseBase.extend({
+  ...stopEvidence.shape,
+  outcome: z.strictObject({
+    state: z.literal('resolved'),
+    quote_out_raw: z.string().regex(/^\d+$/),
+    exit_fee_usd: usdSchema,
+    net_proceeds_usd: usdSchema,
+    paper_loss_usd: usdSchema,
+    shortfall_usd: usdSchema,
+    shortfall_pct_of_entry: decimalSchema,
+    within_budget: z.boolean(),
+    recorded_at: isoSchema,
+    elapsed_ms: count,
+    fill_seq: z.int().positive(),
+  }),
+});
+
+const stopCaseSchema = z.union([
+  resolvedStop,
+  stopCaseBase.extend({
+    qty: stopEvidence.shape.qty.nullable(),
+    planned_exit_fee_usd: usdSchema.nullable(),
+    planned_loss_usd: usdSchema.nullable(),
+    triggered_at: isoSchema.nullable(),
+    trigger_price: priceSchema.nullable(),
+    trigger_seq: stopEvidence.shape.trigger_seq.nullable(),
+    outcome: z.strictObject({ state: z.enum(['unresolved', 'incomplete']) }),
+  }),
+]);
+
+/** Planned response for GET /api/books/:id/stop-scorecard. */
+export const stopScorecardSchema = z.strictObject({
+  method: z.literal('paper-fixed-stop-v1'),
+  book_id: z.string(),
+  as_of: isoSchema,
+  first_trigger_at: isoSchema.nullable(),
+  summary: z.strictObject({
+    triggered: count,
+    closed: count,
+    unresolved: count,
+    within_budget: count,
+    over_budget: count,
+    incomplete: count,
+    worst_over_budget: resolvedStop.refine(row => !row.outcome.within_budget).nullable(),
+  }),
+  cases: pageSchema(stopCaseSchema),
+});
+
+export type StopScorecard = z.infer<typeof stopScorecardSchema>;
+export type StopCase = StopScorecard['cases']['items'][number];

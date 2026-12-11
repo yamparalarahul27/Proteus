@@ -14,6 +14,7 @@ This folder (`backend/docs/`) is the backend spec, one Codex prompt per build st
 | `05-Lifecycle.md` | Startup, scheduler, every job step by step, alert and auto flows |
 | `06-Strategies-and-Risk.md` | Screen, regime, three recipes, sizing, risk checks, exits, scorecard, proof hash (same rules Rahul's dashboard describes) |
 | `07-TDD.md` | Test checklist: every ID a prompt must make pass |
+| [08-Stop-Loss-Scorecard.md](08-Stop-Loss-Scorecard.md) | B20 backend and frontend handoff, deployed-data inventory, scoring method and sample responses |
 | `prompts/B00…B19` | One Codex session each, in the order below |
 | `WORKING-AGREEMENT.md` | Current goal, what's done, what's next, blockers, session log. Updated by every agent at the end of every session. |
 

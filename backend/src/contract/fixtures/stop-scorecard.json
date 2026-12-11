@@ -1,0 +1,146 @@
+{
+  "method": "paper-fixed-stop-v1",
+  "book_id": "trending-control",
+  "as_of": "2026-12-11T00:05:00.000Z",
+  "first_trigger_at": "2026-12-10T23:56:00.000Z",
+  "summary": {
+    "triggered": 4,
+    "closed": 3,
+    "unresolved": 1,
+    "within_budget": 1,
+    "over_budget": 1,
+    "incomplete": 1,
+    "worst_over_budget": {
+      "position_id": "pos_sample_stop_over",
+      "token": {
+        "mint": "sample-mint-over",
+        "symbol": "DEMO-OVER"
+      },
+      "qty": "1000",
+      "entry_cost_usd": "100.00",
+      "stop_price": "0.09",
+      "planned_exit_fee_usd": "0.01",
+      "planned_loss_usd": "10.01",
+      "triggered_at": "2026-12-10T23:59:52.000Z",
+      "trigger_price": "0.088",
+      "trigger_seq": 501,
+      "retry_count": 1,
+      "outcome": {
+        "state": "resolved",
+        "quote_out_raw": "87000000",
+        "exit_fee_usd": "0.02",
+        "net_proceeds_usd": "86.98",
+        "paper_loss_usd": "13.02",
+        "shortfall_usd": "3.01",
+        "shortfall_pct_of_entry": "3.01",
+        "within_budget": false,
+        "recorded_at": "2026-12-11T00:00:25.000Z",
+        "elapsed_ms": 33000,
+        "fill_seq": 503
+      }
+    }
+  },
+  "cases": {
+    "items": [
+      {
+        "position_id": "pos_sample_stop_over",
+        "token": {
+          "mint": "sample-mint-over",
+          "symbol": "DEMO-OVER"
+        },
+        "qty": "1000",
+        "entry_cost_usd": "100.00",
+        "stop_price": "0.09",
+        "planned_exit_fee_usd": "0.01",
+        "planned_loss_usd": "10.01",
+        "triggered_at": "2026-12-10T23:59:52.000Z",
+        "trigger_price": "0.088",
+        "trigger_seq": 501,
+        "retry_count": 1,
+        "outcome": {
+          "state": "resolved",
+          "quote_out_raw": "87000000",
+          "exit_fee_usd": "0.02",
+          "net_proceeds_usd": "86.98",
+          "paper_loss_usd": "13.02",
+          "shortfall_usd": "3.01",
+          "shortfall_pct_of_entry": "3.01",
+          "within_budget": false,
+          "recorded_at": "2026-12-11T00:00:25.000Z",
+          "elapsed_ms": 33000,
+          "fill_seq": 503
+        }
+      },
+      {
+        "position_id": "pos_sample_stop_pending",
+        "token": {
+          "mint": "sample-mint-pending",
+          "symbol": "DEMO-PENDING"
+        },
+        "qty": "50",
+        "entry_cost_usd": "100.00",
+        "stop_price": "1.8",
+        "planned_exit_fee_usd": "0.01",
+        "planned_loss_usd": "10.01",
+        "triggered_at": "2026-12-10T23:58:00.000Z",
+        "trigger_price": "1.79",
+        "trigger_seq": 498,
+        "retry_count": 2,
+        "outcome": {
+          "state": "unresolved"
+        }
+      },
+      {
+        "position_id": "pos_sample_stop_legacy",
+        "token": {
+          "mint": "sample-mint-legacy",
+          "symbol": "DEMO-LEGACY"
+        },
+        "qty": "100",
+        "entry_cost_usd": "100.00",
+        "stop_price": "0.9",
+        "planned_exit_fee_usd": null,
+        "planned_loss_usd": null,
+        "triggered_at": "2026-12-10T23:57:00.000Z",
+        "trigger_price": "0.89",
+        "trigger_seq": 495,
+        "retry_count": 0,
+        "outcome": {
+          "state": "incomplete"
+        }
+      },
+      {
+        "position_id": "pos_sample_stop_within",
+        "token": {
+          "mint": "sample-mint-within",
+          "symbol": "DEMO-WITHIN"
+        },
+        "qty": "100",
+        "entry_cost_usd": "50.00",
+        "stop_price": "0.45",
+        "planned_exit_fee_usd": "0.01",
+        "planned_loss_usd": "5.01",
+        "triggered_at": "2026-12-10T23:56:00.000Z",
+        "trigger_price": "0.449",
+        "trigger_seq": 490,
+        "retry_count": 0,
+        "outcome": {
+          "state": "resolved",
+          "quote_out_raw": "45200000",
+          "exit_fee_usd": "0.01",
+          "net_proceeds_usd": "45.19",
+          "paper_loss_usd": "4.81",
+          "shortfall_usd": "-0.20",
+          "shortfall_pct_of_entry": "-0.40",
+          "within_budget": true,
+          "recorded_at": "2026-12-10T23:56:02.000Z",
+          "elapsed_ms": 2000,
+          "fill_seq": 491
+        }
+      }
+    ],
+    "total": 4,
+    "limit": 50,
+    "offset": 0
+  }
+}

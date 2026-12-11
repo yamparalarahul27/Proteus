@@ -13,6 +13,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. PR 27 is merged, and B19 (`feat/lab-live-data`) is in review with Rahul. B18 final handoff follows in the run order.
 
+**B20 scorecard handoff** — The [implementation plan](08-Stop-Loss-Scorecard.md), shared schema and fixtures are ready. The backend owner runs the inventory on the deployed Lab, then implements STOPCARD-002–004. Rahul can start the strategy panel against the fixtures now and verify STOPCARD-005.
+
 ## Status by prompt
 
 | Prompt | Status | Date | Tests passing | Notes |
@@ -37,6 +39,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
 | B16 Telegram | done | 2026-12-10 | TG-001–008 (8 unit), TG-009 (1 integration) | Public-only, post-commit delivery and green gates |
 | B18 Final handoff | not started | | | |
+| B20 Fixed-stop scorecard | in progress | 2026-12-11 | STOPCARD-001 | Architecture, shared response contract, public sample timeline and inventory delivered. HTTP reader and dashboard panel pending. |
 
 ## Completed goals
 
@@ -73,6 +76,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] B20 backend owner runs the [inventory SQL](examples/stop-scorecard-inventory.sql) against the deployed database and returns per-book counts, the verified API base URL and an example public stop if available. See the [handoff](08-Stop-Loss-Scorecard.md) for the command and delivery order.
+
 - [ ] B17 VM cutover and public certificate check. Configure `.env.prod` with `API_DOMAIN`, the generated `POSTGRES_PASSWORD` and `ADMIN_TOKEN`, the production API credentials and `WEB_ORIGIN`. Keep auto mode off. Stop the laptop backend, restore its dump, and verify public `/api/health` before handing the API URL to Rahul.
 - [ ] B16 owner live check. Add the bot as a channel admin, configure the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and confirm the next paper fill appears. No new environment variables.
 - B15 has no new environment variables. Keep `AUTO_MODE_ENABLED=false` on the public server. Configure the existing `ADMIN_TOKEN` to use the admin routes. An operator-run auto environment also needs the existing `AUTO_WALLET_SECRET` and a funded burner.
@@ -83,6 +88,8 @@ The living status of the backend. Every agent reads this first and updates it la
 - [ ] B19 Rahul reviews `feat/lab-live-data`. After the B17 cutover, set `NEXT_PUBLIC_LAB_API_URL` (and `NEXT_PUBLIC_LAB_WS_URL` if the WebSocket is not at the API URL's `/ws`) on the frontend host and rebuild, since Next.js inlines them at build time. Add the frontend origin to `WEB_ORIGIN`. Then check the live pages against the real backend.
 
 ## Decisions not covered by the docs
+
+- B20 uses the buy fill’s recorded modeled fee to estimate the exit fee known at entry. The actual paper exit uses the recorded sell fee. The backend grades against the position’s stored fixed stop before rounding.
 
 - B19 maps positions with fees outside entry capital. The backend folds each fill's fee into `entry_price`, `entry_cost_usd` and `exit_price`, while the dashboard's `netPnl` subtracts `fees` itself. `api.ts` uses entry capital `entry_cost_usd − buy fee`, entry `cost ÷ qty` and a closed mark of `exit_price + sell fee ÷ qty`, so the dashboard PnL equals `pnl_usd` and `unrealized_pnl_usd` exactly.
 - B19 shows a dash for the screener's 24-hour change and price gap, which `ScreenRow` does not carry. The gap check passes or fails from the `PRICE_GAP` and `NO_PRICE` reasons. Token details are fetched only for passed rows (for names). Rejected rows show a shortened mint when no position names the token.
@@ -127,6 +134,12 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-11 · Codex · B20 fixed-stop scorecard handoff
+
+- Added the architecture, owner requests and frontend integration plan in `08-Stop-Loss-Scorecard.md`, the read-only inventory in `docs/examples/`, and shared response schema and JSON fixtures. Updated the contracts, test checklist and docs index.
+- STOPCARD-001 passed four fixture tests and one PostgreSQL inventory test. Lint, typechecking, 241 backend unit tests, 139 integration tests, 42 root tests and both builds passed with zero skips in an isolated checkout. The root build reported its existing filesystem tracing warning in `src/lib/ops/store.ts`.
+- The deployed inventory, new HTTP route and frontend integration are pending. The frontend can use the shared samples immediately. No new environment variables.
 
 ### 2026-12-11 · Claude (Code) · B19 wire the dashboard to the backend
 
@@ -191,14 +204,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Owner ran `npm --prefix backend run gates` with Docker up: all passed (lint, typecheck, unit, integration with zero skips, build).
 - **Docs** `02-Data-Models.md` §BOOK_RUN, `04-Config.md` and `CONFIG.md` (`new_pages`), `05-Lifecycle.md` §2.1, §2.4 and §5, `07-TDD.md` (BOOK-011, DISC-011, API-006).
 
-### 2026-12-10 · Codex · B12 main and paper E2E
-
-- **Changed** `src/main.ts`, `src/scheduler/scheduler.ts`, `test/unit/main/lifecycle.test.ts`, `test/integration/e2e.test.ts`, and this agreement.
-- **Tests** MAIN-001 passed all four unit cases. E2E-001 passed with 12 safe tokens, a 04:05 Calm Rise entry, a losing stop, ordered journal events, and one API trade.
-- **Gates** Lint, typecheck, and all 210 unit tests passed. The single gate run stopped at `test:integration` during PostgreSQL setup before reaching the build.
-- **Next** Verify `DATABASE_URL_TEST` for the gate and run the remaining checks through `scripts/gates.sh`. No new environment variables.
-
 ### Older sessions
+
+- 2026-12-10 · Codex · B12 added the scheduler and paper E2E. MAIN-001, E2E-001, lint, typecheck and 210 unit tests passed. That session’s integration gate stopped during PostgreSQL setup before the build.
 
 - 2026-12-10 · Codex · B11 added scorecards, the public read API, WebSocket and the shared contract. SCORE-001–002, API-001–005 and WS-001–002 passed with 199 unit and 87 integration tests and green root checks.
 - 2026-12-10 · Codex · B10 added paper fills and exits, passed PAPER-001–003 and POS-001–007, and passed backend and root gates with 197 unit and 78 integration tests.

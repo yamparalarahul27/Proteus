@@ -217,3 +217,13 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - DEP-001 (I): the production Docker image starts with throwaway PostgreSQL 16, returns HTTP 200 from `/api/health`, and records every SQL migration in `schema_migrations`. Run with `DOCKER_IMAGE_TEST=1 npm --prefix backend run gates`.
 - DEP-002 (U): the frontend bundle has no `COINGECKO`, `JUPITER_API_KEY`, `SECRET` or `RPC_URL` strings (script check)
 - HAND-001: secret scan clean; README covers judges' steps; all gates green
+
+## B20 fixed-stop scorecard
+
+<a id="stop-scorecard-tests"></a>
+
+- **STOPCARD-001, delivered.** Validate the empty, mixed and matching detail fixtures. Reconcile both directions of overrun, differing fee assumptions, the cross-midnight event links and time to fill. Reject a fabricated fill on an unresolved case. Exercise the SQL inventory with empty, incomplete and closing cases and excluded private events.
+- **STOPCARD-002, backend grader.** Use raw amounts and entry-time modeled fees. Test sub-cent overrun, exact equality, fees changing between entry and exit, six-decimal USDC output, negative overrun, zero cost, missing decimals, duplicate fills, unequal token input, inconsistent proceeds and inverted timestamps.
+- **STOPCARD-003, backend read.** Cover all three books, known empty book, unknown book, invalid and out-of-range pagination, stable ordering, worst case outside the page and a coherent snapshot under concurrent close. Keep unresolved and incomplete in totals. Exclude non-STOP, wallet and auto records. Include a retry without a status change.
+- **STOPCARD-004, public evidence.** Test a private event attached to a public paper ID and an old alert event with missing wallet marker. Both scorecard and public position detail must enforce public visibility. Test absent and cross-day proof coverage and identify events by sequence.
+- **STOPCARD-005, frontend.** Verify the sample arithmetic and counts, live empty, still closing, incomplete, loading, initial error and stale-refresh states. Verify out-of-page worst-case navigation, switching books during a request, cross-midnight evidence dates, a sub-cent overrun, and correct Follow behavior with the existing wallet flow. A failed live request must remain visible.

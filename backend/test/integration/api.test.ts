@@ -63,6 +63,8 @@ it('API-001 validates the exact shape and persisted data for every public endpoi
   }
 
   const fixtureSchemas = {
+    'stop-scorecard': schemas.stopScorecardSchema, 'stop-scorecard-empty': schemas.stopScorecardSchema,
+    'stop-position-detail': schemas.positionDetailSchema,
     'api-error': schemas.apiErrorSchema, book: schemas.bookSummarySchema, 'book-detail': schemas.bookDetailSchema,
     books: schemas.booksResponseSchema, candle: schemas.candleSchema, fill: schemas.fillSchema,
     health: schemas.healthSchema, journal: schemas.journalResponseSchema, 'journal-event': schemas.journalEventSchema,
