@@ -13,7 +13,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. PR 27 is merged, and B19 (`feat/lab-live-data`) is in review with Rahul. B18 final handoff follows in the run order.
 
-**B20 scorecard handoff** — The [implementation plan](08-Stop-Loss-Scorecard.md), shared schema and fixtures are ready. The backend owner runs the inventory on the deployed Lab, then implements STOPCARD-002–004. Rahul can start the strategy panel against the fixtures now and verify STOPCARD-005.
+**B20 scorecard handoff** — The [implementation plan](08-Stop-Loss-Scorecard.md), shared schema and fixtures are ready. The backend owner runs the inventory on the deployed Lab, then implements STOPCARD-002–004. The dashboard panel (STOPCARD-005) is built against the fixtures on `feat/stop-scorecard-ui` and calls `GET /api/books/:id/stop-scorecard` in live mode; until that route exists, live mode shows its error state.
 
 ## Status by prompt
 
@@ -39,7 +39,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
 | B16 Telegram | done | 2026-12-10 | TG-001–008 (8 unit), TG-009 (1 integration) | Public-only, post-commit delivery and green gates |
 | B18 Final handoff | not started | | | |
-| B20 Fixed-stop scorecard | in progress | 2026-12-11 | STOPCARD-001 | Architecture, shared response contract, public sample timeline and inventory delivered. HTTP reader and dashboard panel pending. |
+| B20 Fixed-stop scorecard | in progress | 2026-12-11 | STOPCARD-001, STOPCARD-005 | Architecture, shared response contract, public sample timeline, inventory and dashboard panel delivered. HTTP reader (STOPCARD-002–004) pending. |
 
 ## Completed goals
 
@@ -89,6 +89,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B20 dashboard shows the backend's grades and amounts as sent and recomputes nothing. Its walkthrough chart derives display prices only: entry as `entry_cost_usd ÷ qty` and net exit as `net_proceeds_usd ÷ qty`. Evidence links go to the Proofs page; a link that opens one UTC day is not built yet.
 - B20 uses the buy fill’s recorded modeled fee to estimate the exit fee known at entry. The actual paper exit uses the recorded sell fee. The backend grades against the position’s stored fixed stop before rounding.
 
 - B19 maps positions with fees outside entry capital. The backend folds each fill's fee into `entry_price`, `entry_cost_usd` and `exit_price`, while the dashboard's `netPnl` subtracts `fees` itself. `api.ts` uses entry capital `entry_cost_usd − buy fee`, entry `cost ÷ qty` and a closed mark of `exit_price + sell fee ÷ qty`, so the dashboard PnL equals `pnl_usd` and `unrealized_pnl_usd` exactly.
@@ -134,6 +135,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-11 · Claude (Code) · B20 dashboard panel (STOPCARD-005)
+
+- **Changed** Root only: `src/lib/lab/stops.ts` (new: sample cards, grade text, evidence rows, a loader that cancels superseded requests and keeps the last card on a failed refresh), `src/lib/lab/api.ts` (`stopScorecard`, cancellable requests), `src/components/lab/StopOutcomes.tsx` and `stop-charts.tsx` (new), `Strategies.tsx`, `charts.tsx`, `lab.css`. No backend code changed.
+- **Tests** STOPCARD-005 passed 11 tests in `tests/lab-stops.test.ts`; root total 53 of 53.
+- **Gates** Root lint, typecheck, tests and build passed. Backend gates not rerun: `backend/` code is unchanged since the handoff. Live mode was checked against a local stand-in serving the contract fixtures, including a failed first load and a failed refresh.
+- **Docs** This file only.
 
 ### 2026-12-11 · Codex · B20 fixed-stop scorecard handoff
 
@@ -197,15 +205,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, 217 unit tests, 99 PostgreSQL integration tests, build, and zero skips passed. The changed scripts and tests passed strict TypeScript checking.
 - **Docs** Updated the proof sections in `02-Data-Models.md`, `03-Contracts.md`, `05-Lifecycle.md`, `06-Strategies-and-Risk.md`, `07-TDD.md`, and the B13 prompt. No new environment variables. A live Memo submission is reserved for the owner's check.
 
-### 2026-12-10 · Claude (chat) · Pre-deploy fixes after the first live paper trades
-
-- **Changed** `src/data/health.ts` (`failingSources`, `overallStatus`), `src/api/readers.ts`, `src/books/runner.ts` (`BOOK_RUN` regime fields), `src/config/settings.ts` (`new_pages` default 0).
-- **Tests** Added API-006 to `test/unit/health.test.ts` and `test/integration/api.test.ts`, BOOK-011 to `test/integration/books.test.ts`, DISC-011 to `test/integration/discovery.test.ts`. Updated API-001 (health is now `ok` with RPC unused), BOOK-007/009/010 payloads, and the discovery `beforeEach` blocks (`new_pages` 1).
-- **Gates** Owner ran `npm --prefix backend run gates` with Docker up: all passed (lint, typecheck, unit, integration with zero skips, build).
-- **Docs** `02-Data-Models.md` §BOOK_RUN, `04-Config.md` and `CONFIG.md` (`new_pages`), `05-Lifecycle.md` §2.1, §2.4 and §5, `07-TDD.md` (BOOK-011, DISC-011, API-006).
-
 ### Older sessions
 
+- 2026-12-10 · Claude (chat) · Pre-deploy fixes after the first live paper trades: health status, `BOOK_RUN` regime fields and `new_pages` default 0. API-006, BOOK-011 and DISC-011 added; the owner's gates passed.
 - 2026-12-10 · Codex · B12 added the scheduler and paper E2E. MAIN-001, E2E-001, lint, typecheck and 210 unit tests passed. That session’s integration gate stopped during PostgreSQL setup before the build.
 
 - 2026-12-10 · Codex · B11 added scorecards, the public read API, WebSocket and the shared contract. SCORE-001–002, API-001–005 and WS-001–002 passed with 199 unit and 87 integration tests and green root checks.
