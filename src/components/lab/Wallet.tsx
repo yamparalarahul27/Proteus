@@ -14,9 +14,13 @@ import { PlugsIcon } from "@phosphor-icons/react/dist/csr/Plugs";
 import { BellRingingIcon } from "@phosphor-icons/react/dist/csr/BellRinging";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
+import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
 import { shortAddress } from "@/lib/lab/wallet";
-import { useShell } from "./context";
+import { signalAvailability } from "@/lib/lab/watch";
+import type { BookId } from "@/lib/lab/mock-data";
+import { useLab, useShell, type FollowIntent } from "./context";
 import { EmptyState, SidePanel, Tag } from "./ui";
+import { WatchButton } from "./Watch";
 import { useWallet } from "./wallet-context";
 
 export function WalletButton({ onOpen }: { onOpen: () => void }) {
@@ -54,12 +58,101 @@ const SAFETY = [
   { icon: HandTapIcon, text: "Every trade waits for you to approve it in your wallet." },
 ];
 
+/**
+ * The strategy the visitor chose Follow on, kept in view through connect and
+ * sign-in, with what following it can deliver, ending in one explicit Follow.
+ */
+function FollowIntentCard({ intent, onClose }: { intent: FollowIntent; onClose: () => void }) {
+  const w = useWallet();
+  const { bookFor } = useLab();
+  const [pending, setPending] = useState(false);
+  const book = bookFor(intent.bookId as BookId);
+  const availability = signalAvailability({ sample: !w.api, liveMode: book?.liveMode, enabled: book?.enabled });
+  const following = w.following?.includes(intent.bookId) ?? false;
+  const steps = [
+    { label: "Connect", done: !!w.account },
+    { label: "Sign in", done: !!w.session },
+    { label: "Follow", done: following },
+  ];
+  const current = steps.findIndex((s) => !s.done);
+  return (
+    <section className={`lt-follow-intent ${availability.tone}`} aria-label={`Follow ${intent.bookName}`}>
+      <header>
+        <span className="lt-follow-intent-icon">
+          <StrategyIcon size={20} weight="duotone" aria-hidden />
+        </span>
+        <div>
+          <small>You chose</small>
+          <strong>{intent.bookName}</strong>
+        </div>
+        <Tag tone={availability.tone}>{availability.label}</Tag>
+      </header>
+      {w.api && (
+        <ol className="lt-follow-steps" aria-label="Steps to follow">
+          {steps.map((s, i) => (
+            <li
+              key={s.label}
+              className={s.done ? "done" : i === current ? "current" : ""}
+              aria-current={i === current ? "step" : undefined}
+            >
+              <i aria-hidden>{s.done ? <CheckIcon size={12} weight="bold" /> : i + 1}</i>
+              {s.label}
+            </li>
+          ))}
+        </ol>
+      )}
+      <p>{availability.detail}</p>
+      {w.api && w.session && !following && (
+        <button
+          type="button"
+          className="lt-button primary"
+          disabled={pending || w.following === null}
+          onClick={async () => {
+            setPending(true);
+            await w.setFollowing(intent.bookId, true);
+            setPending(false);
+          }}
+        >
+          <PlusIcon size={15} weight="bold" aria-hidden />
+          {pending ? "Following…" : `Follow ${intent.bookName}`}
+        </button>
+      )}
+      {following && (
+        <p className="lt-follow-done">
+          <CheckIcon size={16} weight="bold" aria-hidden />
+          <span>
+            You follow {intent.bookName}.{" "}
+            {availability.signals
+              ? "Its signals show on the Trade desk while you’re signed in. Each one expires, so check back."
+              : "Signals start once it sends them. Until then, watch it on this device."}
+          </span>
+        </p>
+      )}
+      {following && availability.signals ? (
+        <Link href="/trade" className="lt-button" onClick={onClose}>
+          <BellRingingIcon size={17} aria-hidden /> Open trade desk
+        </Link>
+      ) : (
+        book &&
+        !availability.signals && (
+          <div className="lt-follow-watch">
+            <span>No wallet needed to keep an eye on it:</span>
+            <WatchButton book={book} />
+          </div>
+        )
+      )}
+    </section>
+  );
+}
+
 export function WalletPanel({
   open,
   onClose,
+  intent = null,
 }: {
   open: boolean;
   onClose: () => void;
+  intent?: FollowIntent | null;
 }) {
   const w = useWallet();
   const [copied, setCopied] = useState(false);
@@ -68,9 +161,10 @@ export function WalletPanel({
       open={open}
       onClose={onClose}
       icon={WalletIcon}
-      title={w.account ? "Your wallet" : "Connect a wallet"}
+      title={intent ? `Follow ${intent.bookName}` : w.account ? "Your wallet" : "Connect a wallet"}
       sub={w.account ? undefined : "Use any Solana wallet that supports Wallet Standard."}
     >
+      {intent && <FollowIntentCard intent={intent} onClose={onClose} />}
       {w.error && (
         <div className="lt-callout negative" role="alert">
           <WarningCircleIcon size={18} aria-hidden />
@@ -158,18 +252,20 @@ export function WalletPanel({
               </span>
             </div>
           ) : w.session ? (
-            <div className="lt-step done">
-              <CheckIcon size={18} weight="bold" aria-hidden />
-              <div>
-                <strong>Signed in</strong>
-                <span>Follow a strategy to get trade signals.</span>
+            !intent && (
+              <div className="lt-step done">
+                <CheckIcon size={18} weight="bold" aria-hidden />
+                <div>
+                  <strong>Signed in</strong>
+                  <span>Follow a strategy to get trade signals.</span>
+                </div>
               </div>
-            </div>
+            )
           ) : (
             <div className="lt-step">
               <SignInIcon size={18} aria-hidden />
               <div>
-                <strong>Sign in to trade</strong>
+                <strong>{intent ? `Sign in to follow ${intent.bookName}` : "Sign in to trade"}</strong>
                 <span>Your wallet signs a message to prove it is yours. No transaction, no fee.</span>
                 <button
                   type="button"
@@ -202,11 +298,13 @@ export function WalletPanel({
 export function FollowButton({ bookId, compact = false }: { bookId: string; compact?: boolean }) {
   const w = useWallet();
   const { openWallet } = useShell();
+  const { bookFor } = useLab();
   const [pending, setPending] = useState(false);
   const following = w.following?.includes(bookId) ?? false;
+  const bookName = bookFor(bookId as BookId)?.name ?? bookId;
   if (!w.api || !w.session)
     return (
-      <button type="button" className="lt-button small" onClick={openWallet}>
+      <button type="button" className="lt-button small" onClick={() => openWallet({ bookId, bookName })}>
         <PlusIcon size={15} weight="bold" aria-hidden />
         {compact ? "Follow" : "Follow with wallet"}
       </button>

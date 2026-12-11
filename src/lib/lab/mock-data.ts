@@ -17,6 +17,11 @@ export type Book = {
   pot: number;
   maxSlots: number;
   dailyBrake: number;
+  /** Live only: how the backend runs the book, and its last and next run. */
+  liveMode?: "off" | "alert" | "auto";
+  enabled?: boolean;
+  lastRunAt?: string | null;
+  nextRunAt?: string;
 };
 export const books: Book[] = [
   {

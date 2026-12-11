@@ -144,7 +144,7 @@ export function Trade() {
         <Panel className="lt-trade-intro">
           <HowItWorks />
           <div className="lt-trade-cta">
-            <button type="button" className="lt-button primary large" onClick={openWallet}>
+            <button type="button" className="lt-button primary large" onClick={() => openWallet()}>
               <WalletIcon size={20} aria-hidden /> Connect wallet
             </button>
             <ul className="lt-safety inline">
@@ -206,7 +206,6 @@ export function Trade() {
 function Desk() {
   const w = useWallet();
   const { desk, refresh } = useDesk();
-  const { names } = useLab();
   const now = useNow();
   const [review, setReview] = useState<Signal | null>(null);
   const waiting = (desk.signals ?? []).filter((s) => ACTIVE.has(s.status) && (!now || Date.parse(s.expires_at) > now));
@@ -319,7 +318,7 @@ function Desk() {
                 const pnl = Number(p.status === "closed" ? p.pnl_usd : p.unrealized_pnl_usd);
                 return (
                   <li key={p.id} className="lt-row lt-mine-row">
-                    <TokenName symbol={p.token.symbol} image={tokenImage(p.token.image_url)} sub={names[p.token.symbol] ?? p.token.name} />
+                    <TokenName symbol={p.token.symbol} image={tokenImage(p.token.image_url)} sub={p.token.name} />
                     <span className="lt-num-cell">
                       <Num>{price(Number(p.entry_price))}</Num>
                       <small>entry</small>

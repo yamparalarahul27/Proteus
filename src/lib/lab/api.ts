@@ -100,6 +100,10 @@ export function mapBook(detail: ApiBookDetail): Book | null {
     pot: num(detail.risk.pot_usd),
     maxSlots: detail.risk.max_open,
     dailyBrake: num(detail.risk.daily_loss_limit_usd),
+    liveMode: detail.live_mode,
+    enabled: detail.enabled,
+    lastRunAt: detail.last_run_at,
+    nextRunAt: detail.next_run_at,
   };
 }
 
