@@ -168,6 +168,100 @@ export async function verifyProof(
   return compareProof(proof, await hashDay(rows));
 }
 
+export type ProofStep = {
+  key: "rows" | "hash" | "memo" | "chain";
+  /** "skipped" marks a check this page did not run. */
+  state: "ok" | "bad" | "skipped";
+  label: string;
+};
+
+/**
+ * What a verification in the browser establishes, as two separate facts: did
+ * the journal hash match, and what does the API say about posting it on
+ * Solana. The browser never reads the chain (the CLI can), so nothing here
+ * claims a chain check.
+ */
+export type ProofClaim = {
+  hash: { matches: boolean; label: string; detail: string; tone: "positive" | "negative" };
+  posting: {
+    state: Proof["status"];
+    label: string;
+    detail: string;
+    tone: "brand" | "warning" | "negative";
+  };
+  chainChecked: false;
+  steps: ProofStep[];
+};
+
+const POSTING: Record<Proof["status"], Omit<ProofClaim["posting"], "state">> = {
+  pending: {
+    label: "Solana posting pending",
+    detail: "The hash isn’t on Solana yet, so there is no Memo to compare.",
+    tone: "warning",
+  },
+  posted: {
+    label: "Posted on Solana",
+    detail: "The API lists a Memo transaction. This page didn’t read the chain.",
+    tone: "brand",
+  },
+  failed: {
+    label: "Solana posting failed",
+    detail: "The Memo wasn’t posted. The proof job retries it.",
+    tone: "negative",
+  },
+};
+
+export function proofClaim(proof: Proof, verification: Verification): ProofClaim {
+  const { recomputed, expectedMemo } = verification;
+  const matches = recomputed.sha256 === proof.sha256;
+  const memoSame = proof.memo === expectedMemo;
+  const n = recomputed.rowCount;
+  const range =
+    recomputed.firstSeq === null
+      ? ""
+      : recomputed.firstSeq === recomputed.lastSeq
+        ? ` (#${recomputed.firstSeq})`
+        : ` (#${recomputed.firstSeq}–${recomputed.lastSeq})`;
+  return {
+    hash: matches
+      ? {
+          matches,
+          label: "Journal hash matches",
+          detail: `${n} journal ${n === 1 ? "row hashes" : "rows hash"} to the published SHA-256.`,
+          tone: "positive",
+        }
+      : {
+          matches,
+          label: "Journal hash doesn’t match",
+          detail: "The public journal rows don’t reproduce the published SHA-256.",
+          tone: "negative",
+        },
+    posting: { state: proof.status, ...POSTING[proof.status] },
+    chainChecked: false,
+    steps: [
+      { key: "rows", state: "ok", label: `Fetched ${n} public ${n === 1 ? "row" : "rows"}${range}` },
+      {
+        key: "hash",
+        state: matches ? "ok" : "bad",
+        label: `Recomputed SHA-256 ${matches ? "matches" : "differs"}`,
+      },
+      {
+        key: "memo",
+        state: memoSame ? "ok" : "bad",
+        label: `Memo text from the API ${memoSame ? "matches" : "differs"}`,
+      },
+      {
+        key: "chain",
+        state: "skipped",
+        label:
+          proof.status === "posted"
+            ? "Memo on Solana not read here: compare it on Solscan or from a terminal"
+            : "Nothing on Solana to read yet",
+      },
+    ],
+  };
+}
+
 /** Newest day first, as the API promises; sorted again defensively. */
 export function sortProofs(proofs: readonly Proof[]): Proof[] {
   return [...proofs].sort((a, b) => b.day.localeCompare(a.day));

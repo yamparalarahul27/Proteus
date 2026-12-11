@@ -58,10 +58,10 @@ export function PositionRow({
   onSelect?: (p: Position) => void;
   href?: string;
 }) {
-  const { bookFor, names, end } = useLab();
+  const { bookFor, end } = useLab();
   const book = bookFor(p.bookId);
   const levels = positionLevels(p, book);
-  const time = holding(p, book, end);
+  const time = holding(p, end);
   const pnl = netPnl(p);
   const exit = p.exitReason ? EXIT_META[p.exitReason] : undefined;
   const body = (
@@ -101,7 +101,7 @@ export function PositionRow({
       <CaretRightIcon size={16} className="lt-row-caret" aria-hidden />
     </>
   );
-  const label = `${p.symbol} ${names[p.symbol] ?? ""}, ${book.name}, ${p.closedAt ? "closed" : "open"}, net ${usd(pnl)}`;
+  const label = `${p.symbol} ${p.name}, ${book.name}, ${p.closedAt ? "closed" : "open"}, net ${usd(pnl)}`;
   return (
     <li>
       {href ? (
@@ -118,7 +118,7 @@ export function PositionRow({
 }
 
 export function Positions() {
-  const { positions, books, names, regime, live, bookFor } = useLab();
+  const { positions, books, regime, live, bookFor } = useLab();
   const { params, set, reset } = useQueryState();
   const status = params.get("status") === "closed" ? "closed" : "open";
   const book = books.some((b) => b.id === params.get("book")) ? params.get("book")! : "all";
@@ -129,7 +129,7 @@ export function Positions() {
     .filter(
       (p) =>
         (book === "all" || p.bookId === book) &&
-        `${p.symbol} ${names[p.symbol] ?? ""}`.toLowerCase().includes(q.toLowerCase()),
+        `${p.symbol} ${p.name}`.toLowerCase().includes(q.toLowerCase()),
     )
     .sort((a, b) => Date.parse(b.closedAt ?? b.openedAt) - Date.parse(a.closedAt ?? a.openedAt));
   const total = rows.reduce((n, p) => n + netPnl(p), 0);
@@ -252,18 +252,24 @@ export function Positions() {
   );
 }
 
+/** "7 days", or "1d 12h" when the limit isn't a whole number of days. */
+const limitText = (ms: number) =>
+  ms % 86_400_000 === 0
+    ? `${ms / 86_400_000} ${ms === 86_400_000 ? "day" : "days"}`
+    : duration(ms);
+
 function PositionDetail({ p, live }: { p: Position; live: boolean }) {
-  const { bookFor, names, end } = useLab();
+  const { bookFor, end } = useLab();
   const book = bookFor(p.bookId);
   const levels = positionLevels(p, book);
-  const time = holding(p, book, end);
+  const time = holding(p, end);
   const pnl = netPnl(p);
   const exit = p.exitReason ? EXIT_META[p.exitReason] : undefined;
   const qty = p.cost / p.entry;
   return (
     <div className="lt-detail">
       <div className="lt-detail-hero">
-        <TokenName symbol={p.symbol} image={p.image} sub={names[p.symbol]} size={40} />
+        <TokenName symbol={p.symbol} image={p.image} sub={p.name} size={40} />
         {p.closedAt ? (
           <Tag tone={exit?.tone} icon={exit?.icon}>{p.exitReason ?? "Closed"}</Tag>
         ) : (
@@ -321,7 +327,7 @@ function PositionDetail({ p, live }: { p: Position; live: boolean }) {
           <li className="pending">
             <strong>Time limit</strong>
             <span className="lt-num">{timestamp(time.limitAt)}</span>
-            <small>{duration(time.leftMs)} left of {book.holdDays} days</small>
+            <small>{duration(time.leftMs)} left of {limitText(time.limitMs)}</small>
           </li>
         )}
       </ol>
@@ -341,8 +347,14 @@ function PositionDetail({ p, live }: { p: Position; live: boolean }) {
           </dt>
           <dd className="lt-num">{p.impact.toFixed(2)}%</dd>
         </div>
-        <div><dt>Stop rule</dt><dd>−{book.stopPct}% from entry</dd></div>
-        <div><dt>Trailing rule</dt><dd>{book.trail}</dd></div>
+        <div>
+          <dt>
+            Time limit
+            <InfoTip>Fixed when the position opened, like its stop. Later strategy changes don’t move either.</InfoTip>
+          </dt>
+          <dd className="lt-num">{timestamp(p.closesBy)} UTC</dd>
+        </div>
+        <div><dt>Strategy’s trailing rule</dt><dd>{book.trail}</dd></div>
       </dl>
       <p className="lt-note">
         <FlaskIcon size={15} aria-hidden />

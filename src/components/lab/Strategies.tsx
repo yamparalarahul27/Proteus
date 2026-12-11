@@ -336,7 +336,7 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
           <div>
             <span>Risk per trade</span>
             <Num className="md">{usd(book.risk, 0)}</Num>
-            <small>lost if the first stop hits</small>
+            <small>planned loss at the fixed stop</small>
           </div>
           <div>
             <span>Daily loss brake</span>
@@ -346,7 +346,7 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
           <div>
             <span>Price impact cap</span>
             <Num className="md">{regime.impactCapPct === null ? "—" : `${regime.impactCapPct.toFixed(2)}%`}</Num>
-            <small>skips thin fills</small>
+            <small>applies to buys, not exits</small>
           </div>
         </div>
       </Panel>

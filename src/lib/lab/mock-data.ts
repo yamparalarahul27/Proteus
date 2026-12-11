@@ -77,6 +77,8 @@ export const books: Book[] = [
   },
 ];
 export type ScreenToken = {
+  /** The asset's identity. Symbols are not unique; links and selection use this. */
+  mint: string;
   symbol: string;
   name: string;
   price: number;
@@ -87,12 +89,20 @@ export type ScreenToken = {
   mintRevoked: boolean;
   freezeRevoked: boolean;
   gap: number;
+  /** The backend's verdict. It decides Passed or Rejected, not the checks shown. */
+  passed: boolean;
+  /** Raw reason codes (backend/docs/06 §1), in the backend's order. */
+  codes: string[];
+  /** The same reasons as screener labels. */
   reasons: string[];
   /** https logo from CoinGecko, when the backend has one. */
   image?: string;
 };
+/** Sample tokens are fictional, so their "mints" say so. */
+const sampleMint = (symbol: string) => `sample-${symbol.toLowerCase()}`;
 export const tokens: ScreenToken[] = [
   {
+    mint: sampleMint("MOSS"),
     symbol: "MOSS",
     name: "Moss Protocol",
     price: 0.0248,
@@ -103,9 +113,12 @@ export const tokens: ScreenToken[] = [
     mintRevoked: true,
     freezeRevoked: true,
     gap: 0.4,
+    passed: true,
+    codes: [],
     reasons: [],
   },
   {
+    mint: sampleMint("KITE"),
     symbol: "KITE",
     name: "Kite Network",
     price: 0.186,
@@ -116,9 +129,12 @@ export const tokens: ScreenToken[] = [
     mintRevoked: true,
     freezeRevoked: true,
     gap: 0.7,
+    passed: true,
+    codes: [],
     reasons: [],
   },
   {
+    mint: sampleMint("REEF"),
     symbol: "REEF",
     name: "Reef Labs",
     price: 0.0084,
@@ -129,9 +145,12 @@ export const tokens: ScreenToken[] = [
     mintRevoked: true,
     freezeRevoked: true,
     gap: 1.2,
+    passed: true,
+    codes: [],
     reasons: [],
   },
   {
+    mint: sampleMint("EMBER"),
     symbol: "EMBER",
     name: "Ember Finance",
     price: 0.053,
@@ -142,9 +161,12 @@ export const tokens: ScreenToken[] = [
     mintRevoked: true,
     freezeRevoked: true,
     gap: 0.6,
+    passed: true,
+    codes: [],
     reasons: [],
   },
   {
+    mint: sampleMint("NOVA"),
     symbol: "NOVA",
     name: "Nova Collective",
     price: 0.0032,
@@ -155,9 +177,12 @@ export const tokens: ScreenToken[] = [
     mintRevoked: true,
     freezeRevoked: true,
     gap: 0.8,
+    passed: false,
+    codes: ["LOW_LIQUIDITY"],
     reasons: ["Low liquidity"],
   },
   {
+    mint: sampleMint("FERN"),
     symbol: "FERN",
     name: "Fern Token",
     price: 0.072,
@@ -168,9 +193,12 @@ export const tokens: ScreenToken[] = [
     mintRevoked: false,
     freezeRevoked: false,
     gap: 1.1,
+    passed: false,
+    codes: ["MINT_AUTHORITY", "FREEZE_AUTHORITY"],
     reasons: ["Mint authority active", "Freeze authority active"],
   },
   {
+    mint: sampleMint("TIDE"),
     symbol: "TIDE",
     name: "Tide Market",
     price: 0.014,
@@ -181,9 +209,12 @@ export const tokens: ScreenToken[] = [
     mintRevoked: true,
     freezeRevoked: true,
     gap: 0.9,
-    reasons: ["Pool too young", "Low volume"],
+    passed: false,
+    codes: ["LOW_VOLUME", "TOO_NEW"],
+    reasons: ["Low volume", "Pool too young"],
   },
   {
+    mint: sampleMint("WISP"),
     symbol: "WISP",
     name: "Wisp Network",
     price: 0.0056,
@@ -194,13 +225,18 @@ export const tokens: ScreenToken[] = [
     mintRevoked: true,
     freezeRevoked: true,
     gap: 4.3,
+    passed: false,
+    codes: ["PRICE_GAP"],
     reasons: ["Price gap over 2%"],
   },
 ];
 export type Position = {
   id: string;
   bookId: BookId;
+  /** The token's mint: its identity, since symbols repeat. */
+  mint: string;
   symbol: string;
+  name: string;
   entry: number;
   mark: number;
   cost: number;
@@ -210,6 +246,14 @@ export type Position = {
   exitReason?: string;
   high: number;
   impact: number;
+  /**
+   * Levels stored when the position opened. They stay fixed when a book's
+   * settings change later, so history shows the rules the trade ran under.
+   */
+  stop: number;
+  closesBy: string;
+  /** The stored trailing stop once it has armed, otherwise null. */
+  trailStop: number | null;
   /** https logo from CoinGecko, when the backend has one. */
   image?: string;
 };
@@ -217,7 +261,9 @@ export const positions: Position[] = [
   {
     id: "P-010",
     bookId: "calm-rise",
+    mint: sampleMint("MOSS"),
     symbol: "MOSS",
+    name: "Moss Protocol",
     entry: 0.022,
     mark: 0.0248,
     cost: 625,
@@ -225,11 +271,16 @@ export const positions: Position[] = [
     openedAt: "2026-12-05T08:00:00Z",
     high: 0.0251,
     impact: 0.32,
+    stop: 0.02024,
+    closesBy: "2026-12-12T08:00:00Z",
+    trailStop: null,
   },
   {
     id: "P-009",
     bookId: "steady-climber",
+    mint: sampleMint("KITE"),
     symbol: "KITE",
+    name: "Kite Network",
     entry: 0.17,
     mark: 0.186,
     cost: 500,
@@ -237,11 +288,16 @@ export const positions: Position[] = [
     openedAt: "2026-12-05T04:00:00Z",
     high: 0.191,
     impact: 0.45,
+    stop: 0.153,
+    closesBy: "2026-12-08T04:00:00Z",
+    trailStop: null,
   },
   {
     id: "P-008",
     bookId: "trending-control",
+    mint: sampleMint("REEF"),
     symbol: "REEF",
+    name: "Reef Labs",
     entry: 0.009,
     mark: 0.0084,
     cost: 500,
@@ -249,11 +305,16 @@ export const positions: Position[] = [
     openedAt: "2026-12-05T00:00:00Z",
     high: 0.0094,
     impact: 0.61,
+    stop: 0.0081,
+    closesBy: "2026-12-08T00:00:00Z",
+    trailStop: null,
   },
   {
     id: "P-007",
     bookId: "steady-climber",
+    mint: sampleMint("EMBER"),
     symbol: "EMBER",
+    name: "Ember Finance",
     entry: 0.05,
     mark: 0.053,
     cost: 500,
@@ -261,11 +322,16 @@ export const positions: Position[] = [
     openedAt: "2026-12-05T00:00:00Z",
     high: 0.055,
     impact: 0.28,
+    stop: 0.045,
+    closesBy: "2026-12-08T00:00:00Z",
+    trailStop: null,
   },
   {
     id: "P-006",
     bookId: "trending-control",
+    mint: sampleMint("KITE"),
     symbol: "KITE",
+    name: "Kite Network",
     entry: 0.16,
     mark: 0.144,
     cost: 500,
@@ -275,11 +341,16 @@ export const positions: Position[] = [
     exitReason: "Stop hit",
     high: 0.168,
     impact: 0.42,
+    stop: 0.144,
+    closesBy: "2026-12-06T00:00:00Z",
+    trailStop: null,
   },
   {
     id: "P-005",
     bookId: "calm-rise",
+    mint: sampleMint("REEF"),
     symbol: "REEF",
+    name: "Reef Labs",
     entry: 0.008,
     mark: 0.0092,
     cost: 625,
@@ -289,11 +360,16 @@ export const positions: Position[] = [
     exitReason: "Trailing stop",
     high: 0.010455,
     impact: 0.38,
+    stop: 0.00736,
+    closesBy: "2026-12-09T08:00:00Z",
+    trailStop: 0.0092004,
   },
   {
     id: "P-004",
     bookId: "steady-climber",
+    mint: sampleMint("MOSS"),
     symbol: "MOSS",
+    name: "Moss Protocol",
     entry: 0.02,
     mark: 0.023,
     cost: 500,
@@ -303,11 +379,16 @@ export const positions: Position[] = [
     exitReason: "Time limit",
     high: 0.0236,
     impact: 0.31,
+    stop: 0.018,
+    closesBy: "2026-12-04T08:00:00Z",
+    trailStop: null,
   },
   {
     id: "P-003",
     bookId: "trending-control",
+    mint: sampleMint("EMBER"),
     symbol: "EMBER",
+    name: "Ember Finance",
     entry: 0.048,
     mark: 0.05,
     cost: 500,
@@ -317,11 +398,16 @@ export const positions: Position[] = [
     exitReason: "Time limit",
     high: 0.052,
     impact: 0.56,
+    stop: 0.0432,
+    closesBy: "2026-12-04T04:00:00Z",
+    trailStop: null,
   },
   {
     id: "P-002",
     bookId: "steady-climber",
+    mint: sampleMint("REEF"),
     symbol: "REEF",
+    name: "Reef Labs",
     entry: 0.009,
     mark: 0.0081,
     cost: 500,
@@ -331,11 +417,16 @@ export const positions: Position[] = [
     exitReason: "Stop hit",
     high: 0.0092,
     impact: 0.48,
+    stop: 0.0081,
+    closesBy: "2026-12-04T04:00:00Z",
+    trailStop: null,
   },
   {
     id: "P-001",
     bookId: "calm-rise",
+    mint: sampleMint("EMBER"),
     symbol: "EMBER",
+    name: "Ember Finance",
     entry: 0.047,
     mark: 0.04324,
     cost: 625,
@@ -345,20 +436,18 @@ export const positions: Position[] = [
     exitReason: "Stop hit",
     high: 0.048,
     impact: 0.35,
+    stop: 0.04324,
+    closesBy: "2026-12-08T00:00:00Z",
+    trailStop: null,
   },
 ];
 export const netPnl = (p: Position) => p.cost * (p.mark / p.entry - 1) - p.fees;
 // The helpers read the fixtures by default. Live data passes its own arrays.
 export const bookFor = (id: BookId, list: Book[] = books) =>
   list.find((b) => b.id === id)!;
-export function stopPrice(p: Position, list: Book[] = books) {
-  return p.entry * (1 - bookFor(p.bookId, list).stopPct / 100);
-}
-export function closesAt(p: Position, list: Book[] = books) {
-  return new Date(
-    Date.parse(p.openedAt) + bookFor(p.bookId, list).holdDays * 86400000,
-  ).toISOString();
-}
+/** The position's own stop and time limit, not the book's current settings. */
+export const stopPrice = (p: Position) => p.stop;
+export const closesAt = (p: Position) => new Date(p.closesBy).toISOString();
 export function scorecard(
   id?: BookId,
   all: Position[] = positions,
