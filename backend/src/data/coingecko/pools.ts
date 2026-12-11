@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import { schemaIssues, type SchemaIssue } from './diagnostics.js';
 import {
   includedResourceSchema, includedTokenSchema, optionalRelationshipSchema, poolItemSchema,
-  poolMetricSchema, poolNameSchema, tokenDecimalsSchema, type poolsEnvelopeSchema,
+  poolMetricSchema, poolNameSchema, tokenDecimalsSchema, tokenImageUrl, type poolsEnvelopeSchema,
 } from './schemas.js';
 
 export interface PoolRecord {
@@ -14,6 +14,7 @@ export interface PoolRecord {
   tokenSymbol: string;
   tokenName: string;
   tokenDecimals: number | null;
+  tokenImageUrl: string | null;
   quoteMint: string | null;
   dex: string | null;
   name: string | null;
@@ -49,15 +50,18 @@ export function parsePoolList(
     }
   }
 
-  const tokens = new Map<string, { symbol: string; name: string; decimals: number | null }>();
+  const tokens = new Map<string, { symbol: string; name: string; decimals: number | null; imageUrl: string | null }>();
   for (const [index, item] of included.entries()) {
     const path = ['included', index];
     if (parse(includedResourceSchema, item, path)?.type !== 'token') continue;
     const token = parse(includedTokenSchema, item, path);
     if (!token) continue;
 
-    const { address, symbol, name, decimals } = token.attributes;
-    tokens.set(address, { symbol, name, decimals: parse(tokenDecimalsSchema, decimals, [...path, 'attributes', 'decimals']) ?? null });
+    const { address, symbol, name, decimals, image_url: imageUrl } = token.attributes;
+    tokens.set(address, {
+      symbol, name, decimals: parse(tokenDecimalsSchema, decimals, [...path, 'attributes', 'decimals']) ?? null,
+      imageUrl: tokenImageUrl(imageUrl),
+    });
   }
 
   const pools: PoolRecord[] = [];
@@ -87,6 +91,7 @@ export function parsePoolList(
       tokenSymbol: token.symbol,
       tokenName: token.name,
       tokenDecimals: token.decimals,
+      tokenImageUrl: token.imageUrl,
       quoteMint: quote ? stripNetwork(quote.data.id) : null,
       dex: dex ? stripNetwork(dex.data.id) : null,
       name: parse(poolNameSchema, attributes.name, [...attr, 'name']) ?? null,

@@ -256,3 +256,19 @@ it('DISC-011 skips the new-pools feed by default, so only trending tokens are ad
   expect(recent).not.toHaveBeenCalled();
   expect((await db.query('SELECT mint FROM tokens ORDER BY mint')).rows).toEqual([{ mint: a.tokenMint }]);
 });
+
+it('DISC-012 stores a token image URL and keeps it when a later response has none', async () => {
+  const { cg, run } = setup();
+  const image = 'https://coin-images.coingecko.com/coins/images/1/large/a.png?1700000000';
+  const a = pool('a', { tokenImageUrl: image });
+  const b = pool('b');
+  cg.setTrendingPools(1, [a, b]);
+  await run();
+  const images = async () => (await db.query('SELECT mint, image_url FROM tokens ORDER BY mint')).rows;
+  expect(await images()).toEqual([{ mint: a.tokenMint, image_url: image }, { mint: b.tokenMint, image_url: null }]);
+
+  const newer = 'https://assets.geckoterminal.com/b-token';
+  cg.setTrendingPools(1, [{ ...a, tokenImageUrl: null }, { ...b, tokenImageUrl: newer }]);
+  await run();
+  expect(await images()).toEqual([{ mint: a.tokenMint, image_url: image }, { mint: b.tokenMint, image_url: newer }]);
+});

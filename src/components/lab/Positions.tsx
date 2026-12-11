@@ -66,7 +66,7 @@ export function PositionRow({
   const exit = p.exitReason ? EXIT_META[p.exitReason] : undefined;
   const body = (
     <>
-      <TokenName symbol={p.symbol} sub={book.name} />
+      <TokenName symbol={p.symbol} image={p.image} sub={book.name} />
       <span className="lt-pos-ladder">
         <Ladder
           stop={levels.stop}
@@ -263,7 +263,7 @@ function PositionDetail({ p, live }: { p: Position; live: boolean }) {
   return (
     <div className="lt-detail">
       <div className="lt-detail-hero">
-        <TokenName symbol={p.symbol} sub={names[p.symbol]} size={40} />
+        <TokenName symbol={p.symbol} image={p.image} sub={names[p.symbol]} size={40} />
         {p.closedAt ? (
           <Tag tone={exit?.tone} icon={exit?.icon}>{p.exitReason ?? "Closed"}</Tag>
         ) : (

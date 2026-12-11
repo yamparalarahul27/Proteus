@@ -10,10 +10,10 @@ export function positionQuantity(row: PositionWithToken): string {
 }
 
 export function serializePosition(row: PositionWithToken): Position {
-  const { mint, name, symbol } = row.token;
+  const { mint, name, symbol, image_url } = row.token;
   const qty = positionQuantity(row);
   return {
-    id: row.id, book_id: row.book_id, mode: row.mode, wallet: row.wallet, token: { mint, symbol, name }, status: row.status,
+    id: row.id, book_id: row.book_id, mode: row.mode, wallet: row.wallet, token: { mint, symbol, name, image_url }, status: row.status,
     qty, entry_cost_usd: fmtUsd(row.entry_cost_usd), entry_price: fmtPrice(row.entry_price),
     stop_price: fmtPrice(row.stop_price), trail_armed: row.trail_armed,
     trail_price: row.trail_price === null ? null : fmtPrice(row.trail_price), high_price: fmtPrice(row.high_price),

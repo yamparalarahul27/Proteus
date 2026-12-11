@@ -24,7 +24,7 @@ export const excludedMints = [
 export function pool(id: string, overrides: Partial<PoolRecord> = {}): PoolRecord {
   return {
     address: `pool-${id}`, tokenMint: `mint-${id}`, tokenName: `Token ${id}`, tokenSymbol: id.toUpperCase(),
-    tokenDecimals: 9, quoteMint: excludedMints[0]!, dex: 'orca', name: `${id} / USDC`,
+    tokenDecimals: 9, tokenImageUrl: null, quoteMint: excludedMints[0]!, dex: 'orca', name: `${id} / USDC`,
     liquidityUsd: d('100000.00000000001'), volume24hUsd: d('75000.25'), priceUsd: d('0.000000000987654321'),
     priceChange24hPct: d('-0.27'), poolCreatedAt: new Date('2025-12-31T12:00:00Z'), ...overrides,
   };

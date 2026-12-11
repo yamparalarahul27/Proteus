@@ -221,7 +221,7 @@ export function Screener() {
                   onClick={() => set({ token: t.symbol })}
                   aria-label={`${t.symbol} ${t.name}: ${t.reasons.length ? `rejected, ${t.reasons.join(", ")}` : "passed every check"}`}
                 >
-                  <TokenName symbol={t.symbol} name={t.name} />
+                  <TokenName symbol={t.symbol} image={t.image} name={t.name} />
                   <span className="lt-num-cell">
                     <Num>{price(t.price)}</Num>
                     <small>
@@ -286,7 +286,7 @@ function TokenDetail({ token: t }: { token: ScreenToken }) {
   return (
     <div className="lt-detail">
       <div className="lt-detail-hero">
-        <TokenName symbol={t.symbol} sub={t.name} size={40} />
+        <TokenName symbol={t.symbol} image={t.image} sub={t.name} size={40} />
         {t.reasons.length ? (
           <Tag tone="negative" icon={XIcon}>Rejected</Tag>
         ) : (
