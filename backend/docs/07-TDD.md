@@ -230,6 +230,8 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - UX-004 (U): a position shows its own stored stop and time limit, not one recomputed from the book's current settings, and the copy says "planned loss at the fixed stop"
 - UX-005 (U): the closed mobile drawer is inert, Tab stays inside the open drawer, Escape closes it and returns focus to the menu button, and the compact Guide button has an accessible name
 - UX-006 (U): the overview cost bridge's displayed parts add up to the displayed net result
+- PRACTICE-001 (U): the no-wallet practice signal and quote have the live contract's shapes, expire like a real signal, and show the output in the token's own units (`2,083,333.33333 DEMO` from raw `208333333333` at 5 decimals) with what the wallet would ask to approve
+- PRACTICE-002 (U): the practice makes no wallet, prepare, submit or skip call, and the Trade page offers it where there is no wallet or no backend
 
 ## §18 Deploy and handoff — B17, B18
 <a id="s18"></a>

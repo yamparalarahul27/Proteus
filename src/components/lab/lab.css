@@ -3710,3 +3710,78 @@ button.lt-streak-day:hover {
       visibility 0s linear 0.24s;
   }
 }
+
+/* ------------------------------------------------- practice decision */
+
+/* The no-wallet practice signal on Trade: a filled card that opens into the
+   same review a live signal gets. */
+.lt-panel.lt-practice-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  border-color: transparent;
+  background: var(--warn-soft);
+}
+.lt-practice-intro > div {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 2px;
+  min-width: 0;
+}
+.lt-practice-intro > div span {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lt-practice-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--surface);
+  color: #8a5a00;
+}
+.lt-panel.lt-practice {
+  border-color: transparent;
+  background: var(--warn-soft);
+}
+.lt-practice .lt-quote > div {
+  background: var(--surface);
+}
+.lt-practice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lt-practice-head .lt-tag {
+  background: var(--surface);
+}
+.lt-practice-head .lt-button {
+  margin-left: auto;
+}
+.lt-practice-note {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lt-practice-wallet {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13.5px;
+}
+.lt-practice-wallet ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+}

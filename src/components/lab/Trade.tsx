@@ -37,10 +37,11 @@ import {
 import { tokenImage } from "@/lib/lab/api";
 import { quoteReceive } from "@/lib/lab/quote";
 import { useLab, useShell } from "./context";
+import { Practice } from "./Practice";
+import { QuoteFacts } from "./QuoteFacts";
 import {
   Change,
   EmptyState,
-  InfoTip,
   Num,
   Page,
   Panel,
@@ -153,6 +154,7 @@ export function Trade() {
             </ul>
           </div>
         </Panel>
+        <Practice />
         {!live && (
           <p className="lt-callout warning">
             <PlugsIcon size={18} aria-hidden />
@@ -172,6 +174,7 @@ export function Trade() {
         <Panel className="lt-trade-intro">
           <HowItWorks />
         </Panel>
+        <Practice />
       </Page>
     );
 
@@ -467,7 +470,6 @@ type Stage =
 
 function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void; onBack: () => void }) {
   const w = useWallet();
-  const { regime } = useLab();
   const now = useNow();
   const [stage, setStage] = useState<Stage>({ name: "idle" });
 
@@ -520,11 +522,8 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
   const prepared = "prepared" in stage ? stage.prepared : undefined;
   const receive = prepared ? quoteReceive(signal, prepared) : null;
   const busy = stage.name === "signing" || stage.name === "sending" || stage.name === "skipping";
-  const isBuy = signal.side === "buy";
   const expiresAt = Date.parse(prepared?.expires_at ?? signal.expires_at);
   const expired = now > 0 && expiresAt <= now;
-  const impact = prepared ? Number(prepared.quote.price_impact_pct) : null;
-  const adverse = impact === null ? null : Math.max(0, -impact);
 
   return (
     <div className="lt-review">
@@ -559,49 +558,7 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
         )
       ) : (
         <>
-          <dl className="lt-quote">
-            <div>
-              <dt>{signal.side === "buy" ? "You spend" : "Position value"}</dt>
-              <dd className="lt-num">
-                {prepared ? usd(Number(prepared.quote.in_usd)) : signal.notional_usd ? `≈ ${usd(Number(signal.notional_usd))}` : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt>You receive</dt>
-              <dd className={`lt-num lt-receive ${receive && !receive.ok ? "lt-neg" : ""}`}>
-                {!receive ? (
-                  "—"
-                ) : receive.ok ? (
-                  <>
-                    {receive.amount} <small>{receive.symbol}</small>
-                  </>
-                ) : (
-                  "Can’t show safely"
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>
-                Price impact
-                <InfoTip>
-                  {isBuy
-                    ? "How much this swap moves the price against you. A buy above the cap is blocked."
-                    : "How much this swap moves the price against you. Exits are never blocked by impact, so a position can always close; a large impact means you receive less."}
-                </InfoTip>
-              </dt>
-              <dd className={`lt-num ${isBuy && adverse !== null && regime.impactCapPct !== null && adverse > regime.impactCapPct ? "lt-neg" : ""}`}>
-                {adverse === null ? "—" : `${adverse.toFixed(2)}%`}
-                {isBuy && regime.impactCapPct !== null && <small> buy cap {regime.impactCapPct.toFixed(2)}%</small>}
-              </dd>
-            </div>
-            <div>
-              <dt>
-                Signal expires in
-                <InfoTip>After this the signal can’t be signed. A quote can go stale sooner; get a new quote if the price has moved.</InfoTip>
-              </dt>
-              <dd className="lt-num">{now ? (expired ? "Expired" : duration(expiresAt - now)) : "—"}</dd>
-            </div>
-          </dl>
+          <QuoteFacts signal={signal} prepared={prepared} receive={receive} now={now} expiresAt={expiresAt} />
 
           <p className="lt-callout warning">
             <WarningIcon size={18} aria-hidden />
