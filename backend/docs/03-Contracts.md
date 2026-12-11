@@ -109,16 +109,16 @@ The base path is `/api`. JSON only. Pagination uses `limit` (default 50, max 200
 | `GET /api/regime` | — | `{ latest: RegimeSnapshot \| null; history: RegimeSnapshot[] }` (last 7 days) |
 | `GET /api/books` | — | `BookSummary[]` |
 | `GET /api/books/:id` | — | `BookDetail` · 404 `NOT_FOUND` |
-| `GET /api/books/:id/stop-scorecard` **planned B20** | `limit`, `offset` | `StopScorecard` · all-time fixed-stop outcomes for public paper positions in one book. Known empty book returns 200, unknown book returns 404. |
+| `GET /api/books/:id/stop-scorecard` | `limit`, `offset` | `StopScorecard` · all-time fixed-stop outcomes for public paper positions in one book. Known empty book returns 200, unknown book returns 404. |
 | `GET /api/positions` | `book`, `status=open\|closed\|all` (default `open`), `mode` (default `paper`), `limit`, `offset` | `Page<Position>`; open newest first by `opened_at`, closed newest first by `closed_at` |
-| `GET /api/positions/:id` | — | `PositionDetail` |
+| `GET /api/positions/:id` | — | `PositionDetail`; `events` are the position's public journal rows, the same rows the public journal and proofs show |
 | `GET /api/tokens/:mint` | — | `TokenDetail` |
 | `GET /api/screener` | `passed=true\|false` (optional) | `{ run_at: Iso \| null; rows: ScreenRow[] }` from the latest run, passed first, then by liquidity |
 | `GET /api/journal` | `from_seq` (default 0), `limit` | `JournalEvent[]` ascending by `seq` |
 | `GET /api/proofs` | — | `Proof[]` newest day first |
 | `GET /api/proofs/:day/rows` | — | `JournalEvent[]` for that day, so anyone can recompute the hash |
 
-The B20 response schema and fixtures are available for frontend development. Counts cover the entire book even on an empty page. `summary.closed` includes closed stops with incomplete evidence. The graded denominator is `within_budget + over_budget`. A case has one of three outcome states, `resolved`, `unresolved` or `incomplete`. Only a resolved case carries an observed result. [Calculation and implementation handoff](08-Stop-Loss-Scorecard.md) · [Shared contract](../src/contract/schemas.ts) · [Example response](../src/contract/fixtures/stop-scorecard.json)
+The B20 response schema and fixtures are available for frontend development. Counts cover the entire book even on an empty page. `summary.closed` includes closed stops with incomplete evidence. The graded denominator is `within_budget + over_budget`. A case has one of three outcome states, `resolved`, `unresolved` or `incomplete`. Only a resolved case carries an observed result. Invalid pagination, including a `limit` above 200, returns 400 `BAD_REQUEST`; an `offset` past the end returns an empty page with full totals. Cases are ordered by `triggered_at` descending with unknown triggers last, then by `position_id` in code-point order. `as_of` is the server clock when the read starts. A case whose STOP trigger is missing or duplicated has null `triggered_at`, `trigger_price` and `trigger_seq`; `first_trigger_at` still counts every public STOP trigger event. [Calculation and implementation handoff](08-Stop-Loss-Scorecard.md) · [Shared contract](../src/contract/schemas.ts) · [Example response](../src/contract/fixtures/stop-scorecard.json)
 
 - Alert positions are available through `GET /api/me/positions` and the authenticated wallet WebSocket. Public position routes return 403 for alert positions. The public journal and proof rows include paper and auto trading activity. Alert activity stays wallet-scoped.
 - `status=open` includes positions waiting for their closing fill. `status=all` sorts by the close time for closed positions and by the open time for active positions, newest first. Lists include the full matching count even when the requested page is empty.
