@@ -1,0 +1,302 @@
+"use client";
+
+import Link from "next/link";
+import { ReceiptIcon } from "@phosphor-icons/react/dist/csr/Receipt";
+import { TrafficSignalIcon } from "@phosphor-icons/react/dist/csr/TrafficSignal";
+import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
+import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
+import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
+import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
+import { CompassIcon } from "@phosphor-icons/react/dist/csr/Compass";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
+import { PowerIcon } from "@phosphor-icons/react/dist/csr/Power";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
+import { usd } from "@/lib/lab/mock-data";
+import { impactCost } from "@/lib/lab/plan";
+import { proofDay, proofSummary, shortHash } from "@/lib/lab/proofs";
+import { Meter, Slots, Sparkline, Waterfall } from "./charts";
+import { useLab, useShell } from "./context";
+import { GUIDE } from "./Guide";
+import { PositionRow } from "./Positions";
+import { ProofStreak, useProofs } from "./Proofs";
+import { CheckDots } from "./Screener";
+import { Change, EmptyState, Num, Page, Panel, Tag, useHydrated, useStored } from "./ui";
+
+const utcRange = (start: string, end: string) => {
+  const f = (at: string) =>
+    new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" }).format(new Date(at));
+  return `${f(start)} – ${f(end)}`;
+};
+
+export function Overview() {
+  const lab = useLab();
+  const { books, positions, tokens, regime: r, scorecard, equityPoints, since, end, live } = lab;
+  const s = scorecard();
+  const impact = impactCost(positions);
+  const before = s.net + s.fees + impact;
+  const { openGuide } = useShell();
+  const hydrated = useHydrated();
+  const [guideCard, setGuideCard] = useStored("lab:guide-card");
+  const { source } = useProofs();
+  const proofs = proofSummary(source.proofs);
+  const ranked = [...books].sort((a, b) => scorecard(b.id).net - scorecard(a.id).net);
+  const passed = tokens.filter((t) => !t.reasons.length);
+  const open = s.open
+    .slice()
+    .sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt));
+  const on = r.state === "RISK_ON";
+  const solGap = r.solPrice !== null && r.sol3dAvg ? (r.solPrice / r.sol3dAvg - 1) * 100 : null;
+
+  return (
+    <Page
+      title="Overview"
+      sub={`${utcRange(since, end)} · all strategies · paper`}
+    >
+      {hydrated && guideCard === null && (
+        <div className="lt-guide-card">
+          <span className="lt-guide-card-icon">
+            <CompassIcon size={22} weight="duotone" aria-hidden />
+          </span>
+          <div>
+            <strong>New here?</strong>
+            <span>Six steps, about a minute: from a trending token to a signed trade.</span>
+          </div>
+          <ol aria-hidden>
+            {GUIDE.map((g) => {
+              const GIcon = g.icon;
+              return (
+                <li key={g.title} title={g.title}>
+                  <GIcon size={16} />
+                </li>
+              );
+            })}
+          </ol>
+          <button type="button" className="lt-button primary" onClick={() => openGuide(0)}>
+            Start the guide
+          </button>
+          <button
+            type="button"
+            className="lt-icon-button"
+            aria-label="Hide this tip"
+            onClick={() => setGuideCard("hidden")}
+          >
+            <XIcon size={16} aria-hidden />
+          </button>
+        </div>
+      )}
+
+      <div className="lt-grid overview">
+        <Panel
+          className="span-2 lt-hero"
+          title="Net result after costs"
+          icon={ReceiptIcon}
+          hint="Paper results for all three strategies. Fees are charged on every fill. Price impact is estimated from each entry quote and is already inside the fill prices."
+        >
+          <div className="lt-hero-body">
+            <div className="lt-hero-number">
+              <Change value={s.net} className="xxl" />
+              <span>
+                <Change value={(s.net / s.pot) * 100} percent /> on {usd(s.pot, 0)} paper capital
+              </span>
+              <dl className="lt-mini">
+                <div>
+                  <dt>Win rate</dt>
+                  <dd className="lt-num">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "—"}</dd>
+                </div>
+                <div>
+                  <dt>Closed</dt>
+                  <dd className="lt-num">{s.closed.length}</dd>
+                </div>
+                <div>
+                  <dt>Open</dt>
+                  <dd className="lt-num">{s.open.length}</dd>
+                </div>
+              </dl>
+            </div>
+            <Waterfall
+              label={`Before costs ${usd(before)}, minus ${usd(s.fees)} fees and about ${usd(impact)} price impact, leaves ${usd(s.net)}`}
+              start={{ label: "Before costs", value: before }}
+              costs={[
+                { label: "Fees", value: s.fees },
+                { label: "Price impact", value: impact },
+              ]}
+            />
+          </div>
+        </Panel>
+
+        <Panel
+          title="Market"
+          icon={TrafficSignalIcon}
+          className={`lt-market ${on ? "on" : r.state ? "off" : "none"}`}
+          hint="Risk on when SOL is above its 3-day average and most eligible tokens are up over 24 hours. Strategies buy only when it is on."
+        >
+          <div className="lt-market-state">
+            <span className="lt-signal" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+            <div>
+              <strong>{on ? "Risk on" : r.state ? "Risk off" : "No reading"}</strong>
+              <span>{on ? "Strategies can buy" : r.state ? "Strategies are waiting" : "Treated as risk off"}</span>
+            </div>
+          </div>
+          <div className="lt-market-row">
+            <span>SOL vs 3-day average</span>
+            <Num>{r.solPrice === null ? "—" : usd(r.solPrice)}</Num>
+            {solGap !== null && <Change value={solGap} percent />}
+          </div>
+          <div className="lt-market-row">
+            <span>Eligible tokens up today</span>
+            <Num>{r.breadthPct === null ? "—" : `${Math.round(r.breadthPct)}%`}</Num>
+          </div>
+          {r.breadthPct !== null && <Meter value={r.breadthPct} max={100} tone={on ? "positive" : "warning"} label="Share of eligible tokens up in 24 hours" />}
+          {r.killSwitch && (
+            <p className="lt-callout negative">
+              <PowerIcon size={17} aria-hidden />
+              <span>Kill switch on: no new buys anywhere.</span>
+            </p>
+          )}
+        </Panel>
+
+        <Panel
+          className="span-2"
+          title="Strategies"
+          icon={StrategyIcon}
+          action={
+            <Link className="lt-text-link" href="/books">
+              Compare <ArrowRightIcon size={14} aria-hidden />
+            </Link>
+          }
+        >
+          <ul className="lt-race">
+            {ranked.map((b) => {
+              const bs = scorecard(b.id);
+              return (
+                <li key={b.id}>
+                  <Link href={`/books/${b.id}`} className="lt-race-row">
+                    <span className="lt-race-name">
+                      <strong>{b.name}</strong>
+                      <small>{b.kind}</small>
+                    </span>
+                    <Sparkline points={equityPoints(b.id)} label={`${b.name} equity`} />
+                    <span className="lt-race-net">
+                      <Change value={(bs.net / bs.pot) * 100} percent />
+                      <small>
+                        <Change value={bs.net} />
+                      </small>
+                    </span>
+                    <span className="lt-race-slots">
+                      <Slots used={bs.open.length} total={b.maxSlots} />
+                      <small>{bs.open.length} open</small>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+
+        <Panel
+          title="Safety screen"
+          icon={ShieldCheckIcon}
+          action={
+            <Link className="lt-text-link" href="/screener">
+              Screener <ArrowRightIcon size={14} aria-hidden />
+            </Link>
+          }
+        >
+          <div className="lt-screen-mini">
+            <div>
+              <Num className="xl">{passed.length}</Num>
+              <span>of {tokens.length} trending tokens passed all six checks</span>
+            </div>
+            <Meter value={passed.length} max={Math.max(tokens.length, 1)} tone="positive" label="Share of tokens that passed" />
+          </div>
+          <ul className="lt-screen-list">
+            {tokens.slice(0, 5).map((t, i) => (
+              <li key={`${t.symbol}-${i}`}>
+                <Link href={`/screener?token=${encodeURIComponent(t.symbol)}`}>
+                  <strong>{t.symbol}</strong>
+                  <CheckDots token={t} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
+        <Panel
+          className="span-2 flush-body"
+          title="Open positions"
+          icon={CoinsIcon}
+          action={
+            <Link className="lt-text-link" href="/positions">
+              All positions <ArrowRightIcon size={14} aria-hidden />
+            </Link>
+          }
+        >
+          {open.length ? (
+            <ul className="lt-rows">
+              {open.slice(0, 5).map((p) => (
+                <PositionRow key={p.id} p={p} href={`/positions?position=${p.id}`} />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={on ? CoinsIcon : TrafficSignalIcon} title="No open positions">
+              {on
+                ? "Nothing passed the screen and an entry rule at the same time. Strategies check again on every run."
+                : "The market is risk off, so the strategies are waiting for it to turn."}
+            </EmptyState>
+          )}
+        </Panel>
+
+        <Panel
+          title="Sealed on Solana"
+          icon={SealCheckIcon}
+          action={
+            <Link className="lt-text-link" href="/proofs">
+              Verify <ArrowRightIcon size={14} aria-hidden />
+            </Link>
+          }
+        >
+          {source.proofs.length ? (
+            <>
+              <div className="lt-screen-mini">
+                <div>
+                  <Num className="xl">{source.proofs.length}</Num>
+                  <span>
+                    {source.proofs.length === 1 ? "day" : "days"} of trades hashed
+                    {proofs.open
+                      ? `, ${proofs.posted} posted on Solana, ${proofs.open} waiting`
+                      : ", all posted on Solana"}
+                  </span>
+                </div>
+              </div>
+              <ProofStreak proofs={source.proofs} />
+              {source.proofs[0] && (
+                <p className="lt-proof-latest">
+                  <span>{proofDay(source.proofs[0].day)}</span>
+                  <code>{shortHash(source.proofs[0].sha256, 14)}</code>
+                  {source.proofs[0].explorer_url && (
+                    <a href={source.proofs[0].explorer_url} target="_blank" rel="noreferrer" aria-label="View on Solscan">
+                      <ArrowUpRightIcon size={14} aria-hidden />
+                    </a>
+                  )}
+                </p>
+              )}
+            </>
+          ) : (
+            <EmptyState icon={HourglassIcon} title={source.status === "loading" ? "Loading proofs…" : "No sealed day yet"}>
+              {source.status === "error"
+                ? "Proofs did not load. Open Proofs to retry."
+                : "The first hash is posted at 00:05 UTC after a full day of trading."}
+            </EmptyState>
+          )}
+          {!live && <Tag tone="warning">Sample proof</Tag>}
+        </Panel>
+      </div>
+    </Page>
+  );
+}
