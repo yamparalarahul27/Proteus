@@ -30,7 +30,7 @@ export function registerPositionRoutes(app: FastifyInstance, { db }: ReadDeps) {
     const row = await positions.byId(params.id);
     if (!row) throw new NotFoundError('Position not found');
     if (row.mode === 'alert') throw new ApiRequestError('FORBIDDEN', 'Use the wallet positions endpoint');
-    const [fills, events] = await Promise.all([positions.fills(row.id), positions.events(row.id)]);
+    const [fills, events] = await Promise.all([positions.fills(row.id), positions.publicEvents(row.id)]);
     return {
       ...serializePosition(row),
       fills: fills.map(({ side, usd_value, price_impact_pct, fee_usd, tx_signature, at }) => ({

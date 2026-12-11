@@ -1,20 +1,24 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { description as calmRise } from '../../books/recipes/calm-rise.js';
 import { description as steadyClimber } from '../../books/recipes/steady-climber.js';
 import { description as trendingControl } from '../../books/recipes/trending-control.js';
 import { nextSlot } from '../../books/slots.js';
 import { getSettings } from '../../config/settings.js';
 import type { BookDetail, BookSummary } from '../../contract/api.js';
-import { bookDetailSchema } from '../../contract/schemas.js';
+import { bookDetailSchema, type StopScorecard } from '../../contract/schemas.js';
 import type { Book } from '../../db/repos/books.js';
 import { createPositionReads } from '../../db/repos/position-reads.js';
+import { readStopRecords } from '../../db/repos/stop-reads.js';
 import { closedPaperTrades, computeScorecard, equityCurve } from '../../journal/scorecard.js';
+import { buildStopScorecard } from '../../journal/stop-scorecard.js';
 import { NotFoundError } from '../../lib/errors.js';
 import { fmtPrice, fmtUsd } from '../../lib/money.js';
 import { positionQuantity } from '../../positions/view.js';
 import { brakeTripped, realizedToday } from '../../risk/brake.js';
 import { limitsFor } from '../../risk/limits.js';
 import type { ReadDeps } from '../readers.js';
+import { pagination, parseInput } from './query.js';
 
 interface BookRow extends Book {
   enabled: boolean;
@@ -24,6 +28,7 @@ interface BookRow extends Book {
 const descriptions = new Map([
   ['calm-rise', calmRise], ['steady-climber', steadyClimber], ['trending-control', trendingControl],
 ]);
+const stopScorecardQuery = z.strictObject(pagination);
 const booksSelect = 'SELECT b.*, (SELECT MAX(r.ran_at) FROM book_runs r WHERE r.book_id = b.id) AS last_run_at FROM books b';
 
 function summarize(
@@ -73,5 +78,14 @@ export function registerBookRoutes(app: FastifyInstance, { db, clock }: ReadDeps
       equity: equityCurve(closedPaperTrades(inputs)),
       brake_tripped_today: brakeTripped(pnlToday, limits.dailyLossLimitUsd),
     };
+  });
+
+  // All-time fixed-stop outcomes for the book's public paper positions (08-Stop-Loss-Scorecard.md).
+  app.get<{ Params: { id: string } }>('/books/:id/stop-scorecard', async ({ params, query }): Promise<StopScorecard> => {
+    const page = parseInput(stopScorecardQuery, query);
+    const asOf = clock.now();
+    const records = await readStopRecords(db, params.id);
+    if (!records) throw new NotFoundError('Book not found');
+    return buildStopScorecard({ bookId: params.id, asOf, records, ...page });
   });
 }

@@ -1,5 +1,5 @@
 import type { Mode } from '../../contract/api.js';
-import type { JournalRow } from '../../journal/journal.js';
+import { publicJournalRows, type JournalRow } from '../../journal/journal.js';
 import type { Queryable } from '../pool.js';
 import type { PositionRow } from './positions.js';
 
@@ -78,6 +78,14 @@ export function createPositionReads(db: Queryable) {
 
     async events(id: string) {
       const { rows } = await db.query<JournalRow>('SELECT * FROM journal WHERE position_id = $1 ORDER BY seq', [id]);
+      return rows;
+    },
+
+    /** The position's journal rows that the public journal and proofs also show. */
+    async publicEvents(id: string) {
+      const { rows } = await db.query<JournalRow>(
+        `SELECT * FROM journal WHERE position_id = $1 AND ${publicJournalRows} ORDER BY seq`, [id],
+      );
       return rows;
     },
 
