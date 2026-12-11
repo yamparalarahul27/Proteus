@@ -3282,3 +3282,27 @@ button.lt-streak-day:hover {
 @media (prefers-reduced-motion: reduce) {
   .lt-stop-chart svg .path { animation: none; stroke-dashoffset: 0; stroke-dasharray: none; }
 }
+
+/* ------------------------------------------------- quote units, skip, idle */
+
+.lt-quote dd.lt-receive {
+  overflow-wrap: anywhere;
+}
+.lt-review-back {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lt-idle-facts {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+.lt-idle-facts > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+}

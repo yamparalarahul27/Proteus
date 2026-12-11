@@ -67,7 +67,7 @@ export interface Signal {
   notional_usd: Usd | null; reason: string; status: SignalStatus; reject_reason: string | null;
   created_at: Iso; expires_at: Iso;
 }
-export interface PreparedSignal { signal_id: string; request_id: string; transaction: string /* base64, unsigned */; quote: { in_usd: Usd; out_amount: string; price_impact_pct: string }; expires_at: Iso }
+export interface PreparedSignal { signal_id: string; request_id: string; transaction: string /* base64, unsigned */; quote: { in_usd: Usd; out_amount: string /* raw integer */; out_mint: string | null; out_symbol: string | null; out_decimals: number | null; out_ui_amount: string | null /* out_amount in whole units */; price_impact_pct: string }; expires_at: Iso }
 
 export interface Proof { day: string; row_count: number; first_seq: number | null; last_seq: number | null; sha256: string; memo: string; tx_signature: string | null; status: 'pending'|'posted'|'failed'; explorer_url: string | null }
 

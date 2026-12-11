@@ -13,6 +13,7 @@ import { d, fmtPrice, fmtUsd, fromRaw, toRaw } from '../lib/money.js';
 import { serializePosition } from '../positions/view.js';
 import { appendEntryRejection, checkEntryEligibility, entryRejection, killSwitchRejection, quoteEntry, type EntryCheckDeps } from '../risk/checks.js';
 import { createSubmittedExecution, inspectQuote } from './alert-fill.js';
+import { quoteOutput } from './quote-output.js';
 import { assertTransition, journalSignal, ownedSignal, publishSignal, signalConflict, transitionSignal, type SignalDeps } from './signals.js';
 
 interface AlertDeps extends SignalDeps, Pick<EntryCheckDeps, 'health'> {
@@ -93,6 +94,12 @@ export function createAlertExecution(deps: AlertDeps, execution = createSubmitte
     }
 
     const { quote, inUsd } = order;
+    let output: ReturnType<typeof quoteOutput>;
+    try {
+      output = quoteOutput(row.side, { mint: row.token_mint, symbol: row.symbol, decimals: row.decimals }, quote.outAmountRaw);
+    } catch {
+      throw new RiskRejectError('QUOTE_FAILED');
+    }
     const prepared = await withTransaction(db, async (tx) => {
       const current = ownedSignal(await readSignal(tx, id, true), wallet);
       const now = clock.now();
@@ -112,7 +119,7 @@ export function createAlertExecution(deps: AlertDeps, execution = createSubmitte
     await publishSignal(deps, prepared, 'signal.updated');
     return {
       signal_id: id, request_id: quote.requestId, transaction: wire.base64, expires_at: prepared.expires_at.toISOString(),
-      quote: { in_usd: fmtUsd(inUsd), out_amount: quote.outAmountRaw, price_impact_pct: fmtPrice(quote.priceImpactPct) },
+      quote: { in_usd: fmtUsd(inUsd), out_amount: quote.outAmountRaw, ...output, price_impact_pct: fmtPrice(quote.priceImpactPct) },
     };
   }
 

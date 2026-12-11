@@ -161,7 +161,8 @@ it('ALERT-002 rechecks the wallet risk and saves a taker quote with the signed i
 
   quoteImpact = d('1.25');
   expect(await prepare(signal.id)).toEqual({ signal_id: signal.id, request_id: orderId,
-    transaction: transaction.unsigned, quote: { in_usd: '20.00', out_amount: quoteOut, price_impact_pct: '1.25' },
+    transaction: transaction.unsigned, quote: { in_usd: '20.00', out_amount: quoteOut, price_impact_pct: '1.25',
+      out_mint: mint, out_symbol: 'BONK', out_decimals: 5, out_ui_amount: '1000000' },
     expires_at: signal.expires_at });
   expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ taker: key.wallet, amountRaw: '20000000' }));
   expect(await stored(signal.id)).toMatchObject({ status: 'prepared', request_id: orderId,
@@ -202,6 +203,19 @@ it('KILL-001 blocks a prepared alert buy when the switch turns on before submit'
   expect(response.json()).toMatchObject({ error: { code: 'RISK_REJECT', message: 'KILL_SWITCH' } });
   expect(execute).not.toHaveBeenCalled();
   expect(await stored(signal.id)).toMatchObject({ status: 'prepared', tx_signature: null });
+});
+
+it('ALERT-008 prepare names the output asset and its exact amount for a buy and for the sell that closes it', async () => {
+  const signal = await buy();
+  expect((await prepare(signal.id)).quote).toMatchObject({ out_amount: quoteOut, out_mint: mint, out_symbol: 'BONK',
+    out_decimals: 5, out_ui_amount: '1000000' });
+  const opened = (await submit(signal.id)).json();
+  await db.query('UPDATE positions SET closes_by = $1 WHERE id = $2', [now, opened.position.id]);
+  await runtime.scheduler.runDue(clock.now(), 'positions');
+  const sell = (await walletSignals()).find(({ side }) => side === 'sell')!;
+  transaction = await swapTransaction(key, 'exit order');
+  expect((await prepare(sell.id)).quote).toMatchObject({ out_amount: '21000000', out_mint: USDC_MINT, out_symbol: 'USDC',
+    out_decimals: 6, out_ui_amount: '21' });
 });
 
 it('ALERT-004 opens then closes an alert position with actual amounts, signed impact and B10 fees', async () => {
@@ -322,6 +336,41 @@ it('ALERT-006 expires due signals, skips pending signals, and replaces sell sign
   expect(await stored(second.id)).toMatchObject({ status: 'expired' });
   await runtime.scheduler.runDue(clock.now(), 'positions');
   expect((await walletSignals()).filter(({ side, status }) => side === 'sell' && status === 'pending')).toHaveLength(1);
+});
+
+it('ALERT-009 skips a prepared signal, after which its submit is refused without executing', async () => {
+  const skipped = await buy();
+  await prepare(skipped.id);
+  const execute = vi.spyOn(jup, 'execute');
+  expect((await act(skipped.id, 'skip')).json()).toMatchObject({ status: 'skipped' });
+  expect((await submit(skipped.id)).statusCode).toBe(409);
+  expect(execute).not.toHaveBeenCalled();
+  expect(await stored(skipped.id)).toMatchObject({ status: 'skipped', tx_signature: null });
+});
+
+it('ALERT-009 lets exactly one of a skip and a submit win when they race on a prepared signal', async () => {
+  const execute = vi.spyOn(jup, 'execute');
+  const raced = await buy();
+  await prepare(raced.id);
+  const [skip, sent] = await Promise.all([act(raced.id, 'skip'), submit(raced.id)]);
+  expect([skip.statusCode, sent.statusCode].sort()).toEqual([200, 409]);
+  const final = await stored(raced.id);
+  if (skip.statusCode === 200) {
+    expect(final.status).toBe('skipped');
+    expect(execute).not.toHaveBeenCalled();
+  } else {
+    expect(final.status).toBe('filled');
+    expect(execute).toHaveBeenCalledTimes(1);
+  }
+  expect((await act(raced.id, 'skip')).statusCode).toBe(409);
+});
+
+it('ALERT-009 refuses to skip a prepared signal once it has expired', async () => {
+  const signal = await buy();
+  await prepare(signal.id);
+  clock.advance(600_000);
+  expect((await act(signal.id, 'skip')).statusCode).toBe(409);
+  expect(await stored(signal.id)).toMatchObject({ status: 'prepared' });
 });
 
 it('ALERT-007 enforces the live-signal key across concurrent inserts and isolates a failing wallet', async () => {

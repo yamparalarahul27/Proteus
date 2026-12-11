@@ -181,6 +181,8 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - ALERT-005 (I): ambiguous execute errors leave the signal `submitted` with HTTP 202. Reconciliation uses saved quote amounts on confirmation, fails on an on-chain error or a still-missing signature after blockhash expiry, and isolates RPC failures.
 - ALERT-006 (I): expiry and skip work; a closing alert position gets a fresh sell signal next tick
 - ALERT-007 (I): no duplicate live signal per (wallet, book, token, side)
+- ALERT-008 (U, I): prepare names the output asset (`out_mint`, `out_symbol`, `out_decimals`) and gives `out_ui_amount` exactly: the token for a buy, USDC for a sell. Zero decimals, amounts past 2^53 and sub-unit amounts keep every digit; unknown decimals refuse to prepare. An older response without these fields still parses, as `null`
+- ALERT-009 (I): a prepared signal can be skipped and its submit then gets 409 without executing; a skip racing a submit lets exactly one win; an expired prepared signal can't be skipped
 
 ## §15 Auto mode and kill switch — B15
 <a id="s15"></a>
@@ -215,6 +217,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - INT-005 (U): no CoinGecko key or backend secret is read by client code; only `NEXT_PUBLIC_LAB_API_URL` and `NEXT_PUBLIC_LAB_WS_URL`
 - INT-006: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` pass at the repo root
 - INT-007 (U): the mappers pass a token's https `image_url` to the dashboard's token mark as an optional `image` on `Position` and `ScreenToken`, and drop any other value
+- INT-008 (U): the Trade review formats a prepared quote with string math in the output asset's units (raw `208333333333` BONK at 5 decimals is 2,083,333.33333 BONK; raw `25000000` on a sell is 25 USDC), and shows no amount and no signing when the units are missing, the payout asset doesn't match the trade, or the stated amount disagrees with the raw amount
 
 ## §18 Deploy and handoff — B17, B18
 <a id="s18"></a>
