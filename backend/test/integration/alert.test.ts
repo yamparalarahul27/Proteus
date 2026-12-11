@@ -103,12 +103,20 @@ async function prepare(id: string) {
   return response.json();
 }
 
+/**
+ * No transaction stays open while an external call runs. A concurrent request
+ * (ALERT-003 submits twice at once) can hold a short transaction of its own,
+ * so wait for it to finish. A transaction held open across this call could
+ * never finish while the call waits here, so it still fails.
+ */
 async function expectNoOpenTransaction() {
-  const { rows } = await db.query(`
-    SELECT count(*)::int AS count FROM pg_stat_activity
-    WHERE datname = current_database() AND state = 'idle in transaction'
-  `);
-  expect(rows).toEqual([{ count: 0 }]);
+  await vi.waitFor(async () => {
+    const { rows } = await db.query(`
+      SELECT count(*)::int AS count FROM pg_stat_activity
+      WHERE datname = current_database() AND state = 'idle in transaction'
+    `);
+    expect(rows).toEqual([{ count: 0 }]);
+  }, { timeout: 2_000, interval: 25 });
 }
 
 async function stored(id: string) {
