@@ -151,7 +151,7 @@ export function Screener() {
           ? screenAt
             ? `Latest screen at ${utcClock(screenAt)} UTC`
             : "No screen has run yet"
-          : "Sample screen of fictional tokens"
+          : "Every trending token faces six safety checks before a strategy can buy"
       }
     >
       <div className="lt-screen-top">

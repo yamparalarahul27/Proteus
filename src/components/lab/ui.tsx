@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentType,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -16,6 +17,7 @@ import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { pct, signedUsd } from "@/lib/lab/mock-data";
+import { markLetter } from "@/lib/lab/token-mark";
 
 export type Icon = ComponentType<{
   size?: number;
@@ -78,26 +80,7 @@ export function Change({
   );
 }
 
-const MARK_HUES = [
-  ["#e7f0ff", "#1f4fae"],
-  ["#e6f6ef", "#0b6b4f"],
-  ["#fdf0e3", "#9a4d0b"],
-  ["#f1ebff", "#5b3bb5"],
-  ["#e5f5f8", "#0d6577"],
-  ["#fdeaea", "#a3303a"],
-  ["#eef3e2", "#4d6316"],
-  ["#f6e9f3", "#8a2d6e"],
-] as const;
-function hueFor(symbol: string) {
-  let h = 0;
-  for (const c of symbol) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return MARK_HUES[h % MARK_HUES.length];
-}
-
-/**
- * Token icon. Shows the token's image when the data carries one, otherwise a
- * mark drawn from the symbol (sample tokens are fictional and have no logo).
- */
+/** Token icon: the token's own logo when the data carries one, else the fallback mark. */
 export function TokenMark({
   symbol,
   image,
@@ -109,7 +92,6 @@ export function TokenMark({
 }) {
   // The URL that failed to load, so a new URL for the token gets a fresh try.
   const [failed, setFailed] = useState<string | null>(null);
-  const [bg, fg] = hueFor(symbol);
   if (image && failed !== image)
     return (
       // Token logos come from arbitrary hosts; next/image would need each one allow-listed.
@@ -127,18 +109,26 @@ export function TokenMark({
       />
     );
   return (
-    <span
-      className="lt-mark"
-      aria-hidden
-      style={{
-        width: size,
-        height: size,
-        background: bg,
-        color: fg,
-        fontSize: size * 0.42,
-      }}
-    >
-      {symbol.slice(0, 2)}
+    <FallbackMark
+      symbol={symbol}
+      style={{ width: size, height: size, fontSize: size * 0.44 }}
+    />
+  );
+}
+
+/** The shared coin shape with the symbol's first letter on it. */
+export function FallbackMark({
+  symbol,
+  className = "lt-mark",
+  style,
+}: {
+  symbol: string;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <span className={`${className} lt-fallback-mark`} aria-hidden style={style}>
+      {markLetter(symbol)}
     </span>
   );
 }

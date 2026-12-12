@@ -84,7 +84,7 @@
   display: flex;
   flex-direction: column;
   /* Room for the dock, so it never covers the footer. */
-  padding-bottom: 104px;
+  padding-bottom: 88px;
 }
 .lt-top {
   position: sticky;
@@ -728,6 +728,29 @@ a.lt-row:hover {
   object-fit: cover;
   box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.06);
 }
+/* A token without a logo: the shared coin shape with the symbol's first
+   letter. The letter sits on the centre of the coin's flat face, which leaves
+   out the curled corner: 45.3% across, 54.8% down (measured from the SVG's
+   paths). Capitals in this font are centred in a line-height: 1 box, so the
+   padding alone places them: twice each offset from the middle, in em of the
+   letter (0.44 × the mark's size), so it holds at every size. */
+.lt-mark.lt-fallback-mark,
+.lt-bokeh-mark.lt-fallback-mark {
+  display: inline-grid;
+  place-items: center;
+  padding: 0.218em 0.214em 0 0;
+  border-radius: 0;
+  background: url("/tokens/fallback.svg") center / contain no-repeat;
+  box-shadow: none;
+  color: #4f5b6d;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.lt-bokeh-mark.lt-fallback-mark {
+  display: grid;
+  font-size: calc(var(--s) * 0.4);
+}
 
 .lt-pos-row {
   grid-template-columns: minmax(150px, 1.1fr) minmax(160px, 2fr) 104px 128px 16px;
@@ -1160,30 +1183,121 @@ a.lt-row:hover {
   color: var(--muted);
   font-size: 13px;
 }
+/*
+ * The market signal, drawn as a real traffic light: a rounded metal housing
+ * with a sheen, a hood over each lamp, dim tinted glass for the lamps that
+ * are off, and the lit lamp glowing. Red is risk off, amber no reading,
+ * green risk on.
+ */
 .lt-signal {
+  flex-shrink: 0;
   display: grid;
-  gap: 4px;
-  padding: 6px;
-  border-radius: 11px;
-  background: var(--ink);
+  gap: 6px;
+  padding: 8px 7px 7px;
+  border-radius: 13px;
+  background: linear-gradient(90deg, #141d29 0%, #2b3747 42%, #1a2431 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.4),
+    0 0 0 1px #0b121b,
+    0 10px 20px -10px rgba(14, 26, 43, 0.7);
 }
 .lt-signal i {
-  width: 11px;
-  height: 11px;
+  --lamp: #3a1517;
+  --lamp-edge: #1c0a0b;
+  position: relative;
+  display: block;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  background: #2b3b52;
+  background: radial-gradient(circle at 50% 45%, var(--lamp) 0%, var(--lamp-edge) 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.55),
+    0 0 0 1.5px #070c13;
 }
-.lt-market.off .lt-signal i:nth-child(1) {
-  background: #ff6b6b;
-  box-shadow: 0 0 8px #ff6b6b;
+/* The hood: a dark crescent over the top of each lamp. */
+.lt-signal i::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 3px solid transparent;
+  border-top-color: #060a10;
+  border-radius: 50%;
 }
-.lt-market.none .lt-signal i:nth-child(2) {
-  background: #ffc04d;
-  box-shadow: 0 0 8px #ffc04d;
+/* The glint on the glass. */
+.lt-signal i::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  left: 24%;
+  width: 34%;
+  height: 22%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  rotate: -20deg;
 }
-.lt-market.on .lt-signal i:nth-child(3) {
-  background: #3ddc97;
-  box-shadow: 0 0 8px #3ddc97;
+.lt-signal [data-lamp="amber"] {
+  --lamp: #3b2c10;
+  --lamp-edge: #1d1607;
+}
+.lt-signal [data-lamp="green"] {
+  --lamp: #10392a;
+  --lamp-edge: #071b13;
+}
+.lt-market.off .lt-signal [data-lamp="red"],
+.lt-market.none .lt-signal [data-lamp="amber"],
+.lt-market.on .lt-signal [data-lamp="green"] {
+  background: radial-gradient(
+    circle at 50% 45%,
+    #fff 0%,
+    var(--lit-core) 22%,
+    var(--lit) 58%,
+    var(--lit-edge) 100%
+  );
+  box-shadow:
+    0 0 0 1.5px #070c13,
+    0 0 9px 2px var(--glow),
+    0 0 22px 6px var(--glow-far);
+  animation: lt-lamp 2.4s ease-in-out infinite alternate;
+}
+.lt-market.off .lt-signal [data-lamp="red"]::after,
+.lt-market.none .lt-signal [data-lamp="amber"]::after,
+.lt-market.on .lt-signal [data-lamp="green"]::after {
+  background: rgba(255, 255, 255, 0.55);
+}
+.lt-signal [data-lamp="red"] {
+  --lit-core: #ffb4b0;
+  --lit: #ff4b4f;
+  --lit-edge: #b3141a;
+  --glow: rgba(255, 75, 79, 0.75);
+  --glow-far: rgba(255, 75, 79, 0.28);
+}
+.lt-signal [data-lamp="amber"] {
+  --lit-core: #ffe3a3;
+  --lit: #ffb020;
+  --lit-edge: #b86b00;
+  --glow: rgba(255, 176, 32, 0.75);
+  --glow-far: rgba(255, 176, 32, 0.28);
+}
+.lt-signal [data-lamp="green"] {
+  --lit-core: #b8f7d8;
+  --lit: #22d98a;
+  --lit-edge: #08804b;
+  --glow: rgba(34, 217, 138, 0.75);
+  --glow-far: rgba(34, 217, 138, 0.28);
+}
+@keyframes lt-lamp {
+  to {
+    box-shadow:
+      0 0 0 1.5px #070c13,
+      0 0 12px 3px var(--glow),
+      0 0 30px 9px var(--glow-far);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-signal i {
+    animation: none !important;
+  }
 }
 .lt-market-row {
   display: flex;
@@ -3627,31 +3741,29 @@ button.lt-streak-day:hover {
   z-index: 60;
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.78);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  backdrop-filter: blur(20px) saturate(1.5);
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #1d2a3d 0%, #0e1a2b 100%);
   box-shadow:
-    0 0 0 1px rgba(14, 26, 43, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 20px 44px -20px rgba(14, 26, 43, 0.4);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 1px rgba(14, 26, 43, 0.9),
+    0 18px 36px -16px rgba(14, 26, 43, 0.55);
   translate: -50% 0;
 }
 .lt-dock-item {
   position: relative;
   display: grid;
   justify-items: center;
-  color: var(--ink-2);
+  color: rgba(255, 255, 255, 0.66);
   outline: none;
 }
 .lt-dock-tile {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   transform-origin: 50% 100%;
   transition:
     scale 0.28s cubic-bezier(0.3, 1.4, 0.5, 1),
@@ -3660,36 +3772,28 @@ button.lt-streak-day:hover {
     color 0.2s ease;
 }
 .lt-dock-item:hover {
-  color: var(--ink);
-}
-.lt-dock-item:hover .lt-dock-tile {
-  background: rgba(14, 26, 43, 0.06);
-}
-.lt-dock-item[aria-current="page"] {
   color: #fff;
 }
-.lt-dock-item[aria-current="page"] .lt-dock-tile {
-  background: var(--ink);
+.lt-dock-item:hover .lt-dock-tile {
+  background: rgba(255, 255, 255, 0.1);
 }
-.lt-dock-item[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  bottom: -6px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--ink);
+.lt-dock-item[aria-current="page"] {
+  color: var(--ink);
+}
+.lt-dock-item[aria-current="page"] .lt-dock-tile {
+  background: #fff;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.4);
 }
 .lt-dock-item:focus-visible .lt-dock-tile {
-  outline: 2px solid var(--brand);
+  outline: 2px solid #8fb2ff;
   outline-offset: 2px;
 }
 .lt-dock-label {
   position: absolute;
-  bottom: calc(100% + 18px);
+  bottom: calc(100% + 16px);
   left: 50%;
   padding: 5px 10px;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--ink);
   color: #fff;
   font-size: 12.5px;
@@ -3709,35 +3813,34 @@ button.lt-streak-day:hover {
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .lt-dock-item:hover .lt-dock-tile {
-    scale: 1.24;
-    translate: 0 -6px;
+    scale: 1.18;
+    translate: 0 -4px;
   }
   .lt-dock-item:hover + .lt-dock-item .lt-dock-tile,
   .lt-dock-item:has(+ .lt-dock-item:hover) .lt-dock-tile {
-    scale: 1.1;
-    translate: 0 -3px;
+    scale: 1.07;
+    translate: 0 -2px;
   }
 }
 
 @media (max-width: 760px) {
   .lt-body {
-    padding-bottom: 92px;
+    padding-bottom: 84px;
   }
   .lt-dock {
-    left: 10px;
-    right: 10px;
+    left: 12px;
+    right: 12px;
     bottom: calc(10px + env(safe-area-inset-bottom));
     gap: 2px;
-    padding: 6px;
-    border-radius: 20px;
+    padding: 5px;
     translate: none;
   }
   .lt-dock-item {
     flex: 1;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
-    padding: 7px 0 6px;
-    border-radius: 14px;
+    padding: 6px 0 5px;
+    border-radius: 999px;
   }
   .lt-dock-tile,
   .lt-dock-item:hover .lt-dock-tile,
@@ -3745,12 +3848,10 @@ button.lt-streak-day:hover {
     width: auto;
     height: auto;
     background: none;
+    box-shadow: none;
   }
   .lt-dock-item[aria-current="page"] {
-    background: var(--ink);
-  }
-  .lt-dock-item[aria-current="page"]::after {
-    display: none;
+    background: #fff;
   }
   .lt-dock-label {
     position: static;
@@ -3759,7 +3860,7 @@ button.lt-streak-day:hover {
     padding: 0;
     background: none;
     color: inherit;
-    font-size: 10.5px;
+    font-size: 10px;
     text-overflow: ellipsis;
     opacity: 1;
     translate: none;
@@ -4438,21 +4539,14 @@ html[data-lt-intro="open"] .lt-intro {
     translate: -9px -7px;
   }
 }
-img.lt-bokeh-mark {
-  background: #fff;
-  box-shadow: 0 6px 18px -8px rgba(14, 26, 43, 0.35);
-}
 .lt-bokeh-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: var(--ring);
-  color: #fff;
-  font-size: calc(var(--s) * 0.34);
-  font-weight: 700;
+  background: #fff;
   object-fit: cover;
+  box-shadow: 0 6px 18px -8px rgba(14, 26, 43, 0.35);
 }
 .lt-bokeh-token::before {
   content: "";

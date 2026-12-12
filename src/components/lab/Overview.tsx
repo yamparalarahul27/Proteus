@@ -137,9 +137,9 @@ export function Overview() {
         >
           <div className="lt-market-state">
             <span className="lt-signal" aria-hidden>
-              <i />
-              <i />
-              <i />
+              <i data-lamp="red" />
+              <i data-lamp="amber" />
+              <i data-lamp="green" />
             </span>
             <div>
               <strong>{on ? "Risk on" : r.state ? "Risk off" : "No reading"}</strong>

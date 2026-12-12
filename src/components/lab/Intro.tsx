@@ -39,7 +39,7 @@ import { SCREEN_CHECKS } from "@/lib/lab/plan";
 import { Waterfall } from "./charts";
 import { useLab } from "./context";
 import { CHECK_ICONS } from "./Screener";
-import type { Icon } from "./ui";
+import { FallbackMark, type Icon } from "./ui";
 
 export type IntroChoice = "explore" | "wallet";
 
@@ -251,7 +251,7 @@ function Backdrop() {
 
 function CoinMark({ coin }: { coin: BackdropCoin }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return <span className="lt-bokeh-mark">{coin.symbol.slice(0, 2)}</span>;
+  if (failed) return <FallbackMark symbol={coin.symbol} className="lt-bokeh-mark" />;
   return (
     // A fixed set of CoinGecko logos, like the token logos TokenMark loads.
     // eslint-disable-next-line @next/next/no-img-element

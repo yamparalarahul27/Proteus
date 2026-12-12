@@ -320,7 +320,17 @@ test("UX-005 keeps navigation in reach on every screen: a bottom dock of named l
   const css = source("src/components/lab/lab.css");
   assert.match(css, /\.lt-dock \{[^}]*position: fixed/);
   // The page leaves room for the dock, so it never covers the footer.
-  assert.match(css, /\.lt-body \{[^}]*padding-bottom: 104px/);
+  assert.match(css, /\.lt-body \{[^}]*padding-bottom: 88px/);
+});
+
+test("UX-005 says where the data comes from once: the top-bar tag waits for the banner to close", () => {
+  const shell = source("src/components/lab/LabShell.tsx");
+  assert.match(shell, /const bannerShown = errorShown \|\| noticeShown;/);
+  assert.match(shell, /\{!bannerShown && \(\s*<span className=\{`lt-status/);
+  assert.match(shell, /\{errorShown && \(/);
+  assert.match(shell, /\{noticeShown && \(/);
+  // The Screener's subtitle no longer repeats the sample banner.
+  assert.doesNotMatch(source("src/components/lab/Screener.tsx"), /Sample screen of fictional tokens/);
 });
 
 /* ------------------------------------------ UX-006 · bridge rounding */

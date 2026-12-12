@@ -57,6 +57,11 @@ export function LabShell({ children }: { children: ReactNode }) {
   const [bannerClosed, setBannerClosed] = useStored(`lab:banner:${banner}`);
   const [errorClosedFor, setErrorClosedFor] = useState<string | null>(null);
   const errorKey = data.asOf ?? "none";
+  const errorShown = data.status === "error" && errorClosedFor !== errorKey;
+  const noticeShown = data.status !== "error" && data.status !== "loading" && bannerClosed === null;
+  // The banner already says where the data comes from; the tag in the top
+  // bar takes over only once it is closed (and while loading, which has none).
+  const bannerShown = errorShown || noticeShown;
 
   // The welcome tour opens once per device, before anything else. Until
   // hydration it is server-rendered and shown by INTRO_SCRIPT alone.
@@ -114,18 +119,20 @@ export function LabShell({ children }: { children: ReactNode }) {
                   <Image src="/brand/tokenedge.svg" width={24} height={24} alt="" />
                   <span>Long-Tail Lab</span>
                 </Link>
-                <span className={`lt-status ${status.tone}`} title={status.detail}>
-                  {data.status === "loading" ? (
-                    <CircleNotchIcon size={15} className="lt-spin" aria-hidden />
-                  ) : data.status === "error" ? (
-                    <WifiSlashIcon size={15} aria-hidden />
-                  ) : data.status === "live" ? (
-                    <i className="lt-live-dot" aria-hidden />
-                  ) : (
-                    <FlaskIcon size={15} aria-hidden />
-                  )}
-                  <span>{status.label}</span>
-                </span>
+                {!bannerShown && (
+                  <span className={`lt-status ${status.tone}`} title={status.detail}>
+                    {data.status === "loading" ? (
+                      <CircleNotchIcon size={15} className="lt-spin" aria-hidden />
+                    ) : data.status === "error" ? (
+                      <WifiSlashIcon size={15} aria-hidden />
+                    ) : data.status === "live" ? (
+                      <i className="lt-live-dot" aria-hidden />
+                    ) : (
+                      <FlaskIcon size={15} aria-hidden />
+                    )}
+                    <span>{status.label}</span>
+                  </span>
+                )}
                 <span className="lt-top-space" />
                 <button
                   type="button"
@@ -140,7 +147,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                 <WalletButton onOpen={() => actions.openWallet()} />
               </header>
 
-              {data.status === "error" && errorClosedFor !== errorKey && (
+              {errorShown && (
                 <div className="lt-banner negative" role="alert">
                   <WifiSlashIcon size={18} aria-hidden />
                   <p>
@@ -159,7 +166,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                   </button>
                 </div>
               )}
-              {data.status !== "error" && data.status !== "loading" && bannerClosed === null && (
+              {noticeShown && (
                 <div className={`lt-banner ${banner === "sample" ? "warning" : "brand"}`}>
                   {banner === "sample" ? (
                     <FlaskIcon size={18} aria-hidden />
@@ -237,7 +244,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                     aria-current={active ? "page" : undefined}
                   >
                     <span className="lt-dock-tile">
-                      <NavIcon size={22} weight={active ? "fill" : "regular"} aria-hidden />
+                      <NavIcon size={20} weight={active ? "fill" : "regular"} aria-hidden />
                     </span>
                     <span className="lt-dock-label">{label}</span>
                   </Link>
