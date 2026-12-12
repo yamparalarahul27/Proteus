@@ -4,7 +4,7 @@
 
 GIO already publishes strategy tests and forward paper books. Long Tail Pilot already gives traders a stop plan. Stopgap replays late exits, and Setae already tracks forward strategies with Jupiter quotes. The opportunity is to connect a specific strategy’s actual stop decisions, failed exit attempts and eventual full-size quotes to one follow decision. Lead the demo with an observed case if one exists. [GIO Edge Lab](https://github.com/profit44/gio-edge-lab) · [Long Tail Pilot](https://github.com/diki023/long-tail-risk-gate) · [Stopgap](https://github.com/rimurut12x-droid/stopgap) · [Setae](https://setae.vercel.app/bots)
 
-**Ready in this checkout:** shared response schema, mixed and empty sample responses, a matching position timeline, and a read-only deployment inventory. **To implement:** backend HTTP reader and frontend strategy panel. Production stop counts still need a read against the deployed database.
+**Ready in this checkout:** shared response schema, mixed and empty sample responses, a matching position timeline, a read-only deployment inventory, the frontend strategy panel (STOPCARD-005) and the backend HTTP reader and grader (STOPCARD-002–004). Production stop counts still need a read against the deployed database.
 
 ## What the runner already records
 

@@ -13,7 +13,13 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. PR 27 is merged, and B19 (`feat/lab-live-data`) is in review with Rahul. B18 final handoff follows in the run order.
 
-**B20 scorecard handoff** — The [implementation plan](08-Stop-Loss-Scorecard.md), shared schema and fixtures are ready. The backend owner runs the inventory on the deployed Lab, then implements STOPCARD-002–004. The dashboard panel (STOPCARD-005) is built against the fixtures on `feat/stop-scorecard-ui` and calls `GET /api/books/:id/stop-scorecard` in live mode; until that route exists, live mode shows its error state.
+**B20 scorecard handoff** — Code complete, awaiting review. Branch `feat/stop-scorecard-api` adds `GET /api/books/:id/stop-scorecard` (STOPCARD-003), the pure `paper-fixed-stop-v1` grader (STOPCARD-002) and the public filter on `GET /api/positions/:id` events (STOPCARD-004). The response matches the shared contract unchanged. The dashboard panel (STOPCARD-005, on `main`) calls the route in live mode and shows its error state until a backend with the route is deployed.
+- [x] STOPCARD-002–004 pass in CI (unit 271, integration 150, zero skips).
+- [ ] Repo owner reviews `feat/stop-scorecard-api` and opens its PR.
+- [ ] Backend owner runs the inventory on the deployed database (see Blockers).
+- [ ] After deploy, share the verified API URL, one real card and its matching position detail for the demo.
+
+**Next step (B20)** — Review and merge `feat/stop-scorecard-api`, deploy it, then call `/api/books/trending-control/stop-scorecard` on the deployed API.
 
 ## Status by prompt
 
@@ -39,7 +45,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
 | B16 Telegram | done | 2026-12-10 | TG-001–008 (8 unit), TG-009 (1 integration) | Public-only, post-commit delivery and green gates |
 | B18 Final handoff | not started | | | |
-| B20 Fixed-stop scorecard | in progress | 2026-12-11 | STOPCARD-001, STOPCARD-005 | Architecture, shared response contract, public sample timeline, inventory and dashboard panel delivered. HTTP reader (STOPCARD-002–004) pending. |
+| B20 Fixed-stop scorecard | in progress | 2026-12-12 | STOPCARD-001–005 | Contract, samples, inventory and dashboard panel on `main`. Reader, grader and public detail filter (STOPCARD-002–004: 21 unit, 8 integration) on `feat/stop-scorecard-api`, awaiting review. The deployed inventory is still open. |
 
 ## Completed goals
 
@@ -90,6 +96,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B20 reader: one SQL statement returns every public paper STOP case of the book, and the grader computes totals, the worst overrun and the page in memory. This keeps one snapshot without a transaction. A book's stop count is small. Ties on trigger time sort by `position_id` in code-point order, not database collation. `as_of` is read from the clock just before the statement. `limit` above 200 returns 400, as on the other paged routes.
+- B20 grader: a closed stop is `resolved` only if all of these hold. Exactly one public `EXIT_TRIGGERED` event exists, its reason is STOP and its mark is positive. Exactly one public `EXIT_FILLED` exists, with `mode = paper` and a higher `seq`. There is one buy fill (USDC → token, output = `qty_raw`) and one sell fill (token → USDC, input = `qty_raw`, output > 0). The buy's USDC input plus its fee equals `entry_cost_usd`. Buy time ≤ trigger time ≤ sell time = `EXIT_FILLED` time = `closed_at`. Stored proceeds and PnL equal the paper model, and so do the event's `proceeds_usd` and `pnl_usd` when present. Otherwise the stop is `incomplete`.
+- B20 grader: the plan fields (`planned_exit_fee_usd`, `planned_loss_usd`) need known decimals, a positive quantity and cost, and exactly one buy fill; otherwise both are null (a zero-cost stop has no plan). A missing or duplicated STOP trigger nulls `triggered_at`, `trigger_price` and `trigger_seq`; an invalid mark nulls only `trigger_price`. `first_trigger_at` is the earliest of all public STOP trigger events, duplicates included. `retry_count` counts all public `EXIT_RETRY` rows of the position. A sub-cent negative overrun formats as `-0.00` (from `fmtUsd`) with `within_budget: true`.
+- B20 position detail: `publicEvents()` in `position-reads.ts` applies `publicJournalRows` for `GET /api/positions/:id`. The unfiltered `events()` read stays for internal use (WS-001 reads an alert position's private rows with it). Wallet routes are unchanged.
+- B20 CI: `ci.yml` runs only for pull requests and `main`. To run the gates before a PR existed, the branch had a temporary push trigger, reverted in its last commit. The branch's net diff does not touch CI.
 - B20 dashboard shows the backend's grades and amounts as sent and recomputes nothing. Its walkthrough chart derives display prices only: entry as `entry_cost_usd ÷ qty` and net exit as `net_proceeds_usd ÷ qty`. Evidence links go to the Proofs page; a link that opens one UTC day is not built yet.
 - B20 uses the buy fill’s recorded modeled fee to estimate the exit fee known at entry. The actual paper exit uses the recorded sell fee. The backend grades against the position’s stored fixed stop before rounding.
 - ALERT-003 failed intermittently in CI with `[202, 409]`. The two concurrent submits race: the fake `execute` checked for any open transaction in the database, and the losing request's short claim transaction was sometimes still open, so the check threw and the route answered 202. `expectNoOpenTransaction` now waits up to 2 s for such transactions to finish. A transaction held across the external call can never finish while the call waits, so the guarantee is unchanged. No product code changed.
@@ -137,6 +148,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-12 · Claude (Code) · B20 backend reader and grader (STOPCARD-002–004)
+
+- **Changed** `src/journal/stop-scorecard.ts` (new: pure grader and response builder), `src/db/repos/stop-reads.ts` (new: one-statement read), `src/api/routes/books.ts` (route), `src/db/repos/position-reads.ts` and `src/api/routes/positions.ts` (public detail events). Tests: `test/unit/stop-scorecard.test.ts`, `test/integration/stop-scorecard.test.ts`, `test/support/stops.ts`. Branch `feat/stop-scorecard-api`, no PR yet. Contract and fixtures unchanged.
+- **Tests** STOPCARD-002 passed 21 unit tests, including an exact rebuild of `stop-scorecard.json` and `stop-scorecard-empty.json` from raw records. STOPCARD-003 (6) and STOPCARD-004 (2) passed in integration, including a stop recorded by the real paper engine and a close committed during reads. The integration tests failed first in CI with "Route not found".
+- **Gates** GitHub Actions run 48847861352: lint, typecheck, unit 271 of 271, integration 150 of 150, build and zero skips passed, and root checks passed. No PostgreSQL on this machine, so integration ran only in CI.
+- **Docs** `03-Contracts.md` §2.1 (route live, paging, ordering, null trigger fields, public detail events), `07-TDD.md` (STOPCARD-002–004 delivered), `08-Stop-Loss-Scorecard.md` status line, and this file. The deployed inventory is still an owner action.
 
 ### 2026-12-11 · Claude (Code) · B20 dashboard panel (STOPCARD-005)
 
@@ -201,15 +219,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, 225 unit tests, 101 PostgreSQL integration tests, and build passed with zero skips. The verifier script and changed tests passed strict TypeScript checking.
 - **Docs** Updated `05-Lifecycle.md` §2.7, `06-Strategies-and-Risk.md` §6.2, `07-TDD.md`, and the B13 prompt. No new environment variables or blockers. The live proof check is reserved for the owner. B17 is next.
 
-### 2026-12-10 · Codex · B13 missed daily proof backfill
-
-- **Changed** `src/db/repos/proofs.ts` to find every eligible UTC day in the retry window, including those without a proof row. Candidate days start at the earliest journal timestamp's UTC day.
-- **Tests** Added two PROOF-005 cases in `test/integration/proof.test.ts` for yesterday's missing proof and the first journal day cutoff. PROOF-004 (2) and PROOF-005 (8) passed.
-- **Gates** Lint, typecheck, 217 unit tests, 101 PostgreSQL integration tests, and build passed with zero skips. The changed test passed strict TypeScript checking.
-- **Docs** Updated `05-Lifecycle.md` §2.7 and `07-TDD.md`. No new environment variables or blockers. B17 is next.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B13 backfilled missed daily proofs from the earliest journal day within the retry window. PROOF-004 and PROOF-005 passed with 217 unit and 101 integration tests.
 - 2026-12-10 · Codex · B13 added the daily proof, its scheduler and the proof CLIs. PROOF-001–005 passed with 217 unit and 99 integration tests.
 - 2026-12-10 · Claude (chat) · Pre-deploy fixes after the first live paper trades: health status, `BOOK_RUN` regime fields and `new_pages` default 0. API-006, BOOK-011 and DISC-011 added; the owner's gates passed.
 - 2026-12-10 · Codex · B12 added the scheduler and paper E2E. MAIN-001, E2E-001, lint, typecheck and 210 unit tests passed. That session’s integration gate stopped during PostgreSQL setup before the build.
