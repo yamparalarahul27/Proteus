@@ -2,6 +2,9 @@
 
 import {
   ViewTransition,
+  createContext,
+  memo,
+  useContext,
   useEffect,
   useEffectEvent,
   useId,
@@ -13,6 +16,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 import { pct, signedUsd } from "@/lib/lab/mock-data";
 import { markLetter } from "@/lib/lab/token-mark";
@@ -158,10 +162,18 @@ export function TokenName({
 
 /* ----------------------------------------------------------------- layout */
 
-/** Page content. Enters and leaves with a short fade when the route changes. */
 /** How far the purple band runs below a page title, in px. */
 const BAND_BELOW_TITLE = 20;
 
+/**
+ * True for a page under a backdrop that dims it (the tour's spotlight). Such
+ * a page changes in place, under the backdrop: the fade of a route change is
+ * drawn above everything on the page, the backdrop included, so the page
+ * would show bright for a moment and then snap to dimmed.
+ */
+export const PageUnderBackdrop = createContext(false);
+
+/** Page content. Enters and leaves with a short fade when the route changes. */
 export function Page({
   title,
   sub,
@@ -192,9 +204,12 @@ export function Page({
     observer.observe(body);
     return () => observer.disconnect();
   }, []);
+  const under = useContext(PageUnderBackdrop);
+  // How this page arrives is settled as it mounts: a backdrop that comes up later doesn't replay it.
+  const [arrivedUnder] = useState(under);
   return (
-    <ViewTransition enter="lt-enter" exit="lt-exit" default="none">
-      <div className="lt-page">
+    <ViewTransition enter={under ? "none" : "lt-enter"} exit={under ? "none" : "lt-exit"} default="none">
+      <div className={`lt-page${arrivedUnder ? " under-backdrop" : ""}`}>
         {back}
         <header className="lt-page-head" ref={head}>
           <div>
@@ -432,6 +447,7 @@ export function Panel({
   children,
   className = "",
   id,
+  tour,
 }: {
   title?: ReactNode;
   icon?: Icon;
@@ -440,9 +456,11 @@ export function Panel({
   children: ReactNode;
   className?: string;
   id?: string;
+  /** Marks the panel as a quick-tour step's part (data-tour). */
+  tour?: string;
 }) {
   return (
-    <section className={`lt-panel ${className}`} id={id}>
+    <section className={`lt-panel ${className}`} id={id} data-tour={tour}>
       {(title || action) && (
         <div className="lt-panel-head">
           <h2>
@@ -573,10 +591,59 @@ export function SearchBox({
 
 /* ------------------------------------------------------------- side panel */
 
+/* One surface at a time on the right: a request that needs an answer (the
+   paper wallet's) takes over the open sheet, rather than opening a second
+   window on top of it. Each open sheet offers a layer for that. */
+const sheetSlots = new Set<HTMLElement>();
+const heldSlots = new Set<HTMLElement>();
+const sheetListeners = new Set<() => void>();
+const sheetsChanged = () => sheetListeners.forEach((listener) => listener());
+function subscribeSheets(listener: () => void) {
+  sheetListeners.add(listener);
+  return () => {
+    sheetListeners.delete(listener);
+  };
+}
+function topSheetSlot() {
+  let top: HTMLElement | null = null;
+  for (const slot of sheetSlots) top = slot;
+  return top;
+}
+
+/** The open sheet's takeover layer (the newest sheet's), or null when no sheet is open. */
+export function useSheetSlot(): HTMLElement | null {
+  return useSyncExternalStore(subscribeSheets, topSheetSlot, () => null);
+}
+
+/**
+ * While `slot` is given, its sheet's own content is set aside: inert, and
+ * the sheet can't be closed from under whatever is rendered into the layer.
+ */
+export function useSheetHold(slot: HTMLElement | null) {
+  useEffect(() => {
+    if (!slot) return;
+    heldSlots.add(slot);
+    sheetsChanged();
+    return () => {
+      heldSlots.delete(slot);
+      sheetsChanged();
+    };
+  }, [slot]);
+}
+
+/** Keeps what it last rendered while `hold` is true, so a closing sheet slides out as it was. */
+const Hold = memo(
+  function Hold({ children }: { hold: boolean; children: ReactNode }) {
+    return children;
+  },
+  (_, next) => next.hold,
+);
+
 /**
  * A panel that slides in from the right (a sheet from the bottom on phones).
  * Escape, the close button and the backdrop close it; focus returns to the
- * element that opened it.
+ * element that opened it. Its content stays as it was while it slides out.
+ * It is drawn above everything else on the page, the dock included.
  */
 export function SidePanel({
   open,
@@ -606,12 +673,36 @@ export function SidePanel({
   }
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
+  // What last had focus in the sheet's own content: it gets focus back when a takeover ends.
+  const within = useRef<HTMLElement | null>(null);
   const titleId = useId();
-  const close = useEffectEvent(onClose);
+  // Its own layer in a page change, so a changing page never animates over it
+  // (see "Above a page change" in lab.css). One name per sheet: two can be up at once.
+  const layer = `lt-sheet-${useId().replace(/\W/g, "")}`;
+  // While open, the takeover layer is on offer; `taken` says something is in it.
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open || !slot) return;
+    sheetSlots.add(slot);
+    sheetsChanged();
+    return () => {
+      sheetSlots.delete(slot);
+      sheetsChanged();
+    };
+  }, [open, slot]);
+  const taken = useSyncExternalStore(
+    subscribeSheets,
+    () => slot !== null && heldSlots.has(slot),
+    () => false,
+  );
+  const close = useEffectEvent(() => {
+    if (!taken) onClose();
+  });
 
   useEffect(() => {
     if (!open) return;
     opener.current = document.activeElement;
+    within.current = null;
     panel.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("keydown", onKey);
@@ -622,6 +713,21 @@ export function SidePanel({
     };
   }, [open]);
 
+  // When a takeover ends, focus comes back to where it was in the sheet, or to the sheet itself.
+  useEffect(() => {
+    if (!open || taken) return;
+    const back = () => {
+      if (within.current?.isConnected) within.current.focus();
+      if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
+    };
+    back();
+    // Once more a frame later: what was pressed may still be disabled as the takeover ends.
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === panel.current) back();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, taken]);
+
   // Fallback for when no animationend arrives (animations disabled).
   useEffect(() => {
     if (!closing) return;
@@ -629,10 +735,13 @@ export function SidePanel({
     return () => window.clearTimeout(timer);
   }, [closing]);
 
-  if (!open && !closing) return null;
-  return (
-    <div className="lt-sheet-root" data-state={open ? "open" : "closing"}>
-      <div className="lt-sheet-backdrop" onClick={onClose} aria-hidden />
+  if ((!open && !closing) || typeof document === "undefined") return null;
+  // At the top of the document, wherever it is declared: a sheet opened from
+  // inside a page would otherwise sit under the dock and the notice, which
+  // are drawn above the whole page area.
+  return createPortal(
+    <div className="lt-sheet-root" data-state={open ? "open" : "closing"} style={{ viewTransitionName: layer }}>
+      <div className="lt-sheet-backdrop" onClick={taken ? undefined : onClose} aria-hidden />
       <div
         className={`lt-sheet ${wide ? "wide" : ""}`}
         onAnimationEnd={(e) => {
@@ -643,28 +752,42 @@ export function SidePanel({
         aria-labelledby={titleId}
         tabIndex={-1}
         ref={panel}
+        onFocus={(e) => {
+          if (!taken && e.target !== e.currentTarget && !slot?.contains(e.target)) within.current = e.target;
+        }}
       >
-        <header className="lt-sheet-head">
-          <div>
-            <h2 id={titleId}>
-              {PanelIcon && <PanelIcon size={20} aria-hidden />}
-              {title}
-            </h2>
-            {sub && <p>{sub}</p>}
+        <Hold hold={!open}>
+          <header className="lt-sheet-head" inert={taken}>
+            <div>
+              <h2 id={titleId}>
+                {PanelIcon && <PanelIcon size={20} aria-hidden />}
+                {title}
+              </h2>
+              {sub && <p>{sub}</p>}
+            </div>
+            <button
+              type="button"
+              className="lt-icon-button"
+              onClick={onClose}
+              aria-label="Close panel"
+            >
+              <XIcon size={18} aria-hidden />
+            </button>
+          </header>
+          <div className="lt-sheet-body" inert={taken}>
+            {children}
           </div>
-          <button
-            type="button"
-            className="lt-icon-button"
-            onClick={onClose}
-            aria-label="Close panel"
-          >
-            <XIcon size={18} aria-hidden />
-          </button>
-        </header>
-        <div className="lt-sheet-body">{children}</div>
-        {footer && <footer className="lt-sheet-foot">{footer}</footer>}
+          {footer && (
+            <footer className="lt-sheet-foot" inert={taken}>
+              {footer}
+            </footer>
+          )}
+        </Hold>
+        {/* Empty unless a request has taken the sheet over. */}
+        <div className="lt-sheet-over" ref={setSlot} />
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

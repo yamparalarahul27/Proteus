@@ -198,7 +198,7 @@ export function Screener() {
         <SearchBox value={q} onChange={(v) => set({ q: v })} />
       </div>
 
-      <section className="lt-panel flush" aria-label="Screened tokens">
+      <section className="lt-panel flush" aria-label="Screened tokens" data-tour="screener">
         {rows.length ? (
           <ul className="lt-rows" data-kubai-still>
             <li className="lt-row-head lt-token-row" aria-hidden>

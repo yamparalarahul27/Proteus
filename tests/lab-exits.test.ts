@@ -15,8 +15,8 @@ import {
   trailFloor,
   trailStart,
 } from "../src/lib/lab/exits";
-import { price } from "../src/lib/lab/mock-data";
-import { PRACTICE_EXITS, practiceEntry, practiceQuote, practiceSignal } from "../src/lib/lab/practice";
+import { books, price } from "../src/lib/lab/mock-data";
+import { exitPlan } from "../src/lib/lab/plan";
 import { createWalletApi } from "../src/lib/lab/wallet";
 import { exitsRequestSchema, positionSchema } from "@lab-contract/schemas";
 
@@ -64,14 +64,12 @@ test("EXITS-005 the ladder's window holds every line with room to drag", () => {
   assert.deepEqual(ladderWindow([-2, 0, 1]), { lo: -6, hi: 5 });
 });
 
-test("EXITS-006 practice starts from Calm Rise's exits on its fictional fill", () => {
-  assert.deepEqual(PRACTICE_EXITS, { stop: -8, arm: 15, trailPct: 12, holdDays: 7 });
-  const entry = practiceEntry(practiceQuote(practiceSignal(0)));
-  assert.equal(price(entry), "$0.000012");
-  const practice = read("src/components/lab/Practice.tsx");
-  assert.match(practice, /<StopLadder[\s\S]*?onChange=\{setExits\}/);
-  assert.match(practice, /\{ stage: "approved", label: "Exits" \}/);
-  // Practice and the ladder stay off the network.
+test("EXITS-006 paper positions start from their strategy's exits, and the ladder drags on them", () => {
+  assert.deepEqual(exitPlan(books[0]), { stopPct: 8, trailPct: 12, armPct: 15, holdDays: 7 });
+  const trade = read("src/components/lab/Trade.tsx");
+  assert.match(trade, /const book = \(w\.paper \? sampleBooks : books\)\.find\(\(b\) => b\.id === p\.book_id\);/);
+  assert.match(trade, /onChange=\{editable \? setExits : undefined\}/);
+  // The ladder and the exit rules stay off the network.
   for (const file of ["src/components/lab/StopLadder.tsx", "src/lib/lab/exits.ts"]) {
     for (const call of ["useWallet", "fetch(", ".setExits("]) assert.ok(!read(file).includes(call), `${file}: ${call}`);
   }
@@ -79,7 +77,7 @@ test("EXITS-006 practice starts from Calm Rise's exits on its fictional fill", (
 
 test("EXITS-007 real exits move only through B21, and only when it is switched on", async () => {
   const trade = read("src/components/lab/Trade.tsx");
-  assert.match(trade, /onChange=\{USER_STOPS_LIVE \? setExits : undefined\}/);
+  assert.match(trade, /const editable = USER_STOPS_LIVE \|\| w\.paper;/);
   assert.match(trade, /w\.api\.setExits\(w\.session\.token, p\.id, exitsBody\(exits, set\)\)/);
   assert.match(trade, /arm: trailStart\(p\.trail_trigger_pct, p\.trail_armed, plan\?\.armPct \?\? null\)/);
   assert.match(read("src/lib/lab/exits.ts"), /USER_STOPS_LIVE = process\.env\.NEXT_PUBLIC_LAB_USER_STOPS === "on"/);

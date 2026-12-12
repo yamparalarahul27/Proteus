@@ -161,7 +161,7 @@ export function Strategies() {
           <StrategyCard key={b.id} book={b} />
         ))}
       </div>
-      <Panel title="Side by side" icon={ScalesIcon}>
+      <Panel title="Side by side" icon={ScalesIcon} tour="compare">
         <div className="lt-scroll">
           <table className="lt-table">
             <thead>

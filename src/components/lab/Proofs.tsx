@@ -206,7 +206,7 @@ export function Proofs() {
         </Panel>
       </div>
 
-      <Panel title="Days" icon={SealCheckIcon}>
+      <Panel title="Days" icon={SealCheckIcon} tour="proofs">
         {source.status === "loading" ? (
           <EmptyState icon={CircleNotchIcon} title="Loading proofs…" />
         ) : source.status === "error" ? (

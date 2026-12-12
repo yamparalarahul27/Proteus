@@ -169,7 +169,7 @@ test("icon swaps blur, fade and scale both icons at once, with no bounce", () =>
     ["LabShell.tsx", 'show={pending ? "wait" : active ? "on" : "off"}'],
     ["LabShell.tsx", 'show={data.status === "loading" ? "wait" : "dot"}'],
     ["Wallet.tsx", 'show={s.done ? "done" : "step"}'],
-    ["Practice.tsx", 'show={done(i) ? "done" : "step"}'],
+    ["Paper.tsx", 'show={s.done ? "done" : "step"}'],
   ];
   for (const [file, swap] of swaps) assert.ok(read(`src/components/lab/${file}`).includes(swap), `${file}: ${swap}`);
 });
@@ -351,7 +351,7 @@ test("sentences carry their marks: Solana's logo, a green up arrow for buy, a re
   const intro = read("src/components/lab/Intro.tsx");
   assert.match(intro, /<RichText text=\{current\.title\} \/>/);
   assert.match(read("src/components/lab/Guide.tsx"), /<RichText text=\{current\.text\} \/>/);
-  const counts: Record<string, number> = { Overview: 3, Proofs: 4, Screener: 1, Trade: 2, Wallet: 2, Intro: 2 };
+  const counts: Record<string, number> = { Overview: 3, Proofs: 4, Screener: 1, Trade: 3, Wallet: 2, Intro: 2, Paper: 2 };
   for (const [name, n] of Object.entries(counts)) {
     assert.equal(read(`src/components/lab/${name}.tsx`).match(/<Solana \/>/g)?.length, n, name);
   }
@@ -373,7 +373,8 @@ test("data notice: a strip along the bottom edge, under the dock, not a banner a
   const notice = shell.indexOf("{noticeShown && (");
   assert.ok(dock > 0 && notice > dock);
   assert.ok(notice < shell.indexOf("<GuidePanel"));
-  assert.match(shell, /className=\{`lt-banner lt-notice \$\{banner === "sample" \? "warning" : "brand"\}`\}/);
+  // Sample data and the paper wallet read as a warning; live data in the brand colour.
+  assert.match(shell, /className=\{`lt-banner lt-notice \$\{banner === "live" \? "brand" : "warning"\}`\}/);
   assert.match(shell, /<div className=\{`lt\$\{noticeShown \? " has-notice" : ""\}`\} inert=\{introOpen\}>/);
   // The backend-down alert stays at the top.
   assert.ok(shell.indexOf("{errorShown && (") < shell.indexOf('<main id="lt-main"'));
@@ -385,6 +386,7 @@ test("data notice: a strip along the bottom edge, under the dock, not a banner a
   assert.match(css, /\.lt\.has-notice \.lt-body \{\s*padding-bottom: calc\(88px \+ var\(--notice-h\)\);/);
   // Phones get the short line, so the strip stays one row.
   assert.match(shell, /<span className="lt-notice-short">Fictional fills\.<\/span>/);
+  assert.match(shell, /<span className="lt-notice-short">Nothing is sent\.<\/span>/);
 });
 
 test("feedback round: lighter Overview, real Telegram mark, floating top pills", async () => {
@@ -475,10 +477,20 @@ test("welcome deck: each card charts its step, and the credit sits centred under
   assert.match(intro, /<span key=\{key\} style=\{\{ "--i": i \} as CSSProperties\}>/);
   assert.match(intro, /<span className="lt-deck-go" aria-hidden>\s*<TradeArrow side="buy" \/>\s*Buy/);
   assert.doesNotMatch(intro, /lt-deck-pips|lt-deck-meter|lt-deck-pass/);
-  assert.doesNotMatch(intro, /<CheckIcon /);
+  const deckChecks = intro.slice(intro.indexOf("function DeckChecks("), intro.indexOf("function DeckExits("));
+  assert.doesNotMatch(deckChecks, /<CheckIcon /);
   assert.match(css, /\.lt-deck-card\[data-pos="0"\] \.lt-deck-checks span \{\s*animation: lt-check-pass [^;]+;\s*animation-delay: calc\(0\.55s \+ var\(--i\) \* 0\.18s\);/);
   assert.match(css, /\.lt-deck-card\[data-pos="0"\] \.lt-deck-go \{\s*animation: lt-check-go [^;]+;\s*animation-delay: 1\.75s;/);
   assert.match(css, /@keyframes lt-check-pass \{\s*to \{\s*background: var\(--pos-soft\);\s*color: var\(--pos\);/);
+  // The last step shows the approval: one of the Lab's own strategies asks to buy, and Approve
+  // is pressed and turns green. The two other promises sit under it as chips, not bordered rows.
+  assert.match(intro, /<BeginVisual approve=\{begin\.approve\} points=\{begin\.points\} book=\{facts\.exits\?\.book \?\? null\} \/>/);
+  assert.match(intro, /<b>\{who\}<\/b> wants to <RichText text="buy" \/>/);
+  assert.match(intro, /<span className="done">Approved<\/span>/);
+  assert.match(css, /@keyframes lt-approve-press \{[^@]*background-color: var\(--pos\);/);
+  assert.match(css, /\.lt-intro-points li \{\s*display: inline-flex;[^}]*border-radius: 99px;\s*background: var\(--brand-soft\);/);
+  assert.doesNotMatch(css, /\.lt-intro-points li \{[^}]*box-shadow: inset 0 0 0 1px var\(--line\);/);
+  assert.match(css, /\.lt-intro-approve \* \{\s*animation-duration: 1ms !important;/);
   // The tour's progress: finished steps in a soft violet, not black; the current one in solid brand violet.
   assert.match(css, /\.lt-intro-progress button\[data-state="done"\]::before \{\s*background: color-mix\(in srgb, var\(--brand\) 45%, #fff\);/);
   assert.match(css, /\.lt-intro-progress button\[data-state="current"\]::before \{\s*background: var\(--brand\);/);
@@ -507,4 +519,15 @@ test("welcome deck: each card charts its step, and the credit sits centred under
   assert.match(css, /\.lt-deck-card\[data-pos="0"\] button:hover \{\s*translate: 0 -3px;/);
   // The credit: centred, on a frosted pill over the backdrop's coins.
   assert.match(css, /\.lt-intro-credit \{[^}]*left: 50%;[^}]*translate: -50% 0;[^}]*backdrop-filter: blur\(8px\);/);
+});
+
+test("overview hero: in one column, the mini stats sit beside the big number, and stack again on phones", () => {
+  assert.match(
+    css,
+    /\.lt-hero-number \{\s*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*\}\s*\.lt-hero-number > \.lt-mini \{\s*grid-column: 2;\s*grid-row: 1 \/ span 2;/,
+  );
+  assert.match(
+    css,
+    /@media \(max-width: 560px\) \{\s*\.lt-hero-number \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.lt-hero-number > \.lt-mini \{\s*grid-column: auto;/,
+  );
 });
