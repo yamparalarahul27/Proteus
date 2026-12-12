@@ -10,6 +10,7 @@ import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
 import { WalletIcon } from "@phosphor-icons/react/dist/csr/Wallet";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { SidePanel, type Icon } from "./ui";
 
 export const GUIDE: { icon: Icon; title: string; text: string; href: string; cta: string }[] = [
@@ -62,11 +63,13 @@ export function GuidePanel({
   step,
   setStep,
   onClose,
+  onReplayIntro,
 }: {
   open: boolean;
   step: number;
   setStep: (step: number) => void;
   onClose: () => void;
+  onReplayIntro?: () => void;
 }) {
   const current = GUIDE[step] ?? GUIDE[0];
   const StepIcon = current.icon;
@@ -127,6 +130,11 @@ export function GuidePanel({
           );
         })}
       </ol>
+      {onReplayIntro && (
+        <button type="button" className="lt-text-link lt-guide-replay" onClick={onReplayIntro}>
+          <ArrowCounterClockwiseIcon size={15} aria-hidden /> Replay the welcome tour
+        </button>
+      )}
     </SidePanel>
   );
 }

@@ -5,6 +5,8 @@ import {
   IBM_Plex_Mono,
   Instrument_Sans,
 } from "next/font/google";
+import { InlineScript } from "@/components/InlineScript";
+import { INTRO_SCRIPT } from "@/lib/lab/intro";
 import "./globals.css";
 
 const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
@@ -30,7 +32,15 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${sans.variable} ${mono.variable} ${ui.variable} ${num.variable}`}
+      // INTRO_SCRIPT may mark <html> before React hydrates it.
+      suppressHydrationWarning
     >
+      <head>
+        {/* Runs while the HTML is parsed, before the first paint (Next guide:
+            "Preventing flash before hydration", Themes). next/script's
+            beforeInteractive waits for the runtime, which is too late here. */}
+        <InlineScript html={INTRO_SCRIPT} />
+      </head>
       <body>{children}</body>
     </html>
   );

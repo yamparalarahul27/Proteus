@@ -5,6 +5,7 @@ import Image from "next/image";
 import {
   Suspense,
   useEffect,
+  useLayoutEffect,
   useEffectEvent,
   useRef,
   useState,
@@ -33,8 +34,10 @@ import { DatabaseIcon } from "@phosphor-icons/react/dist/csr/Database";
 import { wrapTab } from "@/lib/lab/focus";
 import { labConfig, statusLine, useLabData } from "@/lib/lab/source";
 import { LabDataContext, ShellContext, type FollowIntent } from "./context";
+import { INTRO_KEY } from "@/lib/lab/intro";
 import { GuidePanel } from "./Guide";
-import { EmptyState, useStored } from "./ui";
+import { Intro, type IntroChoice } from "./Intro";
+import { EmptyState, useHydrated, useStored, writeStore } from "./ui";
 import { WalletButton, WalletPanel } from "./Wallet";
 import { WalletProvider } from "./wallet-context";
 import "./lab.css";
@@ -135,9 +138,45 @@ export function LabShell({ children }: { children: ReactNode }) {
   const [errorClosedFor, setErrorClosedFor] = useState<string | null>(null);
   const errorKey = data.asOf ?? "none";
 
+  // The welcome tour opens once per device, before anything else. Until
+  // hydration it is server-rendered and shown by INTRO_SCRIPT alone.
+  const hydrated = useHydrated();
+  const [introSeen, setIntroSeen] = useStored(INTRO_KEY);
+  const [replay, setReplay] = useState(0);
+  const introOpen = replay > 0 || (hydrated && introSeen === null);
+  const focusAfterIntro = useRef(false);
+  // A layout effect, so the attribute is back before paint after React's
+  // development remount clears it from <html>.
+  useLayoutEffect(() => {
+    if (!hydrated) return;
+    const html = document.documentElement;
+    if (introOpen) html.dataset.ltIntro = "open";
+    else delete html.dataset.ltIntro;
+    // The page stops being inert only in this render, so focus moves now.
+    if (!introOpen && focusAfterIntro.current) {
+      focusAfterIntro.current = false;
+      document.getElementById("lt-main")?.focus({ preventScroll: true });
+    }
+    return () => {
+      delete html.dataset.ltIntro;
+    };
+  }, [hydrated, introOpen]);
+
   const actions = {
     openGuide: (step = 0) => setGuide({ open: true, step }),
+    openIntro: () => {
+      setGuide((g) => ({ ...g, open: false }));
+      setReplay((n) => n + 1);
+    },
     openWallet: (intent?: FollowIntent) => setWallet({ open: true, intent: intent ?? null }),
+  };
+  const finishIntro = (choice: IntroChoice) => {
+    setIntroSeen("done");
+    setReplay(0);
+    // The tour replaces the overview's "New here?" tip.
+    writeStore("local", "lab:guide-card", "closed");
+    if (choice === "wallet") actions.openWallet();
+    else focusAfterIntro.current = true;
   };
 
   return (
@@ -148,6 +187,7 @@ export function LabShell({ children }: { children: ReactNode }) {
             className="lt"
             data-collapsed={collapsed || undefined}
             data-nav-open={navOpen || undefined}
+            inert={introOpen}
           >
             <a className="lt-skip" href="#lt-main" inert={compact && navOpen}>
               Skip to content
@@ -362,8 +402,10 @@ export function LabShell({ children }: { children: ReactNode }) {
             step={guide.step}
             setStep={(step) => setGuide({ open: true, step })}
             onClose={() => setGuide((g) => ({ ...g, open: false }))}
+            onReplayIntro={actions.openIntro}
           />
           <WalletPanel open={wallet.open} intent={wallet.intent} onClose={() => setWallet((w) => ({ ...w, open: false }))} />
+          {(!hydrated || introOpen) && <Intro key={replay} open={introOpen} onDone={finishIntro} />}
         </ShellContext.Provider>
       </WalletProvider>
     </LabDataContext.Provider>
