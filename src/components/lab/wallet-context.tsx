@@ -26,12 +26,19 @@ import {
   type StandardWallet,
   type WalletApi,
 } from "@/lib/lab/wallet";
+import { createPaperApi, PAPER_WALLET } from "@/lib/lab/paper";
+import { createPaperWallet } from "@/lib/lab/paper-wallet";
 import { useStored, writeStore } from "./ui";
 
 type Busy = "connecting" | "signing-in" | null;
 export type WalletState = {
-  /** Null in sample mode: there is no backend to trade through. */
+  /**
+   * The backend the connected wallet trades through: the paper backend for the
+   * paper wallet, else the Lab backend, which is null in sample mode.
+   */
   api: WalletApi | null;
+  /** The paper wallet is connected: the same steps, with nothing real sent. */
+  paper: boolean;
   wallets: StandardWallet[];
   wallet: StandardWallet | null;
   account: StandardAccount | null;
@@ -66,9 +73,13 @@ export function WalletProvider({
   apiUrl: string | null;
   children: ReactNode;
 }) {
-  const api = useMemo(() => (apiUrl ? createWalletApi(apiUrl) : null), [apiUrl]);
+  const backend = useMemo(() => (apiUrl ? createWalletApi(apiUrl) : null), [apiUrl]);
+  const paperWallet = useMemo(() => createPaperWallet(), []);
+  const paperApi = useMemo(() => createPaperApi(), []);
   const [found, setFound] = useState<StandardWallet[]>([]);
   const [wallet, setWallet] = useState<StandardWallet | null>(null);
+  const paper = wallet?.name === PAPER_WALLET;
+  const api = paper ? paperApi : backend;
   const [account, setAccount] = useState<StandardAccount | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +102,8 @@ export function WalletProvider({
   }, [storedSession]);
   const tried = useRef(false);
 
-  const wallets = useMemo(() => found.filter(canTrade), [found]);
+  // The paper wallet comes first, so anyone can try the steps without a wallet of their own.
+  const wallets = useMemo(() => [paperWallet, ...found.filter(canTrade)], [paperWallet, found]);
 
   useEffect(() => watchWallets(setFound), []);
 
@@ -137,6 +149,7 @@ export function WalletProvider({
 
   const value: WalletState = {
     api,
+    paper,
     wallets,
     wallet,
     account,

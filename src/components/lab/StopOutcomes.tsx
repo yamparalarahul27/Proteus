@@ -215,6 +215,7 @@ export function StopOutcomes({ book }: { book: Book }) {
   return (
     <Panel
       id="stops"
+      tour="stops"
       className="lt-stops"
       title="Fixed-stop outcomes"
       icon={ShieldCheckIcon}

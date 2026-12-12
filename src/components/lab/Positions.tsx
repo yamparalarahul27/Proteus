@@ -174,7 +174,7 @@ export function Positions() {
         <SearchBox value={q} onChange={(v) => set({ q: v })} />
       </div>
 
-      <section className="lt-panel flush" aria-label={status === "open" ? "Open positions" : "Trade history"}>
+      <section className="lt-panel flush" aria-label={status === "open" ? "Open positions" : "Trade history"} data-tour="positions">
         {status === "open" && rows.length > 0 && (
           <div className="lt-legend" aria-hidden>
             <span><i className="stop" /> Stop</span>

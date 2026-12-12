@@ -185,6 +185,7 @@ export function Overview() {
 
         <Panel
           title="Market"
+          tour="market"
           icon={TrafficSignalIcon}
           className={`lt-market ${on ? "on" : r.state ? "off" : "none"}`}
           hint="Risk on when SOL is above its 3-day average and most eligible tokens are up over 24 hours. Strategies buy only when it is on."

@@ -29,9 +29,10 @@ import { Waterfall } from "./charts";
 import { useLab } from "./context";
 import { CHECK_ICONS } from "./Screener";
 import { CornerMosaic, FallbackMark, RichText, Solana, TradeArrow, type Icon } from "./ui";
-import { ArrowCounterClockwiseIcon, CaretLeftIcon, CaretRightIcon, CoinsIcon, SealCheckIcon, ShieldCheckIcon, SignatureIcon, StrategyIcon, TrafficSignalIcon, UserCircleIcon, WalletIcon } from "./icons";
+import { ArrowCounterClockwiseIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CoinsIcon, SealCheckIcon, ShieldCheckIcon, SignatureIcon, StrategyIcon, TrafficSignalIcon, UserCircleIcon, WalletIcon } from "./icons";
 
-export type IntroChoice = "explore" | "wallet";
+/** How the tour ended: closed, the wallet button, or the main button, which offers the paper setup. */
+export type IntroChoice = "explore" | "wallet" | "paper";
 
 const WHERE_ICONS: Record<string, Icon> = {
   Screener: ShieldCheckIcon,
@@ -169,7 +170,7 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
               id={current.id}
               facts={facts}
               live={lab.status !== "sample"}
-              points={begin.points}
+              begin={begin}
               onPick={go}
             />
           </div>
@@ -214,7 +215,7 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
               <button type="button" className="lt-button large" onClick={() => onDone("wallet")}>
                 <WalletIcon size={17} /> {begin.wallet}
               </button>
-              <button type="button" className="lt-button primary large" onClick={() => onDone("explore")}>
+              <button type="button" className="lt-button primary large" onClick={() => onDone("paper")}>
                 {begin.explore} <CaretRightIcon size={16} weight="bold" aria-hidden />
               </button>
             </div>
@@ -281,13 +282,13 @@ function StepVisual({
   id,
   facts,
   live,
-  points,
+  begin,
   onPick,
 }: {
   id: string;
   facts: IntroFacts;
   live: boolean;
-  points: string[];
+  begin: { approve: string; points: string[] };
   onPick: (step: number) => void;
 }) {
   switch (id) {
@@ -300,7 +301,7 @@ function StepVisual({
     case "proof":
       return <ProofVisual facts={facts} />;
     default:
-      return <BeginVisual points={points} />;
+      return <BeginVisual approve={begin.approve} points={begin.points} book={facts.exits?.book ?? null} />;
   }
 }
 
@@ -590,9 +591,15 @@ function ProofVisual({ facts }: { facts: IntroFacts }) {
   );
 }
 
-/** The strategy proposes, you approve: a robot hand reaching for a human one, above the three points. */
-function BeginVisual({ points }: { points: string[] }) {
-  const icons: Icon[] = [UserCircleIcon, SignatureIcon, ArrowCounterClockwiseIcon];
+/**
+ * The strategy proposes, you approve: a robot hand reaching for a human one,
+ * then one of the Lab's own strategies asking to buy. Approve is pressed and
+ * turns green, since nothing trades until you approve. The two smaller
+ * promises sit under it as chips.
+ */
+function BeginVisual({ approve, points, book }: { approve: string; points: string[]; book: string | null }) {
+  const icons: Icon[] = [UserCircleIcon, ArrowCounterClockwiseIcon];
+  const who = book ?? "A strategy";
   return (
     <div className="lt-intro-begin">
       <Image
@@ -603,14 +610,42 @@ function BeginVisual({ points }: { points: string[] }) {
         sizes="(max-width: 760px) 100vw, 420px"
         alt=""
       />
+      <div
+        className="lt-intro-approve"
+        role="img"
+        aria-label={`${approve}: ${who} asks to buy, and nothing trades until you approve.`}
+      >
+        <span className="lt-intro-approve-note">
+          <SignatureIcon size={14} aria-hidden />
+          {approve}
+        </span>
+        <span className="lt-intro-approve-ask">
+          <span className="lt-intro-approve-mark">
+            <StrategyIcon size={18} aria-hidden />
+          </span>
+          <span>
+            <b>{who}</b> wants to <RichText text="buy" />
+          </span>
+        </span>
+        <span className="lt-intro-approve-actions">
+          <span className="skip">Skip</span>
+          <span className="ok">
+            <span className="tick">
+              <CheckIcon size={14} weight="bold" aria-hidden />
+            </span>
+            <span className="labels">
+              <span>Approve</span>
+              <span className="done">Approved</span>
+            </span>
+          </span>
+        </span>
+      </div>
       <ul className="lt-intro-points">
         {points.map((text, i) => {
           const PointIcon = icons[i] ?? UserCircleIcon;
           return (
             <li key={text}>
-              <span>
-                <PointIcon size={20} aria-hidden />
-              </span>
+              <PointIcon size={15} aria-hidden />
               {text}
             </li>
           );

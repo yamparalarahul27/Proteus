@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
-import { price, timestamp, usd } from "@/lib/lab/mock-data";
+import { books as sampleBooks, price, timestamp, usd } from "@/lib/lab/mock-data";
+import { subscribePaper } from "@/lib/lab/paper";
 import {
   WalletApiError,
   walletErrorText,
@@ -19,14 +20,16 @@ import { exitsBody, exitsChanged, moveOf, trailStart, USER_STOPS_LIVE, type Exit
 import { exitPlan } from "@/lib/lab/plan";
 import { quoteReceive } from "@/lib/lab/quote";
 import { useLab, useShell } from "./context";
-import { Practice } from "./Practice";
+import { PaperSetup, PaperStart, usePaper } from "./Paper";
 import { QuoteFacts } from "./QuoteFacts";
 import { StopLadder } from "./StopLadder";
 import { Change, duration, EmptyState, IconSwap, Num, Page, Panel, SidePanel, Solana, Tag, TokenName, type Tone, useNow } from "./ui";
 import { useWallet } from "./wallet-context";
-import { ArrowClockwiseIcon, ArrowDownLeftIcon, ArrowLeftIcon, ArrowUpRightIcon, BellRingingIcon, CheckCircleIcon, CheckIcon, CircleNotchIcon, ClockCountdownIcon, ClockCounterClockwiseIcon, CoinsIcon, HandTapIcon, KeyIcon, PenNibIcon, PlugsIcon, ShieldCheckIcon, SignInIcon, StrategyIcon, SwapIcon, WalletIcon, WarningCircleIcon, WarningIcon } from "./icons";
+import { ArrowClockwiseIcon, ArrowDownLeftIcon, ArrowLeftIcon, ArrowUpRightIcon, BellRingingIcon, CheckCircleIcon, CheckIcon, CircleNotchIcon, ClockCountdownIcon, ClockCounterClockwiseIcon, CoinsIcon, HandTapIcon, KeyIcon, NotebookIcon, PenNibIcon, PlugsIcon, ShieldCheckIcon, SignInIcon, StrategyIcon, SwapIcon, WalletIcon, WarningCircleIcon, WarningIcon } from "./icons";
 
 const POLL_MS = 15_000;
+/** The paper desk answers on this device, so it checks often. */
+const PAPER_POLL_MS = 2_000;
 const ACTIVE = new Set<Signal["status"]>(["pending", "prepared"]);
 const SIGNAL_STATUS: Record<Signal["status"], { label: string; tone: Tone }> = {
   pending: { label: "Waiting for you", tone: "brand" },
@@ -95,14 +98,17 @@ function useDesk() {
         },
       );
     load();
-    const timer = window.setInterval(load, POLL_MS);
+    const timer = window.setInterval(load, w.paper ? PAPER_POLL_MS : POLL_MS);
+    // A paper fill or a fast-forward step shows at once.
+    const unsubscribe = w.paper ? subscribePaper(load) : undefined;
     return () => {
       live = false;
       window.clearInterval(timer);
+      unsubscribe?.();
     };
     // expireSession changes identity each render; the session token is the real dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, session?.token, tick]);
+  }, [api, session?.token, tick, w.paper]);
   return { desk, refresh };
 }
 
@@ -110,26 +116,32 @@ export function Trade() {
   const w = useWallet();
   const { openWallet } = useShell();
   const { live } = useLab();
+  const paper = usePaper();
+  const setup = !!paper?.setup;
 
   if (!w.account)
     return (
       <Page title="Trade" sub="Turn a strategy’s signals into real swaps, signed by your own wallet.">
-        <Panel className="lt-trade-intro">
-          <div className="lt-trade-intro-main">
-            <HowItWorks />
-            <div className="lt-trade-cta">
-              <button type="button" className="lt-button primary large" onClick={() => openWallet()}>
-                <WalletIcon size={20} /> Connect wallet
-              </button>
-              <ul className="lt-safety inline">
-                <li><KeyIcon size={16} aria-hidden /> Keys stay in your wallet</li>
-                <li><HandTapIcon size={16} aria-hidden /> You approve every trade</li>
-              </ul>
+        {setup && <PaperSetup />}
+        {/* While the paper setup runs, its card is the one way in: no second "Connect wallet". */}
+        {!setup && (
+          <Panel className="lt-trade-intro">
+            <div className="lt-trade-intro-main">
+              <HowItWorks />
+              <div className="lt-trade-cta">
+                <button type="button" className="lt-button primary large" onClick={() => openWallet()}>
+                  <WalletIcon size={20} /> Connect wallet
+                </button>
+                <ul className="lt-safety inline">
+                  <li><KeyIcon size={16} aria-hidden /> Keys stay in your wallet</li>
+                  <li><HandTapIcon size={16} aria-hidden /> You approve every trade</li>
+                </ul>
+              </div>
             </div>
-          </div>
-          <Image className="lt-trade-art" src="/art/hand-coins.png" width={645} height={720} sizes="200px" alt="" />
-        </Panel>
-        <Practice />
+            <Image className="lt-trade-art" src="/art/hand-coins.png" width={645} height={720} sizes="200px" alt="" />
+          </Panel>
+        )}
+        {!setup && <PaperStart />}
         {!live && (
           <p className="lt-callout warning">
             <PlugsIcon size={18} aria-hidden />
@@ -149,26 +161,30 @@ export function Trade() {
         <Panel className="lt-trade-intro">
           <HowItWorks />
         </Panel>
-        <Practice />
+        <PaperStart />
       </Page>
     );
 
   if (!w.session)
     return (
       <Page title="Trade" sub="Turn a strategy’s signals into real swaps, signed by your own wallet.">
-        <EmptyState
-          icon={SignInIcon}
-          title="Sign in with your wallet"
-          action={
-            <button type="button" className="lt-button primary" onClick={() => w.signIn()} disabled={w.busy === "signing-in"}>
-              <PenNibIcon size={17} aria-hidden />
-              {w.busy === "signing-in" ? "Approve in your wallet…" : "Sign message"}
-            </button>
-          }
-        >
-          Your wallet signs a short message to prove the address is yours. It is not a
-          transaction and costs nothing.
-        </EmptyState>
+        {w.paper && <PaperSetup />}
+        {/* The setup card's "Sign in" step is this same action. */}
+        {!(w.paper && setup) && (
+          <EmptyState
+            icon={SignInIcon}
+            title="Sign in with your wallet"
+            action={
+              <button type="button" className="lt-button primary" onClick={() => w.signIn()} disabled={w.busy === "signing-in"}>
+                <PenNibIcon size={17} aria-hidden />
+                {w.busy === "signing-in" ? "Approve in your wallet…" : "Sign message"}
+              </button>
+            }
+          >
+            Your wallet signs a short message to prove the address is yours. It is not a
+            transaction and costs nothing.
+          </EmptyState>
+        )}
         {w.error && (
           <p className="lt-callout negative" role="alert">
             <WarningCircleIcon size={18} aria-hidden />
@@ -214,6 +230,7 @@ function Desk() {
         </button>
       }
     >
+      {w.paper && <PaperSetup onReview={setReview} onExits={setExitsOf} />}
       {desk.error && (
         <p className="lt-callout negative" role="alert">
           <WarningCircleIcon size={18} aria-hidden />
@@ -544,7 +561,16 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
         </EmptyState>
       ) : stage.name === "done" ? (
         "position" in stage.result && stage.result.position ? (
-          <EmptyState icon={CheckIcon} tone="positive" title="Filled">
+          <EmptyState
+            icon={CheckIcon}
+            tone="positive"
+            title={w.paper ? "Filled on paper" : "Filled"}
+            action={
+              <button type="button" className="lt-button" onClick={onBack}>
+                <ArrowLeftIcon size={16} aria-hidden /> Back to the desk
+              </button>
+            }
+          >
             {signal.side === "buy"
               ? `You hold ${Number(stage.result.position.qty).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${signal.token.symbol}. The stop is ${price(Number(stage.result.position.stop_price))}.`
               : "The position is closed."}
@@ -566,13 +592,23 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
         <>
           <QuoteFacts signal={signal} prepared={prepared} receive={receive} now={now} expiresAt={expiresAt} />
 
-          <p className="lt-callout warning">
-            <WarningIcon size={18} aria-hidden />
-            <span>
-              This is a real swap on <Solana /> mainnet, routed by Jupiter, from your own wallet. Check the
-              amounts your wallet shows before you approve.
-            </span>
-          </p>
+          {w.paper ? (
+            <p className="lt-callout brand">
+              <NotebookIcon size={18} aria-hidden />
+              <span>
+                A paper swap: the quote and price are simulated and nothing is sent. With your own wallet this
+                step is a real swap on <Solana />, routed by Jupiter.
+              </span>
+            </p>
+          ) : (
+            <p className="lt-callout warning">
+              <WarningIcon size={18} aria-hidden />
+              <span>
+                This is a real swap on <Solana /> mainnet, routed by Jupiter, from your own wallet. Check the
+                amounts your wallet shows before you approve.
+              </span>
+            </p>
+          )}
 
           {receive && !receive.ok && (
             <p className="lt-callout negative" role="alert">
@@ -600,7 +636,7 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
                   show={stage.name === "quoting" ? "wait" : "go"}
                   icons={{ go: <SwapIcon size={18} />, wait: <CircleNotchIcon size={18} className="lt-spin" /> }}
                 />
-                {stage.name === "quoting" ? "Getting a quote…" : "Get Jupiter quote"}
+                {stage.name === "quoting" ? "Getting a quote…" : w.paper ? "Get a simulated quote" : "Get Jupiter quote"}
               </button>
             ) : (
               <>
@@ -617,7 +653,9 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
                   {stage.name === "signing"
                     ? "Approve in your wallet…"
                     : stage.name === "sending"
-                      ? "Sending to Solana…"
+                      ? w.paper
+                        ? "Filling on paper…"
+                        : "Sending to Solana…"
                       : "Sign and send"}
                 </button>
                 <button type="button" className="lt-button" onClick={quote} disabled={busy}>
@@ -641,14 +679,16 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
 }
 
 /**
- * A real position's exits on the price ladder. The stop and the trail start
- * drag once B21 is deployed and NEXT_PUBLIC_LAB_USER_STOPS is "on"; until then
- * they're shown as stored.
+ * A position's exits on the price ladder. On a real position the stop and the
+ * trail start drag once B21 is deployed and NEXT_PUBLIC_LAB_USER_STOPS is
+ * "on"; until then they're shown as stored. On a paper position they always drag.
  */
 function PositionExits({ p, onSaved }: { p: WalletPosition; onSaved: () => void }) {
   const w = useWallet();
   const { books } = useLab();
-  const book = books.find((b) => b.id === p.book_id);
+  // Paper positions come from the sample strategies, in sample and live mode alike.
+  const book = (w.paper ? sampleBooks : books).find((b) => b.id === p.book_id);
+  const editable = USER_STOPS_LIVE || w.paper;
   const plan = book ? exitPlan(book) : null;
   const entry = Number(p.entry_price);
   const set: Exits = {
@@ -682,9 +722,9 @@ function PositionExits({ p, onSaved }: { p: WalletPosition; onSaved: () => void 
         exits={exits}
         trailPct={plan?.trailPct ?? null}
         trailStop={p.trail_armed && p.trail_price ? Number(p.trail_price) : null}
-        onChange={USER_STOPS_LIVE ? setExits : undefined}
+        onChange={editable ? setExits : undefined}
       />
-      {USER_STOPS_LIVE ? (
+      {editable ? (
         <>
           {state.error && (
             <p className="lt-callout negative" role="alert">
@@ -707,7 +747,7 @@ function PositionExits({ p, onSaved }: { p: WalletPosition; onSaved: () => void 
           <ShieldCheckIcon size={17} aria-hidden />
           <span>
             The strategy set these exits when the position opened, and they stand. Moving them on a
-            real position isn’t available yet. Try it with a practice signal.
+            real position isn’t available yet. Try it with the paper wallet.
           </span>
         </p>
       )}

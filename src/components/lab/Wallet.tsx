@@ -1,21 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { shortAddress } from "@/lib/lab/wallet";
+import { PAPER_WALLET } from "@/lib/lab/paper";
 import { signalAvailability } from "@/lib/lab/watch";
 import type { BookId } from "@/lib/lab/mock-data";
 import { useLab, useShell, type FollowIntent } from "./context";
-import { CopyButton, EmptyState, IconSwap, SidePanel, Solana, Tag } from "./ui";
+import { CopyButton, IconSwap, SidePanel, Solana, Tag } from "./ui";
+import { usePaper } from "./Paper";
 import { WatchButton } from "./Watch";
 import { useWallet } from "./wallet-context";
 import { BellRingingIcon, CheckIcon, HandTapIcon, KeyIcon, PenNibIcon, PlugsIcon, PlusIcon, SignInIcon, SignOutIcon, StrategyIcon, WalletIcon, WarningCircleIcon } from "./icons";
 
 export function WalletButton({ onOpen }: { onOpen: () => void }) {
-  const { account, wallet, session } = useWallet();
+  const { account, wallet, session, paper } = useWallet();
   if (!account)
     return (
-      <button type="button" className="lt-button primary" onClick={onOpen}>
+      <button type="button" className="lt-button primary" onClick={onOpen} data-tour="wallet">
         <WalletIcon size={18} />
         <span>Connect wallet</span>
       </button>
@@ -25,7 +27,8 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
       type="button"
       className="lt-button wallet"
       onClick={onOpen}
-      aria-label={`Wallet ${account.address}${session ? ", signed in" : ""}`}
+      data-tour="wallet"
+      aria-label={`${paper ? "Paper wallet" : "Wallet"} ${account.address}${session ? ", signed in" : ""}`}
     >
       {wallet?.icon ? (
         // Wallet icons are data URIs supplied by the wallet itself.
@@ -34,7 +37,8 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
       ) : (
         <WalletIcon size={18} />
       )}
-      <span className="lt-num">{shortAddress(account.address)}</span>
+      {/* The paper wallet names itself, so it is never taken for a real one. */}
+      {paper ? <span>Paper wallet</span> : <span className="lt-num">{shortAddress(account.address)}</span>}
       {session && <i className="lt-live-dot" aria-hidden />}
     </button>
   );
@@ -55,7 +59,10 @@ function FollowIntentCard({ intent, onClose }: { intent: FollowIntent; onClose: 
   const { bookFor } = useLab();
   const [pending, setPending] = useState(false);
   const book = bookFor(intent.bookId as BookId);
-  const availability = signalAvailability({ sample: !w.api, liveMode: book?.liveMode, enabled: book?.enabled });
+  // The paper backend runs every sample strategy as one that sends signals.
+  const availability = signalAvailability(
+    w.paper ? { sample: false, liveMode: "alert", enabled: true } : { sample: !w.api, liveMode: book?.liveMode, enabled: book?.enabled },
+  );
   const following = w.following?.includes(intent.bookId) ?? false;
   const steps = [
     { label: "Connect", done: !!w.account },
@@ -145,9 +152,26 @@ export function WalletPanel({
   intent?: FollowIntent | null;
 }) {
   const w = useWallet();
+  const setup = !!usePaper()?.setup;
+  // During the paper setup its card leads: once the paper wallet connects,
+  // the picker closes, as a real wallet's does, and the card's next step is
+  // the one on screen rather than a second copy of it in here. It leaves in
+  // the same render the wallet connects in, so it slides out as the picker
+  // it was, never showing the connected view on its way.
+  const [connected, setConnected] = useState(!!w.account);
+  const [leaving, setLeaving] = useState(false);
+  if (!!w.account !== connected) {
+    setConnected(!!w.account);
+    if (open && w.account && w.paper && setup && !intent) setLeaving(true);
+  }
+  if (leaving && !open) setLeaving(false);
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    if (leaving) close();
+  }, [leaving]);
   return (
     <SidePanel
-      open={open}
+      open={open && !leaving}
       onClose={onClose}
       icon={WalletIcon}
       title={intent ? `Follow ${intent.bookName}` : w.account ? "Your wallet" : "Connect a wallet"}
@@ -168,48 +192,53 @@ export function WalletPanel({
       )}
       {!w.account ? (
         <>
-          {w.wallets.length ? (
-            <ul className="lt-wallet-list">
-              {w.wallets.map((wallet) => (
-                <li key={wallet.name}>
-                  <button
-                    type="button"
-                    onClick={() => w.connect(wallet)}
-                    disabled={w.busy === "connecting"}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={wallet.icon} alt="" width={28} height={28} />
-                    <span>{wallet.name}</span>
-                    <span className="lt-wallet-go">
-                      {w.busy === "connecting" ? "Check your wallet…" : "Connect"}
+          <ul className="lt-wallet-list">
+            {w.wallets.map((wallet) => (
+              <li key={wallet.name}>
+                <button
+                  type="button"
+                  className={wallet.name === PAPER_WALLET ? "paper" : undefined}
+                  onClick={() => w.connect(wallet)}
+                  disabled={w.busy === "connecting"}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={wallet.icon} alt="" width={28} height={28} />
+                  {wallet.name === PAPER_WALLET ? (
+                    <span className="lt-wallet-name">
+                      {wallet.name}
+                      <small>Paper money: try every step, nothing is sent</small>
                     </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState
-              icon={PlugsIcon}
-              title={
-                <>
-                  No <Solana /> wallet found
-                </>
-              }
-            >
-              Install a wallet extension, then reload this page.{" "}
-              <a href="https://phantom.com" target="_blank" rel="noreferrer">
-                Phantom
-              </a>
-              ,{" "}
-              <a href="https://solflare.com" target="_blank" rel="noreferrer">
-                Solflare
-              </a>{" "}
-              and{" "}
-              <a href="https://backpack.app" target="_blank" rel="noreferrer">
-                Backpack
-              </a>{" "}
-              all work.
-            </EmptyState>
+                  ) : (
+                    <span>{wallet.name}</span>
+                  )}
+                  <span className="lt-wallet-go">
+                    {/* The paper wallet asks in this panel itself: its row has no other window to point to. */}
+                    {w.busy === "connecting" && wallet.name !== PAPER_WALLET ? "Check your wallet…" : "Connect"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {/* Only the paper wallet: none of the person's own was found. */}
+          {w.wallets.length === 1 && (
+            <p className="lt-wallet-none">
+              <PlugsIcon size={16} aria-hidden />
+              <span>
+                No <Solana /> wallet found in this browser. Install{" "}
+                <a href="https://phantom.com" target="_blank" rel="noreferrer">
+                  Phantom
+                </a>
+                ,{" "}
+                <a href="https://solflare.com" target="_blank" rel="noreferrer">
+                  Solflare
+                </a>{" "}
+                or{" "}
+                <a href="https://backpack.app" target="_blank" rel="noreferrer">
+                  Backpack
+                </a>
+                , then reload this page.
+              </span>
+            </p>
           )}
           <ul className="lt-safety">
             {SAFETY.map(({ icon: SafetyIcon, text }) => (

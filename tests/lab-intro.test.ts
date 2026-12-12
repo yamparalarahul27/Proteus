@@ -68,6 +68,9 @@ test("the last step speaks to sample and live visitors differently", () => {
   assert.doesNotMatch(live.text, /sample/);
   assert.equal(live.explore, "Explore the Lab");
   assert.equal(sample.wallet, "I have a wallet");
+  // Approval is shown as a strategy's buy waiting on you; the other two promises are chips.
+  assert.equal(sample.approve, "You approve every trade");
+  assert.deepEqual(sample.points, ["No sign-up", "Replay any time from Guide"]);
 });
 
 /** Runs INTRO_SCRIPT against a fake page. */

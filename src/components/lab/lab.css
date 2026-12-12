@@ -2,7 +2,8 @@
 
 .lt,
 .lt-sheet-root,
-.lt-intro {
+.lt-intro,
+.lt-paper-prompt-root {
   --ink: #0e1a2b;
   --ink-2: #33445a;
   --muted: #5f7084;
@@ -2647,9 +2648,11 @@ button.lt-streak-day:hover {
   border-radius: 8px;
 }
 .lt-wallet-go {
+  flex: none;
   margin-left: auto;
   font-size: 13px;
   color: var(--brand);
+  white-space: nowrap;
 }
 .lt-safety {
   display: grid;
@@ -2995,6 +2998,22 @@ button.lt-streak-day:hover {
   padding: 14px 20px;
   border-top: 1px solid var(--line-2);
 }
+/* A request that needs an answer takes the open sheet over, instead of a
+   second window on top of it. Empty, and so not shown, the rest of the time. */
+.lt-sheet-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+  background: var(--surface);
+}
+.lt-sheet-over:empty {
+  display: none;
+}
 .lt-detail {
   display: grid;
   gap: 18px;
@@ -3178,10 +3197,6 @@ button.lt-streak-day:hover {
   font-size: 14px;
   line-height: 1.55;
 }
-.lt-practice-exits {
-  display: grid;
-  gap: 16px;
-}
 .lt-exits-open {
   color: var(--pos);
 }
@@ -3330,6 +3345,57 @@ button.lt-streak-day:hover {
 }
 @keyframes lt-vt-out { to { opacity: 0; transform: translateY(-4px); } }
 @keyframes lt-vt-in { from { opacity: 0; transform: translateY(10px); } }
+/* A page that arrives under the tour's backdrop fades in under it, in place:
+   the route-change layer is drawn above the backdrop. */
+.lt-page.under-backdrop {
+  animation: lt-fade 0.24s var(--ease);
+}
+
+/* Above a page change. A changing page animates on a layer the browser draws
+   over everything else, so whatever floats over the page gets a layer of its
+   own above that one, shown live instead of as a fading snapshot: the top
+   bar, the tour's cards, the dock, the notice, every sheet (named one by one
+   in SidePanel) and the paper wallet's popup. The rest of the screen is shown
+   live too, with no cross-fade of its own. */
+.lt-top { view-transition-name: lt-top; }
+.lt-gate { view-transition-name: lt-gate; }
+.lt-tour-pill { view-transition-name: lt-tour-pill; }
+.lt-tour-card { view-transition-name: lt-tour-card; }
+.lt-dock { view-transition-name: lt-dock; }
+.lt-notice { view-transition-name: lt-notice; }
+.lt-paper-prompt-root { view-transition-name: lt-paper-prompt; }
+.lt-top,
+.lt-gate,
+.lt-tour-pill,
+.lt-tour-card,
+.lt-dock,
+.lt-notice {
+  view-transition-class: lt-over;
+}
+.lt-sheet-root {
+  view-transition-class: lt-over lt-over-sheet;
+}
+.lt-paper-prompt-root {
+  view-transition-class: lt-over lt-over-prompt;
+}
+::view-transition-old(root),
+::view-transition-old(.lt-over) {
+  display: none;
+}
+::view-transition-new(root),
+::view-transition-new(.lt-over) {
+  animation: none;
+}
+::view-transition-group(.lt-over) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-group(.lt-over-sheet) {
+  z-index: 200;
+}
+::view-transition-group(.lt-over-prompt) {
+  z-index: 300;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .lt *,
@@ -3366,8 +3432,30 @@ button.lt-streak-day:hover {
     grid-template-columns: 1fr;
     gap: 20px;
   }
+  /* One column: the win rate, closed and open counts move up beside the
+     big number, so the hero's right half isn't empty. */
+  .lt-hero-number {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+  }
+  .lt-hero-number > .lt-mini {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
   .lt-grid.three {
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+}
+
+/* Phones: too narrow to share the row, so the stats sit under the number again. */
+@media (max-width: 560px) {
+  .lt-hero-number {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lt-hero-number > .lt-mini {
+    grid-column: auto;
+    grid-row: auto;
   }
 }
 
@@ -3507,6 +3595,10 @@ button.lt-streak-day:hover {
   }
   .lt-sheet-root[data-state="closing"] .lt-sheet {
     animation-name: lt-sheet-down;
+  }
+  /* A sheet is as tall as its content here: leave room for a request that takes it over. */
+  .lt-sheet:has(> .lt-sheet-over:not(:empty)) {
+    min-height: min(440px, 90dvh);
   }
   .lt-race-row {
     grid-template-columns: minmax(0, 1fr) 80px;
@@ -4728,81 +4820,6 @@ button.lt-streak-day:hover {
   }
 }
 
-/* ------------------------------------------------- practice decision */
-
-/* The no-wallet practice signal on Trade: a filled card that opens into the
-   same review a live signal gets. */
-.lt-panel.lt-practice-intro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 14px;
-  border-color: transparent;
-  background: var(--warn-soft);
-}
-.lt-practice-intro > div {
-  display: grid;
-  flex: 1 1 260px;
-  gap: 2px;
-  min-width: 0;
-}
-.lt-practice-intro > div span {
-  color: var(--ink-2);
-  font-size: 13px;
-  line-height: 1.45;
-}
-.lt-practice-icon {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: var(--surface);
-  color: #8a5a00;
-}
-.lt-panel.lt-practice {
-  border-color: transparent;
-  background: var(--warn-soft);
-}
-.lt-practice .lt-quote > div {
-  background: var(--surface);
-}
-.lt-practice-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.lt-practice-head .lt-tag {
-  background: var(--surface);
-}
-.lt-practice-head .lt-button {
-  margin-left: auto;
-}
-.lt-practice-note {
-  flex: 1 1 200px;
-  min-width: 0;
-  color: var(--ink-2);
-  font-size: 13px;
-}
-.lt-practice-wallet {
-  display: grid;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: 13.5px;
-}
-.lt-practice-wallet ul {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding-left: 18px;
-  color: var(--ink-2);
-}
-
 /* ------------------------------------------------------------------ dock */
 
 /*
@@ -5927,7 +5944,7 @@ html[data-lt-intro="open"] .lt-intro {
 }
 .lt-intro-begin {
   display: grid;
-  gap: 6px;
+  gap: 12px;
 }
 .lt-intro-art {
   width: calc(100% + 40px);
@@ -5935,32 +5952,145 @@ html[data-lt-intro="open"] .lt-intro {
   height: auto;
   margin: -20px -20px 0;
 }
-.lt-intro-points {
+/* "You approve every trade", shown: a strategy's buy waits on you, then
+   Approve is pressed and turns green. */
+.lt-intro-approve {
   display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px rgba(14, 26, 43, 0.05),
+    0 14px 30px -20px rgba(14, 26, 43, 0.4);
+}
+.lt-intro-approve-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lt-intro-approve-ask {
+  display: flex;
+  align-items: center;
   gap: 10px;
+  font-size: 14.5px;
+}
+.lt-intro-approve-ask b {
+  font-weight: 650;
+}
+.lt-intro-approve-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.lt-intro-approve-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px;
+}
+.lt-intro-approve-actions > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.lt-intro-approve .skip {
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+}
+.lt-intro-approve .ok {
+  background-color: var(--brand);
+  color: #fff;
+}
+.lt-intro-approve .tick {
+  display: inline-grid;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.lt-intro-approve .labels {
+  display: grid;
+}
+.lt-intro-approve .labels > span {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+.lt-intro-approve .labels .done {
+  opacity: 0;
+}
+/* The press: Approve dips, turns green with a tick, Skip steps back. */
+.lt-intro-approve .ok {
+  animation: lt-approve-press 0.5s var(--ease) 1.1s both;
+}
+.lt-intro-approve .tick {
+  animation: lt-approve-tick 0.3s var(--ease) 1.35s both;
+}
+.lt-intro-approve .labels > span:first-child {
+  animation: lt-fade-out 0.2s linear 1.3s both;
+}
+.lt-intro-approve .labels .done {
+  animation: lt-fade-in 0.2s linear 1.4s both;
+}
+.lt-intro-approve .skip {
+  animation: lt-approve-skip 0.4s var(--ease) 1.3s both;
+}
+@keyframes lt-approve-press {
+  40% {
+    scale: 0.95;
+  }
+  to {
+    scale: 1;
+    background-color: var(--pos);
+  }
+}
+@keyframes lt-approve-tick {
+  to {
+    width: 20px;
+    opacity: 1;
+  }
+}
+@keyframes lt-approve-skip {
+  to {
+    opacity: 0.45;
+  }
+}
+@keyframes lt-fade-in {
+  to {
+    opacity: 1;
+  }
+}
+/* The two smaller promises, as soft violet chips. */
+.lt-intro-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .lt-intro-points li {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 14.5px;
+  gap: 6px;
+  padding: 6px 12px 6px 9px;
+  border-radius: 99px;
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-size: 13px;
   font-weight: 550;
 }
-.lt-intro-points li > span {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--brand-soft);
+.lt-intro-points li svg {
   color: var(--brand);
 }
 
@@ -6272,6 +6402,14 @@ html[data-lt-intro="open"] .lt-intro {
     width: 100%;
   }
 }
+/* Phones: the two chips a touch smaller, so they share one row. */
+@media (max-width: 760px) {
+  .lt-intro-points li {
+    gap: 5px;
+    padding: 5px 10px 5px 8px;
+    font-size: 12.5px;
+  }
+}
 /* The narrowest phones: the titles and lines wrap, so the deck grows to
    keep each card's chart inside its padding. */
 @media (max-width: 359px) {
@@ -6283,6 +6421,11 @@ html[data-lt-intro="open"] .lt-intro {
   .lt-intro-body,
   .lt-bokeh-token {
     animation: none;
+  }
+  /* The approval shows already made, without the press. */
+  .lt-intro-approve * {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
   }
   .lt-intro-progress button,
   .lt-intro-progress button::before,
@@ -6311,5 +6454,1039 @@ html[data-lt-intro="open"] .lt-intro {
   .lt-deck-head {
     width: 96px;
     height: 88px;
+  }
+}
+
+/* ------------------------------------------------------------ paper wallet */
+
+.lt-callout.brand { background: var(--brand-soft); color: var(--select-ink); }
+.lt-callout.brand > svg { color: var(--brand); }
+.lt-paper-mark {
+  flex: none;
+  border-radius: 8px;
+}
+
+/* The promise, said before anything starts. */
+.lt-paper-promise {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+.lt-paper-lead {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+.lt-paper-lead strong {
+  color: var(--brand);
+}
+.lt-paper-route {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-paper-route li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--select-ink);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  animation: lt-rise 0.4s var(--ease) both;
+}
+.lt-paper-route li:nth-child(2) { animation-delay: 0.05s; }
+.lt-paper-route li:nth-child(3) { animation-delay: 0.1s; }
+.lt-paper-route li:nth-child(4) { animation-delay: 0.15s; }
+.lt-paper-route li:nth-child(5) { animation-delay: 0.2s; }
+.lt-paper-route li:nth-child(6) { animation-delay: 0.25s; }
+.lt-paper-route i {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--brand);
+  font-size: 11.5px;
+  font-style: normal;
+}
+.lt-paper-promise .lt-safety {
+  width: 100%;
+}
+.lt-paper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lt-paper-note {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* The way in on the Trade page, for anyone without a wallet. */
+.lt-paper-start,
+.lt-paper-setup {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: transparent;
+  background: var(--brand-soft);
+}
+.lt-paper-start > .lt-mosaic,
+.lt-paper-setup > .lt-mosaic {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  color: var(--select);
+  pointer-events: none;
+}
+.lt-paper-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+  margin-top: 16px;
+}
+.lt-paper-start > div {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.lt-paper-start h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.lt-paper-start p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* The guided setup, pinned at the top of the Trade desk. */
+.lt-paper-setup {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.lt-paper-setup > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lt-paper-setup > header > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.lt-paper-setup > header small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lt-paper-setup-body {
+  display: grid;
+  grid-template-columns: minmax(150px, 190px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.lt-paper-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-paper-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 99px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background-color 0.3s var(--ease), color 0.3s var(--ease);
+}
+.lt-paper-steps i {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.85);
+  font-size: 11px;
+  font-style: normal;
+  transition: background-color 0.3s var(--ease), color 0.3s var(--ease);
+}
+.lt-paper-steps li.current {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+}
+.lt-paper-steps li.current i {
+  background: var(--brand);
+  color: #fff;
+}
+.lt-paper-steps li.done {
+  color: var(--select-ink);
+}
+.lt-paper-steps li.done i {
+  background: color-mix(in srgb, var(--brand) 45%, #fff);
+  color: #fff;
+}
+.lt-paper-now {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(14, 26, 43, 0.05), 0 8px 24px rgba(91, 43, 214, 0.08);
+}
+.lt-paper-now > p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.lt-paper-now-title {
+  font-size: 15.5px;
+}
+.lt-paper-now-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lt-paper-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.lt-paper-books {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-paper-books button {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--brand-soft);
+  color: var(--ink);
+  text-align: left;
+  transition: background-color 0.2s var(--ease), transform 0.2s var(--ease);
+}
+.lt-paper-books button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand) 16%, #fff);
+  transform: translateY(-1px);
+}
+.lt-paper-books button > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--brand);
+}
+.lt-paper-books span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lt-paper-books small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* The fast-forward: a simulated price drawing itself against the exits. */
+.lt-paper-replay {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+/* Above the chart, so it never covers the line. */
+.lt-paper-replay figcaption {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--brand-soft);
+  color: var(--select-ink);
+  font-size: 12px;
+}
+.lt-paper-replay svg {
+  display: block;
+  width: 100%;
+  height: 150px;
+  border-radius: 10px;
+  background: var(--hover);
+  overflow: visible;
+}
+.lt-paper-replay line,
+.lt-paper-replay polyline {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.lt-paper-replay .entry { stroke: var(--line); stroke-width: 1; }
+.lt-paper-replay .stop { stroke: var(--neg); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.lt-paper-replay .arm { stroke: var(--select); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.lt-paper-replay .trail { stroke: var(--pos); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.lt-paper-replay .price { stroke: var(--brand); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.lt-paper-replay .exit {
+  fill: var(--surface);
+  stroke: var(--brand);
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lt-paper-dot 0.4s var(--ease) both;
+}
+@keyframes lt-paper-dot { from { opacity: 0; transform: scale(0.3); } }
+.lt-paper-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-paper-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lt-paper-legend li::before {
+  content: "";
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed currentColor;
+}
+.lt-paper-legend .stop::before { color: var(--neg); }
+.lt-paper-legend .trail::before { color: var(--pos); }
+.lt-paper-legend .price::before { border-top-style: solid; color: var(--brand); }
+
+/* The paper wallet's popup, where a real wallet opens its own window. */
+.lt-paper-prompt-root {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  justify-items: end;
+  align-items: start;
+  padding: 64px 20px 20px;
+  background: rgba(14, 26, 43, 0.24);
+  animation: lt-fade 0.18s ease both;
+}
+.lt-paper-prompt {
+  display: grid;
+  gap: 12px;
+  width: min(360px, 100%);
+  padding: 16px 18px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 24px 64px rgba(14, 26, 43, 0.28);
+  animation: lt-rise 0.26s var(--ease) both;
+}
+.lt-paper-prompt header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-2);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.lt-paper-prompt header small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.lt-paper-prompt h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.lt-paper-prompt p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.lt-paper-message {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--ink-2);
+  font: 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lt-paper-swap {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+.lt-paper-swap div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: var(--hover);
+  font-size: 13px;
+}
+.lt-paper-swap dt {
+  color: var(--muted);
+}
+.lt-paper-swap dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.lt-paper-prompt footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.lt-paper-prompt footer .lt-button {
+  justify-content: center;
+}
+.lt-paper-prompt-note {
+  font-size: 12px !important;
+  color: var(--muted) !important;
+  text-align: center;
+}
+/* After "yes": a tick on the button, for a moment, before the wallet's view goes. */
+.lt-paper-tick {
+  animation: lt-pop-box 0.22s var(--ease) both;
+}
+/* In an open sheet the request fills the sheet: one surface, not two. */
+.lt-paper-prompt.in-sheet {
+  flex: 1;
+  align-content: start;
+  gap: 14px;
+  width: auto;
+  padding: 18px 20px 20px;
+  border-radius: 0;
+  box-shadow: none;
+  animation: lt-fade 0.2s ease both;
+}
+.lt-paper-prompt.in-sheet header {
+  margin: 0 -20px 4px;
+  padding: 0 20px 16px;
+  font-size: 15px;
+}
+.lt-paper-prompt.in-sheet h2 {
+  font-size: 20px;
+}
+.lt-paper-prompt.in-sheet p {
+  font-size: 14px;
+}
+.lt-paper-prompt.in-sheet footer {
+  margin-top: 4px;
+}
+
+/* The paper wallet in the wallet list, and the note when no wallet of the person's own was found. */
+.lt-wallet-list button.paper {
+  border-color: transparent;
+  background: var(--brand-soft);
+}
+.lt-wallet-list button.paper:hover {
+  background: color-mix(in srgb, var(--brand) 14%, #fff);
+}
+.lt-wallet-name {
+  display: grid;
+  gap: 1px;
+}
+.lt-wallet-name small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.lt-wallet-none {
+  display: flex;
+  gap: 8px;
+  margin: -8px 0 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.lt-wallet-none > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+@media (max-width: 760px) {
+  .lt-paper-setup-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lt-paper-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lt-paper-steps li {
+    padding: 6px 8px;
+    font-size: 12.5px;
+  }
+  .lt-paper-route li {
+    padding: 6px 7px;
+    font-size: 12.5px;
+  }
+  .lt-paper-prompt-root {
+    justify-items: stretch;
+    align-items: end;
+    padding: 12px;
+  }
+  .lt-paper-prompt {
+    width: 100%;
+  }
+}
+@media (max-width: 400px) {
+  .lt-paper-route {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lt-paper-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-paper-route li,
+  .lt-paper-prompt,
+  .lt-paper-prompt-root,
+  .lt-paper-replay .exit {
+    animation: none;
+  }
+}
+
+/* -------------------------------------------------------------- quick tour */
+
+/* A page the tour hasn't reached: the title stays sharp, the rest is blurred
+   under a card that offers its step or a skip. */
+.lt-gated-page .lt-page > :not(.lt-page-head) {
+  filter: blur(7px) saturate(0.8);
+  opacity: 0.6;
+  user-select: none;
+}
+.lt-gate {
+  position: fixed;
+  top: 52%;
+  left: 50%;
+  z-index: 50;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  width: min(440px, calc(100vw - 32px));
+  padding: 22px 22px 20px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 2px 4px rgba(14, 26, 43, 0.04), 0 24px 60px -12px rgba(42, 14, 116, 0.28);
+  translate: -50% -50%;
+  animation: lt-gate-in 0.36s var(--ease) both;
+}
+@keyframes lt-gate-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+.lt-gate > .lt-mosaic {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  color: var(--select);
+  pointer-events: none;
+}
+.lt-gate-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: 14px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  animation: lt-gate-float 3.2s ease-in-out infinite;
+}
+@keyframes lt-gate-float { 50% { transform: translateY(-3px) rotate(-4deg); } }
+.lt-gate small {
+  color: var(--brand);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.lt-gate h2 {
+  display: block;
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+.lt-gate p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lt-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* The tour's one card, above the dock on the right. The guide's face sits
+   half out of its top edge, like someone leaning in to show you around. */
+.lt-tour-card {
+  position: fixed;
+  right: 20px;
+  bottom: calc(92px + var(--notice-h) + env(safe-area-inset-bottom));
+  z-index: 58;
+  display: grid;
+  gap: 12px;
+  width: 376px;
+  padding: 16px 20px 18px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 2px 4px rgba(14, 26, 43, 0.05), 0 22px 50px -14px rgba(42, 14, 116, 0.34);
+  animation: lt-rise 0.3s var(--ease) both;
+}
+.lt-tour-card header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+/* With a face, the header leaves room for it on the left. */
+.lt-tour-card:has(> header > .lt-tour-face) header {
+  padding-left: 70px;
+}
+.lt-tour-card header small {
+  flex: 1;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.lt-tour-card header .lt-icon-button {
+  margin: -4px -6px -4px 0;
+}
+.lt-tour-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.lt-tour-question {
+  font-size: 17.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  animation: lt-rise 0.35s var(--ease) both;
+}
+.lt-tour-card p {
+  margin: -4px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.lt-tour-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lt-tour-end {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Progress as short bars: soft violet when done, solid and longer for the step now. */
+.lt-tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-tour-dots li {
+  width: 14px;
+  height: 5px;
+  border-radius: 99px;
+  background: #e6e0fa;
+  transition: width 0.3s var(--ease), background-color 0.3s var(--ease);
+}
+.lt-tour-dots li.done {
+  background: color-mix(in srgb, var(--brand) 45%, #fff);
+}
+.lt-tour-dots li.now {
+  width: 24px;
+  background: var(--brand);
+}
+/* In the card, the bars share its full width. */
+.lt-tour-card .lt-tour-dots {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 5px;
+}
+.lt-tour-card .lt-tour-dots li {
+  width: auto;
+  height: 6px;
+}
+
+/* "Not now": the card shrinks to a pill that opens it again. */
+.lt-tour-pill {
+  position: fixed;
+  right: 20px;
+  bottom: calc(92px + var(--notice-h) + env(safe-area-inset-bottom));
+  z-index: 58;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 10px 28px -10px rgba(42, 14, 116, 0.35);
+  animation: lt-rise 0.3s var(--ease) both;
+}
+.lt-tour-pill > svg {
+  color: var(--brand);
+}
+.lt-tour-pill .lt-tour-dots li {
+  width: 8px;
+}
+.lt-tour-pill .lt-tour-dots li.now {
+  width: 14px;
+}
+
+/* The ring around the step's part. It follows the part and never takes a click. */
+.lt-tour-ring {
+  position: fixed;
+  z-index: 57;
+  border-radius: 18px;
+  box-shadow: 0 0 0 2px var(--brand), 0 0 0 8px rgba(91, 43, 214, 0.16);
+  pointer-events: none;
+  animation: lt-tour-halo 1.8s ease-in-out infinite;
+}
+@keyframes lt-tour-halo {
+  50% { box-shadow: 0 0 0 2px var(--brand), 0 0 0 13px rgba(91, 43, 214, 0.08); }
+}
+
+/* The next step's page in the dock carries a small pulsing dot. */
+.lt-dock-item[data-tour-next] .lt-dock-tile {
+  position: relative;
+}
+.lt-dock-item[data-tour-next] .lt-dock-tile::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c9b8ff;
+  box-shadow: 0 0 0 2px #2a1270;
+  animation: lt-tour-dot 1.6s ease-in-out infinite;
+}
+@keyframes lt-tour-dot { 50% { transform: scale(1.35); } }
+
+/* In the Guide: the tour's progress and the way back into it. */
+.lt-guide-tour {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--brand-soft);
+}
+.lt-guide-tour > div {
+  display: grid;
+  gap: 2px;
+}
+.lt-guide-tour small {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lt-guide-tour .lt-tour-dots {
+  grid-column: 1;
+}
+.lt-guide-tour .lt-button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+@media (max-width: 760px) {
+  .lt-tour-card {
+    right: 12px;
+    left: 12px;
+    bottom: calc(84px + var(--notice-h) + env(safe-area-inset-bottom));
+    width: auto;
+  }
+  .lt-tour-pill {
+    right: 12px;
+    bottom: calc(84px + var(--notice-h) + env(safe-area-inset-bottom));
+  }
+  .lt-gate {
+    padding: 18px 18px 16px;
+  }
+  .lt-gate h2 {
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-gate,
+  .lt-gate-icon,
+  .lt-tour-card,
+  .lt-tour-question,
+  .lt-tour-pill,
+  .lt-tour-ring,
+  .lt-dock-item[data-tour-next] .lt-dock-tile::after {
+    animation: none;
+  }
+}
+/* A step's part scrolls clear of the sticky top bar and the tour card. */
+[data-tour] {
+  scroll-margin: 96px 0 220px;
+}
+.lt-tour-actions .lt-tour-end {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.lt-tour-actions .lt-tour-end:hover {
+  color: var(--ink);
+}
+/* While the tour card is up, a page can scroll its last part clear of it. */
+.lt:has(.lt-tour-card) .lt-body {
+  padding-bottom: calc(300px + var(--notice-h));
+}
+
+/* The guide's face: a round photo in the tour card's corner. While a voice
+   note plays, a soft violet ring fills with it and the face gently glows. */
+.lt-tour-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: -2px 2px -2px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+}
+button.lt-tour-face {
+  cursor: pointer;
+}
+.lt-tour-face-photo {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.lt-tour-face-ring {
+  position: absolute;
+  inset: -4px;
+  width: 48px;
+  height: 48px;
+  rotate: -90deg;
+  pointer-events: none;
+}
+.lt-tour-face-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+}
+.lt-tour-face-ring circle:first-child {
+  stroke: #e6e0fa;
+}
+.lt-tour-face-ring circle:last-child {
+  stroke: var(--brand);
+  transition: stroke-dashoffset 0.26s linear;
+}
+.lt-tour-face.speaking {
+  animation: lt-face-glow 1.6s ease-in-out infinite;
+}
+@keyframes lt-face-glow {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand) 14%, transparent);
+  }
+}
+/* In the card: bigger, half out of the top edge, on a white rim that lifts it off the page. */
+.lt-tour-card > header > .lt-tour-face {
+  position: absolute;
+  top: -26px;
+  left: 18px;
+  width: 64px;
+  height: 64px;
+  margin: 0;
+}
+.lt-tour-card > header > .lt-tour-face .lt-tour-face-photo {
+  width: 64px;
+  height: 64px;
+  box-shadow: 0 0 0 4px var(--surface), 0 12px 26px -8px rgba(42, 14, 116, 0.45);
+}
+.lt-tour-card > header > .lt-tour-face .lt-tour-face-ring {
+  inset: -7px;
+  width: 78px;
+  height: 78px;
+}
+.lt-tour-card > header > .lt-tour-face.speaking {
+  animation-name: lt-face-glow-card;
+}
+@keyframes lt-face-glow-card {
+  50% {
+    box-shadow: 0 0 0 13px color-mix(in srgb, var(--brand) 16%, transparent);
+  }
+}
+.lt-tour-card > header > .lt-tour-face .lt-tour-face-badge {
+  right: -4px;
+  bottom: -4px;
+  width: 24px;
+  height: 24px;
+  border-width: 3px;
+}
+.lt-tour-face-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+}
+button.lt-tour-face:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 5px;
+}
+.lt-tour-card header .lt-icon-button[aria-pressed="false"] {
+  color: var(--muted);
+}
+
+/* On a blurred page's card: the face on the page's icon, and a cue that a note will play. */
+.lt-gate-icon {
+  position: relative;
+}
+.lt-gate-face {
+  position: absolute;
+  right: -10px;
+  bottom: -8px;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--brand-soft);
+}
+.lt-gate-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lt-gate-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: -2px;
+}
+.lt-gate-voice::before {
+  content: "·";
+  margin-right: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-tour-face.speaking {
+    animation: none;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 14%, transparent);
+  }
+  .lt-tour-face-ring circle:last-child {
+    transition: none;
+  }
+}
+
+/* While a step is shown, the page around its part dims to a soft violet and
+   blurs a little. The tour card, dock and notice stay above it, sharp. */
+.lt-tour-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 56;
+  pointer-events: none;
+}
+/* Each piece fades in on its own: fading the container would stop the blur
+   (an ancestor at partial opacity cuts a backdrop off from the page). */
+.lt-tour-shade > * {
+  animation: lt-shade-in 0.35s var(--ease) both;
+}
+.lt-tour-shade span {
+  position: absolute;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.lt-tour-shade i {
+  position: absolute;
+  border-radius: 18px;
+  box-shadow: 0 0 0 200vmax rgba(38, 20, 96, 0.34);
+}
+@keyframes lt-shade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-tour-shade > * {
+    animation: none;
   }
 }

@@ -185,7 +185,7 @@ export function WatchCard() {
   const href = `/books/${book.id}#stops`;
 
   return (
-    <section className={`lt-watch ${diff?.changed ? "changed" : ""}`} aria-label={`Watching ${book.name}`}>
+    <section className={`lt-watch ${diff?.changed ? "changed" : ""}`} aria-label={`Watching ${book.name}`} data-tour="follow">
       <header className="lt-watch-head">
         <span className="lt-watch-icon">
           <BellRingingIcon size={20} weight="duotone" aria-hidden />
@@ -380,7 +380,7 @@ function StrategyCards({ books }: { books: Book[] }) {
   };
   const sliding = !(edge.start && edge.end);
   return (
-    <section className="lt-follow" aria-labelledby="lt-follow-title">
+    <section className="lt-follow" aria-labelledby="lt-follow-title" data-tour="follow">
       <header className="lt-follow-head">
         <h2 id="lt-follow-title">Follow a strategy</h2>
         <p>Watch one on this device, or get its trades on Telegram.</p>

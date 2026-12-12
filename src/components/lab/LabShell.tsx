@@ -4,13 +4,18 @@ import { CoinGeckoMark } from "@/components/CoinGeckoMark";
 import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { labConfig, statusLine, useLabData } from "@/lib/lab/source";
 import { LabDataContext, ShellContext, type FollowIntent } from "./context";
 import { INTRO_KEY } from "@/lib/lab/intro";
+import { PAPER_WALLET, readPaper, resetPaper, setPaperSetup } from "@/lib/lab/paper";
+import { currentStep, showStep, startJourney, stepHref } from "@/lib/lab/journey";
 import { AlertsPanel } from "./Alerts";
 import { GuidePanel } from "./Guide";
 import { Intro, type IntroChoice } from "./Intro";
+import { PaperPromise, PaperWalletPrompt } from "./Paper";
+import { TourCard, TourGate, TourMediaProvider, readJourney, speak, updateJourney, useJourney } from "./Journey";
+import type { TourMedia } from "@/lib/lab/tour-media";
 import { EmptyState, type Icon, IconSwap, useHydrated, useStored, writeStore } from "./ui";
 import { TriangleMark } from "./TriangleLoader";
 import { WalletButton, WalletPanel } from "./Wallet";
@@ -63,16 +68,20 @@ function DockIcon({ icon: NavIcon, active }: { icon: Icon; active: boolean }) {
   );
 }
 
-export function LabShell({ children }: { children: ReactNode }) {
+export function LabShell({ children, tourMedia }: { children: ReactNode; tourMedia: TourMedia }) {
   const data = useLabData();
   const { apiUrl } = labConfig();
   const pathname = usePathname();
+  const router = useRouter();
   const status = statusLine(data);
 
   const [guide, setGuide] = useState({ open: false, step: 0 });
   const [wallet, setWallet] = useState<{ open: boolean; intent: FollowIntent | null }>({ open: false, intent: null });
   const [alerts, setAlerts] = useState<{ open: boolean; bookId: string | null }>({ open: false, bookId: null });
-  const banner = data.status === "sample" ? "sample" : "live";
+  const [promise, setPromise] = useState(false);
+  // The paper wallet, connected now or last time, says so along the bottom edge.
+  const [lastWallet] = useStored("lab:wallet");
+  const banner = lastWallet === PAPER_WALLET ? "paper" : data.status === "sample" ? "sample" : "live";
   const [bannerClosed, setBannerClosed] = useStored(`lab:banner:${banner}`);
   const [errorClosedFor, setErrorClosedFor] = useState<string | null>(null);
   const errorKey = data.asOf ?? "none";
@@ -123,13 +132,38 @@ export function LabShell({ children }: { children: ReactNode }) {
     },
     openWallet: (intent?: FollowIntent) => setWallet({ open: true, intent: intent ?? null }),
     openAlerts: (bookId: string) => setAlerts({ open: true, bookId }),
+    startPaper: () => {
+      setPromise(false);
+      // A setup that already ran to the end starts over; one part-way picks up where it was.
+      if (readPaper().positions.some((p) => p.status === "closed")) resetPaper();
+      else setPaperSetup(true);
+      // The quick tour starts with it: pages not reached yet stay blurred until their turn.
+      updateJourney(startJourney);
+      // On the Trade page the setup card leads: its first step opens the wallet list.
+      router.push("/trade");
+    },
+    startTour: (restart = false) => {
+      updateJourney((s) => (restart ? startJourney({ ...s, ended: true }) : startJourney(s)));
+      const step = currentStep(readJourney());
+      if (!step) return;
+      // Started by a click, so its voice note may play with sound.
+      speak(step, tourMedia);
+      updateJourney((s) => showStep(s, step.id));
+      const href = stepHref(step, { sample: data.status === "sample", firstBook: data.books[0]?.id });
+      if (href && href !== pathname) router.push(href);
+    },
   };
+  // The next step's page carries a dot in the dock.
+  const journey = useJourney();
+  const tourNext = journey.started && !journey.ended ? currentStep(journey) : null;
+  const tourHref = tourNext?.href ? (tourNext.href.startsWith("/books") ? "/books" : tourNext.href) : null;
   const finishIntro = (choice: IntroChoice) => {
     setIntroSeen("done");
     setReplay(0);
     // The tour replaces the overview's "New here?" tip.
     writeStore("local", "lab:guide-card", "closed");
     if (choice === "wallet") actions.openWallet();
+    else if (choice === "paper") setPromise(true);
     else focusAfterIntro.current = true;
   };
 
@@ -137,6 +171,7 @@ export function LabShell({ children }: { children: ReactNode }) {
     <LabDataContext.Provider value={data}>
       <WalletProvider apiUrl={apiUrl}>
         <ShellContext.Provider value={actions}>
+        <TourMediaProvider value={tourMedia}>
           <div className={`lt${noticeShown ? " has-notice" : ""}`} inert={introOpen}>
             <a className="lt-skip" href="#lt-main">
               Skip to content
@@ -198,7 +233,9 @@ export function LabShell({ children }: { children: ReactNode }) {
                     you can leave it open.
                   </EmptyState>
                 ) : (
-                  <Suspense fallback={<Skeleton />}>{children}</Suspense>
+                  <Suspense fallback={<Skeleton />}>
+                    <TourGate>{children}</TourGate>
+                  </Suspense>
                 )}
               </main>
               <footer className="lt-foot">
@@ -223,6 +260,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                     className="lt-dock-item"
                     aria-label={label}
                     aria-current={active ? "page" : undefined}
+                    data-tour-next={tourHref === href && !active ? "" : undefined}
                   >
                     <span className="lt-dock-tile">
                       <DockIcon icon={NavIcon} active={active} />
@@ -257,9 +295,18 @@ export function LabShell({ children }: { children: ReactNode }) {
             {/* Where the data comes from, in words: a strip along the bottom edge,
                 under the dock, until it's dismissed. Phones get the short line. */}
             {noticeShown && (
-              <div className={`lt-banner lt-notice ${banner === "sample" ? "warning" : "brand"}`}>
+              <div className={`lt-banner lt-notice ${banner === "live" ? "brand" : "warning"}`}>
                 <p>
-                  {banner === "sample" ? (
+                  {banner === "paper" ? (
+                    <>
+                      <strong>Paper wallet.</strong>{" "}
+                      <span className="lt-notice-full">
+                        The same steps as your own wallet, with paper money: nothing is sent, and quotes and
+                        prices are simulated.
+                      </span>
+                      <span className="lt-notice-short">Nothing is sent.</span>
+                    </>
+                  ) : banner === "sample" ? (
                     <>
                       <strong>Sample data.</strong>{" "}
                       <span className="lt-notice-full">
@@ -295,6 +342,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                 </button>
               </div>
             )}
+            <TourCard />
           </div>
           <GuidePanel
             open={guide.open}
@@ -305,7 +353,10 @@ export function LabShell({ children }: { children: ReactNode }) {
           />
           <WalletPanel open={wallet.open} intent={wallet.intent} onClose={() => setWallet((w) => ({ ...w, open: false }))} />
           <AlertsPanel open={alerts.open} bookId={alerts.bookId} onClose={() => setAlerts((a) => ({ ...a, open: false }))} />
+          <PaperPromise open={promise} onClose={() => setPromise(false)} onStart={actions.startPaper} />
+          <PaperWalletPrompt />
           {(!hydrated || introOpen) && <Intro key={replay} open={introOpen} onDone={finishIntro} />}
+        </TourMediaProvider>
         </ShellContext.Provider>
       </WalletProvider>
     </LabDataContext.Provider>

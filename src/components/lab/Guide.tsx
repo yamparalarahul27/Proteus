@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { GuideTour } from "./Journey";
 import { RichText, SidePanel, type Icon } from "./ui";
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CoinsIcon, CompassIcon, SealCheckIcon, ShieldCheckIcon, StrategyIcon, TrafficSignalIcon, WalletIcon } from "./icons";
 
@@ -123,6 +124,7 @@ export function GuidePanel({
           );
         })}
       </ol>
+      <GuideTour onGo={onClose} />
       {onReplayIntro && (
         <button type="button" className="lt-text-link lt-guide-replay" onClick={onReplayIntro}>
           <ArrowCounterClockwiseIcon size={15} aria-hidden /> Replay the welcome tour

@@ -90,7 +90,10 @@ export function beginCopy(status: LabStatus) {
       : "Strategies trade on paper. Real trades need your wallet’s approval.",
     explore: sample ? "Explore with sample data" : "Explore the Lab",
     wallet: "I have a wallet",
-    points: ["No sign-up", "You approve every trade", "Replay any time from Guide"],
+    /** Shown as a strategy's buy waiting on the visitor's approval. */
+    approve: "You approve every trade",
+    /** The two smaller promises, as chips under it. */
+    points: ["No sign-up", "Replay any time from Guide"],
   };
 }
 
