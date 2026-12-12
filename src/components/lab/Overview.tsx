@@ -265,7 +265,12 @@ export function Overview() {
                       <strong>{b.name}</strong>
                       <small>{b.kind}</small>
                     </span>
-                    <FluidSparkline points={equityPoints(b.id)} label={`${b.name} equity`} />
+                    <FluidSparkline
+                      points={equityPoints(b.id)}
+                      height={44}
+                      live={lab.status === "live"}
+                      label={`${b.name} equity`}
+                    />
                     <span className="lt-race-net">
                       <Change value={(bs.net / bs.pot) * 100} percent />
                       <small>
@@ -340,6 +345,7 @@ export function Overview() {
         </Panel>
 
         <Panel
+          className="lt-sealed"
           title={
             <>
               Sealed on <Solana />

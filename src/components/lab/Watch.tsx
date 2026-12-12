@@ -32,7 +32,7 @@ import {
   CaretLeftIcon,
   CaretRightIcon,
   CheckIcon,
-  TelegramLogoIcon,
+  TelegramPlaneIcon,
   TelegramMark,
   WarningCircleIcon,
   XIcon,
@@ -423,7 +423,7 @@ function StrategyCards({ books }: { books: Book[] }) {
                   title="Telegram alerts"
                   onClick={() => openAlerts(b.id)}
                 >
-                  <TelegramLogoIcon size={15} weight="fill" aria-hidden />
+                  <TelegramPlaneIcon size="100%" />
                 </button>
               </div>
             </article>

@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinGeckoMark } from "@/components/CoinGeckoMark";
 import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -16,11 +17,9 @@ import { WalletButton, WalletPanel } from "./Wallet";
 import { WalletProvider } from "./wallet-context";
 import {
   ArrowUpRightIcon,
-  BroadcastIcon,
   CircleNotchIcon,
   CoinsIcon,
   CompassIcon,
-  FlaskIcon,
   HouseIcon,
   SealCheckIcon,
   ShieldCheckIcon,
@@ -152,17 +151,19 @@ export function LabShell({ children }: { children: ReactNode }) {
                   <span>Proteus</span>
                 </Link>
                 <span className="lt-top-space" />
-                <button
-                  type="button"
-                  className="lt-button ghost lt-guide-button"
-                  aria-label="Guide"
-                  title="Guide"
-                  onClick={() => actions.openGuide()}
-                >
-                  <CompassIcon size={18} />
-                  <span>Guide</span>
-                </button>
-                <WalletButton onOpen={() => actions.openWallet()} />
+                <div className="lt-top-actions">
+                  <button
+                    type="button"
+                    className="lt-button ghost lt-guide-button"
+                    aria-label="Guide"
+                    title="Guide"
+                    onClick={() => actions.openGuide()}
+                  >
+                    <CompassIcon size={18} />
+                    <span>Guide</span>
+                  </button>
+                  <WalletButton onOpen={() => actions.openWallet()} />
+                </div>
               </header>
 
               {errorShown && (
@@ -202,7 +203,7 @@ export function LabShell({ children }: { children: ReactNode }) {
               </main>
               <footer className="lt-foot">
                 <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
-                  Data by CoinGecko API <ArrowUpRightIcon size={13} />
+                  <CoinGeckoMark size={14} /> Data by CoinGecko API <ArrowUpRightIcon size={13} />
                 </a>
                 <span>Swaps quoted by Jupiter</span>
                 <span>Paper results are simulated, not a performance claim</span>
@@ -257,11 +258,6 @@ export function LabShell({ children }: { children: ReactNode }) {
                 under the dock, until it's dismissed. Phones get the short line. */}
             {noticeShown && (
               <div className={`lt-banner lt-notice ${banner === "sample" ? "warning" : "brand"}`}>
-                {banner === "sample" ? (
-                  <FlaskIcon size={16} aria-hidden />
-                ) : (
-                  <BroadcastIcon size={16} aria-hidden />
-                )}
                 <p>
                   {banner === "sample" ? (
                     <>

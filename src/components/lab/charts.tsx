@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { price, timestamp, usd } from "@/lib/lab/mock-data";
 
 type Point = { at: string; value: number };
@@ -23,41 +23,104 @@ export function useWidth<T extends HTMLElement>(fallback: number) {
 
 /* -------------------------------------------------------------- sparkline */
 
+/**
+ * A smooth path through the points that never overshoots them: the
+ * monotone cubic (Fritsch–Carlson), so the curve adds no peak or dip the
+ * data doesn't have.
+ */
+export function monotonePath(pts: [number, number][]) {
+  const n = pts.length;
+  if (n < 3) return pts.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join("");
+  const h = pts.slice(1).map(([x], i) => x - pts[i][0]);
+  const m = h.map((dx, i) => (dx ? (pts[i + 1][1] - pts[i][1]) / dx : 0));
+  const t = pts.map((_, i) => {
+    if (i === 0) return m[0];
+    if (i === n - 1) return m[n - 2];
+    const [h0, h1, s0, s1] = [h[i - 1], h[i], m[i - 1], m[i]];
+    const p = h0 + h1 ? (s0 * h1 + s1 * h0) / (h0 + h1) : 0;
+    return (Math.sign(s0) + Math.sign(s1)) * Math.min(Math.abs(s0), Math.abs(s1), 0.5 * Math.abs(p)) || 0;
+  });
+  const f = (v: number) => +v.toFixed(2);
+  let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i],
+      [x1, y1] = pts[i + 1],
+      k = h[i] / 3;
+    d += `C${f(x0 + k)},${f(y0 + t[i] * k)},${f(x1 - k)},${f(y1 - t[i + 1] * k)},${f(x1)},${f(y1)}`;
+  }
+  return d;
+}
+
+/**
+ * Equity as a small chart. The dashed line is where it started; the curve
+ * and the area between them are green above it and red below, and each dot
+ * is a closed trade. When the data is live the end dot pulses, and the line
+ * eases to each refresh.
+ */
 export function Sparkline({
   points,
   width = 120,
   height = 34,
   label,
+  live = false,
 }: {
   points: Point[];
   width?: number;
   height?: number;
   label: string;
+  live?: boolean;
 }) {
+  const id = useId().replace(/:/g, "");
   if (points.length < 2) return null;
   const values = points.map((p) => p.value);
   const min = Math.min(...values),
     max = Math.max(...values);
   const t0 = Date.parse(points[0].at),
     t1 = Math.max(Date.parse(points[points.length - 1].at), t0 + 1);
-  const x = (at: string) => ((Date.parse(at) - t0) / (t1 - t0)) * (width - 4) + 2;
-  const y = (v: number) =>
-    max === min ? height / 2 : 3 + ((max - v) / (max - min)) * (height - 6);
-  const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.at)},${y(p.value)}`).join("");
+  const pad = 5;
+  const x = (at: string) => ((Date.parse(at) - t0) / (t1 - t0)) * (width - pad * 2) + pad;
+  const y = (v: number) => (max === min ? height / 2 : pad + ((max - v) / (max - min)) * (height - pad * 2));
+  const xy = points.map((p) => [x(p.at), y(p.value)] as [number, number]);
+  const line = monotonePath(xy);
+  const base = y(points[0].value);
+  const [lx, ly] = xy[xy.length - 1];
+  const area = `${line}L${lx},${base}L${xy[0][0]},${base}Z`;
   const up = values[values.length - 1] >= values[0];
-  const last = points[points.length - 1];
   return (
     <svg
-      className={`lt-spark ${up ? "up" : "down"}`}
+      className={`lt-spark ${up ? "up" : "down"}${live ? " live" : ""}`}
       viewBox={`0 0 ${width} ${height}`}
       width={width}
       height={height}
       role="img"
       aria-label={label}
     >
-      <path d={`${d}L${x(last.at)},${height}L2,${height}Z`} className="area" />
-      <path d={d} className="line" />
-      <circle cx={x(last.at)} cy={y(last.value)} r="2.5" className="dot" />
+      <defs>
+        <clipPath id={`${id}-gain`}>
+          <rect x="0" y="0" width={width} height={base} />
+        </clipPath>
+        <clipPath id={`${id}-loss`}>
+          <rect x="0" y={base} width={width} height={height - base} />
+        </clipPath>
+        <linearGradient id={`${id}-gain-fill`} x1="0" y1="0" x2="0" y2={base} gradientUnits="userSpaceOnUse">
+          <stop offset="0" className="gain" stopOpacity="0.3" />
+          <stop offset="1" className="gain" stopOpacity="0.02" />
+        </linearGradient>
+        <linearGradient id={`${id}-loss-fill`} x1="0" y1={base} x2="0" y2={height} gradientUnits="userSpaceOnUse">
+          <stop offset="0" className="loss" stopOpacity="0.02" />
+          <stop offset="1" className="loss" stopOpacity="0.3" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#${id}-gain-fill)`} clipPath={`url(#${id}-gain)`} />
+      <path d={area} fill={`url(#${id}-loss-fill)`} clipPath={`url(#${id}-loss)`} />
+      <line className="base" x1={pad} x2={width - pad} y1={base} y2={base} />
+      <path d={line} className="line gain" clipPath={`url(#${id}-gain)`} />
+      <path d={line} className="line loss" clipPath={`url(#${id}-loss)`} />
+      {xy.slice(1, -1).map(([cx, cy], i) => (
+        <circle key={i} cx={cx} cy={cy} r="1.9" className={`trade ${cy <= base ? "gain" : "loss"}`} />
+      ))}
+      <circle cx={lx} cy={ly} r="5.5" className="halo" />
+      <circle cx={lx} cy={ly} r="2.75" className="dot" />
     </svg>
   );
 }
@@ -67,15 +130,17 @@ export function FluidSparkline({
   points,
   height = 38,
   label,
+  live = false,
 }: {
   points: Point[];
   height?: number;
   label: string;
+  live?: boolean;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>(120);
   return (
     <div ref={ref} className="lt-spark-fluid">
-      <Sparkline points={points} width={width} height={height} label={label} />
+      <Sparkline points={points} width={width} height={height} label={label} live={live} />
     </div>
   );
 }
