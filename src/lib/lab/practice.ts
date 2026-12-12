@@ -50,6 +50,17 @@ export function practiceQuote(signal: Signal): PreparedSignal {
   };
 }
 
+/**
+ * The practice position's exits start where Calm Rise's do: the stop 8% under
+ * entry, the trail starting at +15% and following 12% under the high, and a
+ * sale after 7 days at the latest. The person then drags them.
+ */
+export const PRACTICE_EXITS = { stop: -8, arm: 15, trailPct: 12, holdDays: 7 } as const;
+
+/** The practice fill's price: dollars in over tokens out. */
+export const practiceEntry = (prepared: PreparedSignal) =>
+  Number(prepared.quote.in_usd) / Number(prepared.quote.out_ui_amount);
+
 /** What a wallet would ask you to approve for this quote in live mode. */
 export function walletWouldShow(prepared: PreparedSignal, receive: { amount: string; symbol: string }) {
   return [

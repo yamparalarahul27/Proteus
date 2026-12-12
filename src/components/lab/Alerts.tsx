@@ -1,12 +1,11 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
-import { TelegramLogoIcon } from "@phosphor-icons/react/dist/csr/TelegramLogo";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { TELEGRAM_CHANNEL, TELEGRAM_URL, buyPost, latestBuy } from "@/lib/lab/alerts";
 import { useLab } from "./context";
-import { SidePanel } from "./ui";
-import { CopyMotion } from "./motion-icons";
+import { IconSwap, SidePanel } from "./ui";
+import { CheckIcon, CopyIcon, TelegramMark } from "./icons";
 
 /**
  * Setting up Telegram alerts for a strategy: join the Lab's channel, where
@@ -36,22 +35,23 @@ export function AlertsPanel({
     <SidePanel
       open={open}
       onClose={onClose}
-      icon={TelegramLogoIcon}
+      icon={TelegramMark}
       title="Telegram alerts"
       sub={book ? `Get ${book.name}’s trades the moment they happen.` : undefined}
       footer={
         <div className="lt-alert-foot">
           <a className="lt-button primary" href={TELEGRAM_URL} target="_blank" rel="noreferrer">
-            <TelegramLogoIcon size={17} weight="fill" aria-hidden /> Open @{TELEGRAM_CHANNEL}
+            <TelegramMark size={18} /> Open @{TELEGRAM_CHANNEL}
           </a>
           <button type="button" className="lt-button" onClick={copy}>
-            {copied ? <CheckIcon size={16} weight="bold" aria-hidden /> : <CopyMotion size={16} />}
+            <IconSwap show={copied ? "done" : "copy"} icons={{ copy: <CopyIcon size={16} />, done: <CheckIcon size={16} weight="bold" /> }} />
             {copied ? "Copied" : "Copy link"}
           </button>
         </div>
       }
     >
       <div className="lt-alert">
+        <Image className="lt-alert-art" src="/art/computer-send.png" width={640} height={535} sizes="200px" alt="" />
         <ol className="lt-alert-steps">
           <li>
             <span aria-hidden>1</span>

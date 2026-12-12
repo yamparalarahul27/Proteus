@@ -341,7 +341,7 @@ export function useLabData(config: LabConfig = labConfig()): LabData {
         const next = await loadLiveData(api, cache);
         if (!stopped) setData(next);
       } catch (error) {
-        console.warn("Long-Tail Lab backend request failed", error);
+        console.warn("Proteus backend request failed", error);
         if (!stopped) setData(failedLabData);
       } finally {
         running = false;

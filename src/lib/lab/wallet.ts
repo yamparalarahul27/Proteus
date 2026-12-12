@@ -317,6 +317,20 @@ export function createWalletApi(baseUrl: string, fetchImpl: typeof fetch = fetch
       }),
     skip: (token: string, signalId: string) =>
       call("POST", `/signals/${id(signalId)}/skip`, signalSchema, { token }),
+    /**
+     * B21 (03-Contracts §2.2): move an open alert position's stop and the
+     * price where its trail starts. Called only when NEXT_PUBLIC_LAB_USER_STOPS
+     * is "on", so a backend without the route is never asked.
+     */
+    setExits: (
+      token: string,
+      positionId: string,
+      body: { stop_move_pct: string; trail_trigger_pct: string | null },
+    ) =>
+      call("POST", `/me/positions/${id(positionId)}/exits`, positionSchema, {
+        token,
+        body,
+      }),
   };
 }
 export type WalletApi = ReturnType<typeof createWalletApi>;

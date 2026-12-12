@@ -21,7 +21,10 @@ test("the tour runs welcome, buy, sell, proof, begin, with the sell step marked 
   const badged = INTRO_STEPS.filter((s) => s.badge);
   assert.deepEqual(badged.map((s) => s.id), ["sell"]);
   for (const s of INTRO_STEPS) {
-    assert.ok(s.eyebrow && s.title, `${s.id} needs an eyebrow and a title`);
+    assert.ok(s.title, `${s.id} needs a title`);
+    // The welcome step is the title alone; every other step names its part.
+    if (s.id === "welcome") assert.equal(s.eyebrow, undefined);
+    else assert.ok(s.eyebrow, `${s.id} needs an eyebrow`);
     assert.ok(!s.title.endsWith("."), `${s.id} title is a heading, so no full stop`);
   }
 });

@@ -1,25 +1,7 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
-import { SwapIcon } from "@phosphor-icons/react/dist/csr/Swap";
-import { BellRingingIcon } from "@phosphor-icons/react/dist/csr/BellRinging";
-import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
-import { PenNibIcon } from "@phosphor-icons/react/dist/csr/PenNib";
-import { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
-import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
-import { ClockCountdownIcon } from "@phosphor-icons/react/dist/csr/ClockCountdown";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
-import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
-import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
-import { PlugsIcon } from "@phosphor-icons/react/dist/csr/Plugs";
-import { ArrowDownLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowDownLeft";
-import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
-import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
-import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
-import { HandTapIcon } from "@phosphor-icons/react/dist/csr/HandTap";
-import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
-import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { price, timestamp, usd } from "@/lib/lab/mock-data";
 import {
   WalletApiError,
@@ -33,25 +15,16 @@ import {
   type WalletPosition,
 } from "@/lib/lab/wallet";
 import { tokenImage } from "@/lib/lab/api";
+import { exitsBody, exitsChanged, moveOf, trailStart, USER_STOPS_LIVE, type Exits } from "@/lib/lab/exits";
+import { exitPlan } from "@/lib/lab/plan";
 import { quoteReceive } from "@/lib/lab/quote";
 import { useLab, useShell } from "./context";
 import { Practice } from "./Practice";
 import { QuoteFacts } from "./QuoteFacts";
-import {
-  Change,
-  EmptyState,
-  Num,
-  Page,
-  Panel,
-  SidePanel,
-  Tag,
-  TokenName,
-  duration,
-  useNow,
-  type Tone,
-} from "./ui";
+import { StopLadder } from "./StopLadder";
+import { Change, duration, EmptyState, IconSwap, Num, Page, Panel, SidePanel, Solana, Tag, TokenName, type Tone, useNow } from "./ui";
 import { useWallet } from "./wallet-context";
-import { RotateCwMotion, WalletMotion } from "./motion-icons";
+import { ArrowClockwiseIcon, ArrowDownLeftIcon, ArrowLeftIcon, ArrowUpRightIcon, BellRingingIcon, CheckCircleIcon, CheckIcon, CircleNotchIcon, ClockCountdownIcon, ClockCounterClockwiseIcon, CoinsIcon, HandTapIcon, KeyIcon, PenNibIcon, PlugsIcon, ShieldCheckIcon, SignInIcon, StrategyIcon, SwapIcon, WalletIcon, WarningCircleIcon, WarningIcon } from "./icons";
 
 const POLL_MS = 15_000;
 const ACTIVE = new Set<Signal["status"]>(["pending", "prepared"]);
@@ -142,16 +115,19 @@ export function Trade() {
     return (
       <Page title="Trade" sub="Turn a strategy’s signals into real swaps, signed by your own wallet.">
         <Panel className="lt-trade-intro">
-          <HowItWorks />
-          <div className="lt-trade-cta">
-            <button type="button" className="lt-button primary large" onClick={() => openWallet()}>
-              <WalletMotion size={20} /> Connect wallet
-            </button>
-            <ul className="lt-safety inline">
-              <li><KeyIcon size={16} aria-hidden /> Keys stay in your wallet</li>
-              <li><HandTapIcon size={16} aria-hidden /> You approve every trade</li>
-            </ul>
+          <div className="lt-trade-intro-main">
+            <HowItWorks />
+            <div className="lt-trade-cta">
+              <button type="button" className="lt-button primary large" onClick={() => openWallet()}>
+                <WalletIcon size={20} /> Connect wallet
+              </button>
+              <ul className="lt-safety inline">
+                <li><KeyIcon size={16} aria-hidden /> Keys stay in your wallet</li>
+                <li><HandTapIcon size={16} aria-hidden /> You approve every trade</li>
+              </ul>
+            </div>
           </div>
+          <Image className="lt-trade-art" src="/art/hand-coins.png" width={645} height={720} sizes="200px" alt="" />
         </Panel>
         <Practice />
         {!live && (
@@ -210,6 +186,7 @@ function Desk() {
   const { desk, refresh } = useDesk();
   const now = useNow();
   const [review, setReview] = useState<Signal | null>(null);
+  const [exitsOf, setExitsOf] = useState<WalletPosition | null>(null);
   const waiting = (desk.signals ?? []).filter((s) => ACTIVE.has(s.status) && (!now || Date.parse(s.expires_at) > now));
   const recent = (desk.signals ?? []).filter((s) => !waiting.includes(s)).slice(0, 12);
   const followed = new Set(w.following ?? []);
@@ -233,7 +210,7 @@ function Desk() {
       sub="Signals from the strategies you follow. Nothing trades until you sign."
       actions={
         <button type="button" className="lt-button" onClick={refresh}>
-          <RotateCwMotion size={16} /> Refresh
+          <ArrowClockwiseIcon size={16} /> Refresh
         </button>
       }
     >
@@ -337,7 +314,10 @@ function Desk() {
                       {p.status === "closed" ? (
                         <Tag>{p.exit_reason ?? "Closed"}</Tag>
                       ) : (
-                        <Tag tone="positive">Stop {price(Number(p.stop_price))}</Tag>
+                        <button type="button" className="lt-button small lt-exits-open" onClick={() => setExitsOf(p)}>
+                          <ShieldCheckIcon size={15} aria-hidden />
+                          Stop {price(Number(p.stop_price))}
+                        </button>
                       )}
                     </span>
                   </li>
@@ -395,6 +375,25 @@ function Desk() {
             onDone={refresh}
             onBack={() => {
               setReview(null);
+              refresh();
+            }}
+          />
+        )}
+      </SidePanel>
+
+      <SidePanel
+        open={!!exitsOf}
+        onClose={() => setExitsOf(null)}
+        icon={ShieldCheckIcon}
+        title={exitsOf ? `Exits · ${exitsOf.token.symbol}` : "Exits"}
+        sub={exitsOf ? bookName(exitsOf.book_id) : undefined}
+      >
+        {exitsOf && (
+          <PositionExits
+            key={exitsOf.id}
+            p={exitsOf}
+            onSaved={() => {
+              setExitsOf(null);
               refresh();
             }}
           />
@@ -551,7 +550,15 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
               : "The position is closed."}
           </EmptyState>
         ) : (
-          <EmptyState icon={CircleNotchIcon} tone="warning" title="Sent, waiting for Solana">
+          <EmptyState
+            icon={CircleNotchIcon}
+            tone="warning"
+            title={
+              <>
+                Sent, waiting for <Solana />
+              </>
+            }
+          >
             Your swap was submitted. It shows as filled once the network confirms it. You can close this panel.
           </EmptyState>
         )
@@ -562,7 +569,7 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
           <p className="lt-callout warning">
             <WarningIcon size={18} aria-hidden />
             <span>
-              This is a real swap on Solana mainnet, routed by Jupiter, from your own wallet. Check the
+              This is a real swap on <Solana /> mainnet, routed by Jupiter, from your own wallet. Check the
               amounts your wallet shows before you approve.
             </span>
           </p>
@@ -589,7 +596,10 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
                 onClick={quote}
                 disabled={stage.name === "quoting" || busy || expired}
               >
-                {stage.name === "quoting" ? <CircleNotchIcon size={18} className="lt-spin" aria-hidden /> : <SwapIcon size={18} aria-hidden />}
+                <IconSwap
+                  show={stage.name === "quoting" ? "wait" : "go"}
+                  icons={{ go: <SwapIcon size={18} />, wait: <CircleNotchIcon size={18} className="lt-spin" /> }}
+                />
                 {stage.name === "quoting" ? "Getting a quote…" : "Get Jupiter quote"}
               </button>
             ) : (
@@ -600,11 +610,10 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
                   onClick={() => sign(prepared)}
                   disabled={busy || expired || !receive?.ok}
                 >
-                  {stage.name === "signing" || stage.name === "sending" ? (
-                    <CircleNotchIcon size={18} className="lt-spin" aria-hidden />
-                  ) : (
-                    <PenNibIcon size={18} aria-hidden />
-                  )}
+                  <IconSwap
+                    show={stage.name === "signing" || stage.name === "sending" ? "wait" : "go"}
+                    icons={{ go: <PenNibIcon size={18} />, wait: <CircleNotchIcon size={18} className="lt-spin" /> }}
+                  />
                   {stage.name === "signing"
                     ? "Approve in your wallet…"
                     : stage.name === "sending"
@@ -612,7 +621,7 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
                       : "Sign and send"}
                 </button>
                 <button type="button" className="lt-button" onClick={quote} disabled={busy}>
-                  <RotateCwMotion size={16} /> New quote
+                  <ArrowClockwiseIcon size={16} /> New quote
                 </button>
               </>
             )}
@@ -626,6 +635,81 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
             </button>
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A real position's exits on the price ladder. The stop and the trail start
+ * drag once B21 is deployed and NEXT_PUBLIC_LAB_USER_STOPS is "on"; until then
+ * they're shown as stored.
+ */
+function PositionExits({ p, onSaved }: { p: WalletPosition; onSaved: () => void }) {
+  const w = useWallet();
+  const { books } = useLab();
+  const book = books.find((b) => b.id === p.book_id);
+  const plan = book ? exitPlan(book) : null;
+  const entry = Number(p.entry_price);
+  const set: Exits = {
+    stop: moveOf(entry, Number(p.stop_price)),
+    arm: trailStart(p.trail_trigger_pct, p.trail_armed, plan?.armPct ?? null),
+  };
+  const [exits, setExits] = useState<Exits>(set);
+  const [state, setState] = useState<{ saving: boolean; error: string | null }>({ saving: false, error: null });
+  const changed = exitsChanged(exits, set);
+
+  async function save() {
+    if (!w.api || !w.session) return;
+    setState({ saving: true, error: null });
+    try {
+      await w.api.setExits(w.session.token, p.id, exitsBody(exits, set));
+      onSaved();
+    } catch (e) {
+      if (e instanceof WalletApiError && e.status === 401) w.expireSession();
+      setState({ saving: false, error: walletErrorText(e) });
+    }
+  }
+
+  return (
+    <div className="lt-detail">
+      <StopLadder
+        symbol={p.token.symbol}
+        entry={entry}
+        cost={Number(p.entry_cost_usd)}
+        now={Number(p.last_price)}
+        high={Number(p.high_price)}
+        exits={exits}
+        trailPct={plan?.trailPct ?? null}
+        trailStop={p.trail_armed && p.trail_price ? Number(p.trail_price) : null}
+        onChange={USER_STOPS_LIVE ? setExits : undefined}
+      />
+      {USER_STOPS_LIVE ? (
+        <>
+          {state.error && (
+            <p className="lt-callout negative" role="alert">
+              <WarningCircleIcon size={18} aria-hidden />
+              <span>{state.error}</span>
+            </p>
+          )}
+          <div className="lt-review-actions">
+            <button type="button" className="lt-button primary" onClick={save} disabled={!changed || state.saving}>
+              <IconSwap show={state.saving ? "busy" : "idle"} icons={{ idle: <CheckIcon size={16} aria-hidden />, busy: <CircleNotchIcon size={16} className="lt-spin" aria-hidden /> }} />
+              {state.saving ? "Saving…" : "Save exits"}
+            </button>
+            <button type="button" className="lt-button" onClick={() => setExits(set)} disabled={!changed || state.saving}>
+              Reset
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="lt-callout">
+          <ShieldCheckIcon size={17} aria-hidden />
+          <span>
+            The strategy set these exits when the position opened, and they stand. Moving them on a
+            real position isn’t available yet. Try it with a practice signal.
+          </span>
+        </p>
       )}
     </div>
   );

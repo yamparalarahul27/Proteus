@@ -1,19 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { ReceiptIcon } from "@phosphor-icons/react/dist/csr/Receipt";
-import { TrafficSignalIcon } from "@phosphor-icons/react/dist/csr/TrafficSignal";
-import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
-import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
-import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
-import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
-import { CompassIcon } from "@phosphor-icons/react/dist/csr/Compass";
-import { PowerIcon } from "@phosphor-icons/react/dist/csr/Power";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
-import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
-import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
-import { MinusCircleIcon } from "@phosphor-icons/react/dist/csr/MinusCircle";
 import { usd } from "@/lib/lab/mock-data";
 import { costBridge, impactCost } from "@/lib/lab/plan";
 import { proofDay, proofSummary, shortHash } from "@/lib/lab/proofs";
@@ -24,8 +11,8 @@ import { PositionRow } from "./Positions";
 import { ProofStreak, useProofs } from "./Proofs";
 import { CheckDots } from "./Screener";
 import { WatchCard } from "./Watch";
-import { Change, CopyButton, EmptyState, Num, Page, Panel, Tag, TokenMark, useHydrated, useStored } from "./ui";
-import { ArrowRightMotion, ArrowUpRightMotion } from "./motion-icons";
+import { Change, CopyButton, EmptyState, Num, Page, Panel, Solana, Tag, TokenMark, useHydrated, useStored } from "./ui";
+import { ArrowRightIcon, ArrowUpRightIcon, CheckCircleIcon, CoinsIcon, CalendarBlankIcon, CompassIcon, MinusCircleIcon, PowerIcon, ReceiptIcon, SealCheckIcon, ShieldCheckIcon, StrategyIcon, TrafficSignalIcon, XCircleIcon, XIcon } from "./icons";
 
 const utcRange = (start: string, end: string) => {
   const f = (at: string) =>
@@ -264,7 +251,7 @@ export function Overview() {
           icon={StrategyIcon}
           action={
             <Link className="lt-text-link" href="/books">
-              Compare <ArrowRightMotion size={14} />
+              Compare <ArrowRightIcon size={14} />
             </Link>
           }
         >
@@ -301,7 +288,7 @@ export function Overview() {
           icon={ShieldCheckIcon}
           action={
             <Link className="lt-text-link" href="/screener">
-              Screener <ArrowRightMotion size={14} />
+              Screener <ArrowRightIcon size={14} />
             </Link>
           }
         >
@@ -312,7 +299,7 @@ export function Overview() {
             </div>
             <Meter value={passed.length} max={Math.max(tokens.length, 1)} tone="positive" label="Share of tokens that passed" />
           </div>
-          <ul className="lt-screen-list">
+          <ul className="lt-screen-list" data-kubai-still>
             {tokens.slice(0, 5).map((t) => (
               <li key={t.mint}>
                 <Link href={`/screener?token=${encodeURIComponent(t.mint)}`}>
@@ -333,12 +320,12 @@ export function Overview() {
           icon={CoinsIcon}
           action={
             <Link className="lt-text-link" href="/positions">
-              All positions <ArrowRightMotion size={14} />
+              All positions <ArrowRightIcon size={14} />
             </Link>
           }
         >
           {open.length ? (
-            <ul className="lt-rows">
+            <ul className="lt-rows" data-kubai-still>
               {open.slice(0, 5).map((p) => (
                 <PositionRow key={p.id} p={p} href={`/positions?position=${p.id}`} />
               ))}
@@ -353,11 +340,15 @@ export function Overview() {
         </Panel>
 
         <Panel
-          title="Sealed on Solana"
+          title={
+            <>
+              Sealed on <Solana />
+            </>
+          }
           icon={SealCheckIcon}
           action={
             <Link className="lt-text-link" href="/proofs">
-              Verify <ArrowRightMotion size={14} />
+              Verify <ArrowRightIcon size={14} />
             </Link>
           }
         >
@@ -368,9 +359,15 @@ export function Overview() {
                   <Num className="xl">{source.proofs.length}</Num>
                   <span>
                     {source.proofs.length === 1 ? "day" : "days"} of trades hashed
-                    {proofs.open
-                      ? `, ${proofs.posted} posted on Solana, ${proofs.open} waiting`
-                      : ", all posted on Solana"}
+                    {proofs.open ? (
+                      <>
+                        , {proofs.posted} posted on <Solana />, {proofs.open} waiting
+                      </>
+                    ) : (
+                      <>
+                        , all posted on <Solana />
+                      </>
+                    )}
                   </span>
                 </div>
               </div>
@@ -382,14 +379,14 @@ export function Overview() {
                   <CopyButton value={source.proofs[0].sha256} label="day's hash" />
                   {source.proofs[0].explorer_url && (
                     <a href={source.proofs[0].explorer_url} target="_blank" rel="noreferrer" aria-label="View on Solscan">
-                      <ArrowUpRightMotion size={14} />
+                      <ArrowUpRightIcon size={14} />
                     </a>
                   )}
                 </p>
               )}
             </>
           ) : (
-            <EmptyState icon={HourglassIcon} title={source.status === "loading" ? "Loading proofs…" : "No sealed day yet"}>
+            <EmptyState icon={CalendarBlankIcon} title={source.status === "loading" ? "Loading proofs…" : "No sealed day yet"}>
               {source.status === "error"
                 ? "Proofs did not load. Open Proofs to retry."
                 : "The first hash is posted at 00:05 UTC after a full day of trading."}

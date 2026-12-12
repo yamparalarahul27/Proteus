@@ -1,17 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
-import { PenNibIcon } from "@phosphor-icons/react/dist/csr/PenNib";
-import { SwapIcon } from "@phosphor-icons/react/dist/csr/Swap";
-import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
-import { ClockCountdownIcon } from "@phosphor-icons/react/dist/csr/ClockCountdown";
-import { GraduationCapIcon } from "@phosphor-icons/react/dist/csr/GraduationCap";
-import { practiceQuote, practiceSignal, walletWouldShow } from "@/lib/lab/practice";
+import { useMemo, useState, type ReactNode } from "react";
+import type { Exits } from "@/lib/lab/exits";
+import { PRACTICE_EXITS, practiceEntry, practiceQuote, practiceSignal, walletWouldShow } from "@/lib/lab/practice";
 import { quoteReceive } from "@/lib/lab/quote";
 import { QuoteFacts } from "./QuoteFacts";
-import { EmptyState, Panel, Tag, TokenName, useNow } from "./ui";
+import { StopLadder } from "./StopLadder";
+import { EmptyState, IconSwap, Panel, Tag, TokenName, useNow } from "./ui";
+import { ArrowCounterClockwiseIcon, CheckCircleIcon, CheckIcon, ClockCountdownIcon, GraduationCapIcon, PenNibIcon, SwapIcon } from "./icons";
 
 /**
  * A practice signal for anyone without a wallet: the same review a live
@@ -31,7 +27,8 @@ export function Practice() {
           <strong>Try a decision without a wallet</strong>
           <span>
             Review a practice signal the way you would a real one: the quote, the amount in the
-            token’s own units, the impact and the deadline. Then approve or skip it. Nothing is sent.
+            token’s own units, the impact and the deadline. Approve it, then drag its stop loss and
+            trailing stop to see what each would mean in dollars. Nothing is sent.
           </span>
         </div>
         <button type="button" className="lt-button" onClick={() => setStartedAt(Date.now())}>
@@ -52,6 +49,7 @@ const STEPS: { stage: Stage; label: string }[] = [
   { stage: "signal", label: "Signal" },
   { stage: "quote", label: "Quote" },
   { stage: "approved", label: "Decide" },
+  { stage: "approved", label: "Exits" },
 ];
 
 function PracticeReview({ startedAt, onRestart, onClose }: { startedAt: number; onRestart: () => void; onClose: () => void }) {
@@ -62,8 +60,10 @@ function PracticeReview({ startedAt, onRestart, onClose }: { startedAt: number; 
   const receive = prepared ? quoteReceive(signal, prepared) : null;
   const expiresAt = Date.parse(signal.expires_at);
   const expired = now > 0 && expiresAt <= now;
-  const decided = stage === "approved" || stage === "skipped";
-  const current = decided ? 2 : stage === "quote" ? 1 : 0;
+  // Approved moves on to setting exits; skipped ends at the decision.
+  const steps = stage === "skipped" ? STEPS.slice(0, 3) : STEPS;
+  const current = stage === "approved" ? 3 : stage === "skipped" ? 2 : stage === "quote" ? 1 : 0;
+  const done = (i: number) => i < current || stage === "skipped";
 
   const restart = (
     <button type="button" className="lt-button" onClick={onRestart}>
@@ -82,9 +82,11 @@ function PracticeReview({ startedAt, onRestart, onClose }: { startedAt: number; 
       </div>
 
       <ol className="lt-follow-steps" aria-label="Practice steps">
-        {STEPS.map((s, i) => (
-          <li key={s.stage} className={decided || i < current ? "done" : i === current ? "current" : ""} aria-current={!decided && i === current ? "step" : undefined}>
-            <i aria-hidden>{decided || i < current ? <CheckIcon size={12} weight="bold" /> : i + 1}</i>
+        {steps.map((s, i) => (
+          <li key={s.label} className={done(i) ? "done" : i === current ? "current" : ""} aria-current={!done(i) && i === current ? "step" : undefined}>
+            <i aria-hidden>
+              <IconSwap show={done(i) ? "done" : "step"} icons={{ step: i + 1, done: <CheckIcon size={12} weight="bold" /> }} />
+            </i>
             {s.label}
           </li>
         ))}
@@ -95,11 +97,8 @@ function PracticeReview({ startedAt, onRestart, onClose }: { startedAt: number; 
         <Tag tone="positive">Buy</Tag>
       </div>
 
-      {stage === "approved" ? (
-        <EmptyState icon={PenNibIcon} tone="positive" title="Here your wallet would open" action={restart}>
-          In live mode, Sign and send opens your wallet with this exact swap. Nothing moves until you
-          approve it there, and the Lab can’t sign for you. In this practice nothing was sent.
-        </EmptyState>
+      {stage === "approved" && prepared ? (
+        <PracticeExits symbol={signal.token.symbol} entry={practiceEntry(prepared)} cost={Number(prepared.quote.in_usd)} restart={restart} />
       ) : stage === "skipped" ? (
         <EmptyState icon={CheckCircleIcon} title="Skipped" action={restart}>
           In live mode this records the signal as skipped in your history. Nothing is signed, and the
@@ -142,6 +141,33 @@ function PracticeReview({ startedAt, onRestart, onClose }: { startedAt: number; 
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** After approving: the practice position, with exits to drag. */
+function PracticeExits({ symbol, entry, cost, restart }: { symbol: string; entry: number; cost: number; restart: ReactNode }) {
+  const [exits, setExits] = useState<Exits>({ stop: PRACTICE_EXITS.stop, arm: PRACTICE_EXITS.arm });
+  return (
+    <div className="lt-practice-exits">
+      <p className="lt-callout positive">
+        <PenNibIcon size={17} aria-hidden />
+        <span>
+          In live mode your wallet would open here with this exact swap. Nothing was sent. Now set
+          where this practice position sells: drag the red and green lines, or use the arrow keys.
+        </span>
+      </p>
+      <StopLadder
+        symbol={symbol}
+        entry={entry}
+        cost={cost}
+        now={entry}
+        exits={exits}
+        trailPct={PRACTICE_EXITS.trailPct}
+        holdDays={PRACTICE_EXITS.holdDays}
+        onChange={setExits}
+      />
+      <div className="lt-review-actions">{restart}</div>
     </div>
   );
 }

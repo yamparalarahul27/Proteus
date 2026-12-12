@@ -516,7 +516,18 @@ export const signedUsd = (n: number) =>
   `${n >= 0 ? "+" : "−"}${usd(Math.abs(n))}`;
 export const pct = (n: number) =>
   `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}%`;
-export const price = (n: number) => usd(n, n < 0.1 ? 5 : 4);
+/**
+ * Token prices: four decimals, five under 10¢, and four significant digits
+ * under 0.1¢, where most trending Solana tokens trade ($0.00001204, not $0.00001).
+ */
+const TINY_PRICE = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumSignificantDigits: 2,
+  maximumSignificantDigits: 4,
+});
+export const price = (n: number) =>
+  n !== 0 && Math.abs(n) < 0.001 ? TINY_PRICE.format(n) : usd(n, n < 0.1 ? 5 : 4);
 export const compact = (n: number) =>
   `$${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n)}`;
 export const timestamp = (at: string) =>

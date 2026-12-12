@@ -4,31 +4,40 @@ import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { FlaskIcon } from "@phosphor-icons/react/dist/csr/Flask";
-import { BroadcastIcon } from "@phosphor-icons/react/dist/csr/Broadcast";
-import { WifiSlashIcon } from "@phosphor-icons/react/dist/csr/WifiSlash";
-import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { labConfig, statusLine, useLabData } from "@/lib/lab/source";
 import { LabDataContext, ShellContext, type FollowIntent } from "./context";
 import { INTRO_KEY } from "@/lib/lab/intro";
 import { AlertsPanel } from "./Alerts";
 import { GuidePanel } from "./Guide";
 import { Intro, type IntroChoice } from "./Intro";
-import { EmptyState, useHydrated, useStored, writeStore, type Icon } from "./ui";
+import { EmptyState, type Icon, IconSwap, useHydrated, useStored, writeStore } from "./ui";
 import { TriangleMark } from "./TriangleLoader";
 import { WalletButton, WalletPanel } from "./Wallet";
 import { WalletProvider } from "./wallet-context";
-import { ArrowLeftRightMotion, ArrowUpRightMotion, BadgeVerifiedMotion, CoinsMotion, CompassMotion, GaugeMotion, ShieldCheckMotion, TargetMotion } from "./motion-icons";
+import {
+  ArrowUpRightIcon,
+  BroadcastIcon,
+  CircleNotchIcon,
+  CoinsIcon,
+  CompassIcon,
+  FlaskIcon,
+  HouseIcon,
+  SealCheckIcon,
+  ShieldCheckIcon,
+  StrategyIcon,
+  SwapIcon,
+  WifiSlashIcon,
+  XIcon,
+} from "./icons";
 import "./lab.css";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: GaugeMotion },
-  { href: "/books", label: "Strategies", icon: TargetMotion },
-  { href: "/positions", label: "Positions", icon: CoinsMotion },
-  { href: "/screener", label: "Screener", icon: ShieldCheckMotion },
-  { href: "/proofs", label: "Proofs", icon: BadgeVerifiedMotion },
-  { href: "/trade", label: "Trade", icon: ArrowLeftRightMotion },
+  { href: "/", label: "Overview", icon: HouseIcon },
+  { href: "/books", label: "Strategies", icon: StrategyIcon },
+  { href: "/positions", label: "Positions", icon: CoinsIcon },
+  { href: "/screener", label: "Screener", icon: ShieldCheckIcon },
+  { href: "/proofs", label: "Proofs", icon: SealCheckIcon },
+  { href: "/trade", label: "Trade", icon: SwapIcon },
 ];
 const isActive = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -43,10 +52,15 @@ const utcClock = (at: string) =>
 /** A dock icon that traces the triangle while its page is on the way. */
 function DockIcon({ icon: NavIcon, active }: { icon: Icon; active: boolean }) {
   const { pending } = useLinkStatus();
-  return pending ? (
-    <TriangleMark size={20} line={1.6} className="lt-dock-tri" />
-  ) : (
-    <NavIcon size={20} weight={active ? "fill" : "regular"} aria-hidden />
+  return (
+    <IconSwap
+      show={pending ? "wait" : active ? "on" : "off"}
+      icons={{
+        off: <NavIcon size={20} />,
+        on: <NavIcon size={20} weight="fill" />,
+        wait: <TriangleMark size={20} line={1.6} className="lt-dock-tri" />,
+      }}
+    />
   );
 }
 
@@ -124,18 +138,18 @@ export function LabShell({ children }: { children: ReactNode }) {
     <LabDataContext.Provider value={data}>
       <WalletProvider apiUrl={apiUrl}>
         <ShellContext.Provider value={actions}>
-          <div className="lt" inert={introOpen}>
+          <div className={`lt${noticeShown ? " has-notice" : ""}`} inert={introOpen}>
             <a className="lt-skip" href="#lt-main">
               Skip to content
             </a>
 
             <div className="lt-body">
-              {/* DeFi Triangle's frost gradient behind the bar and the page title. Its height follows the title (see Page). */}
+              {/* The purple band behind the bar and the page title. Its height follows the title (see Page). */}
               <div className="lt-band" aria-hidden />
               <header className="lt-top" ref={top}>
-                <Link className="lt-brand lt-top-brand" href="/" aria-label="Long-Tail Lab overview">
+                <Link className="lt-brand lt-top-brand" href="/" aria-label="Proteus overview">
                   <Image src="/brand/tokenedge.svg" width={24} height={24} alt="" />
-                  <span>Long-Tail Lab</span>
+                  <span>Proteus</span>
                 </Link>
                 <span className="lt-top-space" />
                 <button
@@ -145,7 +159,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                   title="Guide"
                   onClick={() => actions.openGuide()}
                 >
-                  <CompassMotion size={18} />
+                  <CompassIcon size={18} />
                   <span>Guide</span>
                 </button>
                 <WalletButton onOpen={() => actions.openWallet()} />
@@ -170,45 +184,6 @@ export function LabShell({ children }: { children: ReactNode }) {
                   </button>
                 </div>
               )}
-              {noticeShown && (
-                <div className={`lt-banner ${banner === "sample" ? "warning" : "brand"}`}>
-                  {banner === "sample" ? (
-                    <FlaskIcon size={18} aria-hidden />
-                  ) : (
-                    <BroadcastIcon size={18} aria-hidden />
-                  )}
-                  <p>
-                    {banner === "sample" ? (
-                      <>
-                        <strong>Sample data.</strong> Fictional tokens and simulated
-                        fills, so you can explore before the backend is connected.
-                      </>
-                    ) : (
-                      <>
-                        <strong>Live market data, paper fills.</strong> Strategies trade
-                        on paper. Real swaps happen only when you approve them in your
-                        wallet.
-                      </>
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    className="lt-text-button"
-                    onClick={() => actions.openGuide()}
-                  >
-                    How it works
-                  </button>
-                  <button
-                    type="button"
-                    className="lt-icon-button"
-                    onClick={() => setBannerClosed("closed")}
-                    aria-label="Dismiss"
-                  >
-                    <XIcon size={16} aria-hidden />
-                  </button>
-                </div>
-              )}
-
               <main id="lt-main" className="lt-main" tabIndex={-1}>
                 {data.status === "loading" ? (
                   <Skeleton />
@@ -227,7 +202,7 @@ export function LabShell({ children }: { children: ReactNode }) {
               </main>
               <footer className="lt-foot">
                 <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
-                  Data by CoinGecko API <ArrowUpRightMotion size={13} />
+                  Data by CoinGecko API <ArrowUpRightIcon size={13} />
                 </a>
                 <span>Swaps quoted by Jupiter</span>
                 <span>Paper results are simulated, not a performance claim</span>
@@ -269,15 +244,61 @@ export function LabShell({ children }: { children: ReactNode }) {
                 onClick={() => actions.openGuide()}
               >
                 <span className="lt-dock-tile">
-                  {data.status === "loading" ? (
-                    <CircleNotchIcon size={14} className="lt-spin" aria-hidden />
-                  ) : (
-                    <i className="lt-status-dot" aria-hidden />
-                  )}
+                  <IconSwap
+                    show={data.status === "loading" ? "wait" : "dot"}
+                    icons={{ wait: <CircleNotchIcon size={14} className="lt-spin" />, dot: <i className="lt-status-dot" /> }}
+                  />
                 </span>
                 <span className="lt-dock-label">{status.label}</span>
               </button>
             </nav>
+
+            {/* Where the data comes from, in words: a strip along the bottom edge,
+                under the dock, until it's dismissed. Phones get the short line. */}
+            {noticeShown && (
+              <div className={`lt-banner lt-notice ${banner === "sample" ? "warning" : "brand"}`}>
+                {banner === "sample" ? (
+                  <FlaskIcon size={16} aria-hidden />
+                ) : (
+                  <BroadcastIcon size={16} aria-hidden />
+                )}
+                <p>
+                  {banner === "sample" ? (
+                    <>
+                      <strong>Sample data.</strong>{" "}
+                      <span className="lt-notice-full">
+                        Fictional tokens and simulated fills, so you can explore before the
+                        backend is connected.
+                      </span>
+                      <span className="lt-notice-short">Fictional fills.</span>
+                    </>
+                  ) : (
+                    <>
+                      <strong>Live market data, paper fills.</strong>{" "}
+                      <span className="lt-notice-full">
+                        Strategies trade on paper. Real swaps happen only when you approve
+                        them in your wallet.
+                      </span>
+                    </>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  className="lt-text-button"
+                  onClick={() => actions.openGuide()}
+                >
+                  How it works
+                </button>
+                <button
+                  type="button"
+                  className="lt-icon-button"
+                  onClick={() => setBannerClosed("closed")}
+                  aria-label="Dismiss"
+                >
+                  <XIcon size={16} aria-hidden />
+                </button>
+              </div>
+            )}
           </div>
           <GuidePanel
             open={guide.open}

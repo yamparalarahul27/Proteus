@@ -34,14 +34,14 @@ async function getJson<T>(
     response = await fetch(url, { signal, headers: { accept: "application/json" } });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new Error("Could not reach the Long-Tail Lab API.");
+    throw new Error("Could not reach the Proteus API.");
   }
   if (!response.ok) {
-    throw new Error(`The Long-Tail Lab API answered HTTP ${response.status}.`);
+    throw new Error(`The Proteus API answered HTTP ${response.status}.`);
   }
   const parsed = schema.safeParse(await response.json().catch(() => undefined));
   if (!parsed.success) {
-    throw new Error("The Long-Tail Lab API returned data in an unexpected shape.");
+    throw new Error("The Proteus API returned data in an unexpected shape.");
   }
   return parsed.data;
 }

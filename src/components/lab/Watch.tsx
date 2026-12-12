@@ -2,15 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
-import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
-import { TelegramLogoIcon } from "@phosphor-icons/react/dist/csr/TelegramLogo";
-import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
-import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import type { StopScorecard } from "@lab-contract/schemas";
 import type { Book, BookId } from "@/lib/lab/mock-data";
 import { createLabApi } from "@/lib/lab/api";
@@ -31,8 +22,21 @@ import {
 import { exitChips } from "@/lib/lab/alerts";
 import { useLab, useShell } from "./context";
 import { CurveArea } from "./charts";
-import { Change, Num, Tag, duration, useHydrated, useNow, useStored, type Tone } from "./ui";
-import { ArrowRightMotion, EyeMotion, RotateCwMotion } from "./motion-icons";
+import { Change, duration, IconSwap, Num, Tag, type Tone, useHydrated, useNow, useStored } from "./ui";
+import {
+  ArrowClockwiseIcon,
+  ArrowRightIcon,
+  BellIcon,
+  BellRingingIcon,
+  BellSlashIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  CheckIcon,
+  TelegramLogoIcon,
+  TelegramMark,
+  WarningCircleIcon,
+  XIcon,
+} from "./icons";
 
 const apiUrl = labConfig().apiUrl;
 
@@ -112,7 +116,7 @@ export function WatchButton({
         setBusy(false);
       }}
     >
-      {on ? <CheckIcon size={15} weight="bold" aria-hidden /> : <EyeMotion size={15} />}
+      <IconSwap show={on ? "on" : "off"} icons={{ off: <BellIcon size={15} />, on: <BellRingingIcon size={15} weight="fill" /> }} />
       {!iconOnly && (on ? "Watching" : compact ? "Watch" : "Watch on this device")}
     </button>
   );
@@ -184,7 +188,7 @@ export function WatchCard() {
     <section className={`lt-watch ${diff?.changed ? "changed" : ""}`} aria-label={`Watching ${book.name}`}>
       <header className="lt-watch-head">
         <span className="lt-watch-icon">
-          <EyeIcon size={20} weight="duotone" aria-hidden />
+          <BellRingingIcon size={20} weight="duotone" aria-hidden />
         </span>
         <div>
           <small>Watching on this device{mode === "sample" ? " · sample data" : ""}</small>
@@ -207,7 +211,7 @@ export function WatchCard() {
             Couldn’t check {book.name} just now. What you saw at {utc(seenAt)} UTC is kept.
           </span>
           <button type="button" className="lt-button small" onClick={() => setAttempt((n) => n + 1)}>
-            <RotateCwMotion size={14} /> Try again
+            <ArrowClockwiseIcon size={14} /> Try again
           </button>
         </p>
       )}
@@ -229,10 +233,10 @@ export function WatchCard() {
 
       <footer className="lt-watch-actions">
         <Link className="lt-button small" href={href}>
-          Open stop outcomes <ArrowRightMotion size={14} />
+          Open stop outcomes <ArrowRightIcon size={14} />
         </Link>
         <button type="button" className="lt-button small" onClick={() => openAlerts(book.id)}>
-          <TelegramLogoIcon size={15} weight="fill" aria-hidden /> Telegram alerts
+          <TelegramMark size={16} /> Telegram alerts
         </button>
         {current.state === "ready" && watch.seen && diff && (diff.changed || diff.ranAt) && (
           <button type="button" className="lt-button small primary" onClick={() => save(markSeen(watch, current.snapshot))}>
@@ -284,7 +288,7 @@ function WatchChanges({
   if (!diff.changed)
     return (
       <p className="lt-watch-note quiet">
-        <EyeSlashIcon size={17} aria-hidden />
+        <BellSlashIcon size={17} aria-hidden />
         <span>
           {diff.quiet
             ? `Quiet run at ${utc(diff.ranAt!)} UTC: no new stops or exits.`
@@ -317,7 +321,7 @@ function WatchChanges({
         ))}
       </ul>
       {diff.cases.length > 0 && (
-        <ul className="lt-watch-cases">
+        <ul className="lt-watch-cases" data-kubai-still>
           {diff.cases.slice(0, 4).map((c) => (
             <li key={c.positionId}>
               <Link href={`/books/${bookId}?case=${encodeURIComponent(c.positionId)}#stops`}>
@@ -414,7 +418,7 @@ function StrategyCards({ books }: { books: Book[] }) {
                 <WatchButton book={b} iconOnly />
                 <button
                   type="button"
-                  className="lt-button small icon primary"
+                  className="lt-button small icon telegram"
                   aria-label={`Telegram alerts for ${b.name}`}
                   title="Telegram alerts"
                   onClick={() => openAlerts(b.id)}

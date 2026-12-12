@@ -10,18 +10,6 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from "react";
-import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
-import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
-import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
-import { DoorOpenIcon } from "@phosphor-icons/react/dist/csr/DoorOpen";
-import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
-import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
-import { SignatureIcon } from "@phosphor-icons/react/dist/csr/Signature";
-import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
-import { TrafficSignalIcon } from "@phosphor-icons/react/dist/csr/TrafficSignal";
-import { UserCircleIcon } from "@phosphor-icons/react/dist/csr/UserCircle";
 import { wrapTab } from "@/lib/lab/focus";
 import {
   BACKDROP_COINS,
@@ -38,8 +26,8 @@ import { SCREEN_CHECKS } from "@/lib/lab/plan";
 import { Waterfall } from "./charts";
 import { useLab } from "./context";
 import { CHECK_ICONS } from "./Screener";
-import { FallbackMark, type Icon } from "./ui";
-import { WalletMotion } from "./motion-icons";
+import { CornerMosaic, FallbackMark, RichText, Solana, type Icon } from "./ui";
+import { ArrowCounterClockwiseIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CoinsIcon, SealCheckIcon, ShieldCheckIcon, SignatureIcon, StrategyIcon, TrafficSignalIcon, UserCircleIcon, WalletIcon } from "./icons";
 
 export type IntroChoice = "explore" | "wallet";
 
@@ -122,7 +110,7 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
         <header className="lt-intro-top">
           <span className="lt-intro-brand">
             <Image src="/brand/tokenedge.svg" width={22} height={22} alt="" />
-            Long-Tail Lab
+            Proteus
           </span>
           {step < last && (
             <button type="button" className="lt-intro-skip" onClick={() => onDone("explore")}>
@@ -133,14 +121,20 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
 
         <div className="lt-intro-body" key={current.id}>
           <div className="lt-intro-copy">
-            <p className="lt-intro-eyebrow">
-              {current.eyebrow}
-              {current.badge && <span className="lt-intro-badge">{current.badge}</span>}
-            </p>
+            {current.eyebrow && (
+              <p className="lt-intro-eyebrow">
+                {current.eyebrow}
+                {current.badge && <span className="lt-intro-badge">{current.badge}</span>}
+              </p>
+            )}
             <h2 id="lt-intro-title" ref={titleRef} tabIndex={-1}>
-              {current.title}
+              <RichText text={current.title} />
             </h2>
-            <p className="lt-intro-text">{current.id === "begin" ? begin.text : current.text}</p>
+            {(current.id === "begin" ? begin.text : current.text) && (
+              <p className="lt-intro-text">
+                <RichText text={current.id === "begin" ? begin.text : current.text} />
+              </p>
+            )}
             {current.where && (
               <p className="lt-intro-where">
                 <span>In the app</span>
@@ -198,10 +192,16 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
               </button>
             )}
           </div>
+          {/* On phones Skip tour sits here, under the way forward, instead of in the header. */}
+          {step < last && (
+            <button type="button" className="lt-intro-skip foot" onClick={() => onDone("explore")}>
+              Skip tour
+            </button>
+          )}
           {step === last && (
             <div className="lt-intro-choices">
               <button type="button" className="lt-button large" onClick={() => onDone("wallet")}>
-                <WalletMotion size={17} /> {begin.wallet}
+                <WalletIcon size={17} /> {begin.wallet}
               </button>
               <button type="button" className="lt-button primary large" onClick={() => onDone("explore")}>
                 {begin.explore} <CaretRightIcon size={16} weight="bold" aria-hidden />
@@ -293,10 +293,11 @@ function StepVisual({
   }
 }
 
+/** Each card's illustration, from the team's set: a checklist, a hand pointing the way out, a balance. */
 const DECK = [
-  { step: 1, tone: "buy", icon: ShieldCheckIcon, title: "When to buy", text: "Six safety checks" },
-  { step: 2, tone: "sell", icon: DoorOpenIcon, title: "When to sell", text: "Exit set before buying" },
-  { step: 3, tone: "proof", icon: SealCheckIcon, title: "The proof", text: "Results after costs" },
+  { step: 1, tone: "buy", art: { src: "/art/checklist.png", width: 535, height: 640 }, title: "When to buy", text: "Six safety checks" },
+  { step: 2, tone: "sell", art: { src: "/art/pointing-hand.png", width: 640, height: 421 }, title: "When to sell", text: "Exit set before buying" },
+  { step: 3, tone: "proof", art: { src: "/art/seesaw.svg", width: 183, height: 126 }, title: "The proof", text: "Results after costs" },
 ] as const;
 
 /** The three parts as a deck that slides a new card to the front every few seconds. */
@@ -322,15 +323,14 @@ function TourDeck({ facts, onPick }: { facts: IntroFacts; onPick: (step: number)
       onFocus={() => setPaused(true)}
       onBlur={onBlur}
     >
-      {DECK.map(({ step, tone, icon: CardIcon, title, text }, i) => (
+      {DECK.map(({ step, tone, art, title, text }, i) => (
         <li key={tone} className="lt-deck-card" data-tone={tone} data-pos={(i - front + DECK.length) % DECK.length}>
           <button type="button" onClick={() => onPick(step)} aria-label={`${title}: ${text}. Open step ${step}.`}>
+            <CornerMosaic seed={step} cols={18} rows={12} />
             <span className="lt-deck-head">
-              <span className="lt-deck-icon">
-                <CardIcon size={22} weight="fill" aria-hidden />
-              </span>
-              <span className="lt-deck-num lt-num">{step}</span>
+              <Image className="lt-deck-illo" src={art.src} width={art.width} height={art.height} sizes="140px" alt="" />
             </span>
+            <span className="lt-deck-num lt-num">Step {step}</span>
             <strong>{title}</strong>
             <span className="lt-deck-text">{text}</span>
             <span className="lt-deck-art">
@@ -371,7 +371,11 @@ function DeckArt({ tone, facts }: { tone: (typeof DECK)[number]["tone"]; facts: 
       kept after costs
     </span>
   ) : (
-    <span className="lt-deck-kept">Saved on Solana daily</span>
+    <span className="lt-deck-kept">
+      <span>
+        Saved on <Solana /> daily
+      </span>
+    </span>
   );
 }
 
@@ -491,27 +495,40 @@ function ProofVisual({ facts }: { facts: IntroFacts }) {
       )}
       <p className="lt-intro-seal">
         <SealCheckIcon size={18} weight="fill" aria-hidden />
-        Saved on Solana every day
+        <span>
+          Saved on <Solana /> every day
+        </span>
       </p>
     </div>
   );
 }
 
+/** The strategy proposes, you approve: a robot hand reaching for a human one, above the three points. */
 function BeginVisual({ points }: { points: string[] }) {
   const icons: Icon[] = [UserCircleIcon, SignatureIcon, ArrowCounterClockwiseIcon];
   return (
-    <ul className="lt-intro-points">
-      {points.map((text, i) => {
-        const PointIcon = icons[i] ?? UserCircleIcon;
-        return (
-          <li key={text}>
-            <span>
-              <PointIcon size={20} aria-hidden />
-            </span>
-            {text}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="lt-intro-begin">
+      <Image
+        className="lt-intro-art"
+        src="/art/hands-meet.png"
+        width={1280}
+        height={428}
+        sizes="(max-width: 760px) 100vw, 420px"
+        alt=""
+      />
+      <ul className="lt-intro-points">
+        {points.map((text, i) => {
+          const PointIcon = icons[i] ?? UserCircleIcon;
+          return (
+            <li key={text}>
+              <span>
+                <PointIcon size={20} aria-hidden />
+              </span>
+              {text}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

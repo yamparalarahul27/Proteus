@@ -27,7 +27,8 @@ export type IntroStep = {
   id: IntroStepId;
   /** Short name, for the step dots. */
   label: string;
-  eyebrow: string;
+  /** The welcome step has none: the brand is already in the header. */
+  eyebrow?: string;
   title: string;
   text: string;
   /** Where this part lives in the app, by its navigation label and route. */
@@ -40,9 +41,8 @@ export const INTRO_STEPS: readonly IntroStep[] = [
   {
     id: "welcome",
     label: "Welcome",
-    eyebrow: "Welcome to Long-Tail Lab",
-    title: "Know when to buy and when to sell trending Solana tokens",
-    text: "Safe picks, planned exits and honest results.",
+    title: "Know when to buy and sell trending Solana tokens",
+    text: "",
   },
   {
     id: "buy",

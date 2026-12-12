@@ -133,7 +133,7 @@ test("API fetches validate responses and turn failures into plain messages", asy
   globalThis.fetch = async () => {
     throw new TypeError("Failed to fetch");
   };
-  await assert.rejects(fetchProofs("https://api.test"), /Could not reach the Long-Tail Lab API/);
+  await assert.rejects(fetchProofs("https://api.test"), /Could not reach the Proteus API/);
   respond({ error: "down" }, 503);
   await assert.rejects(fetchProofs("https://api.test"), /answered HTTP 503/);
   respond([{ day: "2026-12-10" }]);

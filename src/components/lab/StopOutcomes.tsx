@@ -2,17 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
-import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
-import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
-import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
-import { FlaskIcon } from "@phosphor-icons/react/dist/csr/Flask";
-import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
-import { LinkSimpleIcon } from "@phosphor-icons/react/dist/csr/LinkSimple";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { useSearchParams } from "next/navigation";
 import { findStopCase } from "@/lib/lab/watch";
 import type { PositionDetail } from "@lab-contract/api";
@@ -41,9 +30,9 @@ import {
   type StopScorecard,
 } from "@/lib/lab/stops";
 import { LossBar, OutcomeStrip, StopPriceChart, type StopChartInput } from "./stop-charts";
-import { EmptyState, InfoTip, Num, Panel, SidePanel, Tag, TokenName, type Tone } from "./ui";
+import { EmptyState, IconSwap, InfoTip, Num, Panel, SidePanel, Tag, TokenName, type Tone } from "./ui";
 import { FollowButton } from "./Wallet";
-import { ArrowRightMotion, RotateCwMotion } from "./motion-icons";
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, CrosshairIcon, FlaskIcon, LinkSimpleIcon, SealCheckIcon, ShieldCheckIcon, ShieldWarningIcon, WarningCircleIcon } from "./icons";
 
 /** Unset → the dated sample cards; set → the backend's B20 endpoint. */
 const apiUrl = labConfig().apiUrl;
@@ -253,7 +242,7 @@ export function StopOutcomes({ book }: { book: Book }) {
           <div className="lt-stops-follow">
             <span>Decide whether to follow this strategy&apos;s next alerts.</span>
             <button type="button" className="lt-button small ghost" onClick={copyLink} aria-live="polite">
-              {copied ? <CheckIcon size={15} weight="bold" aria-hidden /> : <LinkSimpleIcon size={15} aria-hidden />}
+              <IconSwap show={copied ? "done" : "link"} icons={{ link: <LinkSimpleIcon size={15} />, done: <CheckIcon size={15} weight="bold" /> }} />
               {copied ? "Link copied" : "Copy link"}
             </button>
             <FollowButton bookId={book.id} />
@@ -315,7 +304,7 @@ function CardBody({
         title="Couldn’t load stop outcomes"
         action={
           <button type="button" className="lt-button small" onClick={view.retry}>
-            <RotateCwMotion size={15} /> Try again
+            <ArrowClockwiseIcon size={15} /> Try again
           </button>
         }
       >
@@ -330,7 +319,7 @@ function CardBody({
         title="No sample stops for this strategy"
         action={
           <Link className="lt-button small" href={`/books/${SAMPLE_STOP_BOOK}#stops`}>
-            See the Trending Control sample <ArrowRightMotion size={14} />
+            See the Trending Control sample <ArrowRightIcon size={14} />
           </Link>
         }
       >
@@ -409,11 +398,11 @@ function CardBody({
               {s.worst.retry_count === 1 ? "retry" : "retries"}
             </span>
           </span>
-          <ArrowRightMotion size={18} className="lt-stops-worst-go" />
+          <ArrowRightIcon size={18} className="lt-stops-worst-go" />
         </button>
       )}
 
-      <div className="lt-stop-list" role="list" aria-label="Stops, newest first">
+      <div className="lt-stop-list" role="list" aria-label="Stops, newest first" data-kubai-still>
         <div className="lt-stop-head" aria-hidden>
           <span>Token</span>
           <span>Result</span>
