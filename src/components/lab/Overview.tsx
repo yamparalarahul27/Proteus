@@ -22,6 +22,7 @@ import { GUIDE } from "./Guide";
 import { PositionRow } from "./Positions";
 import { ProofStreak, useProofs } from "./Proofs";
 import { CheckDots } from "./Screener";
+import { WatchCard } from "./Watch";
 import { Change, EmptyState, Num, Page, Panel, Tag, TokenMark, useHydrated, useStored } from "./ui";
 
 const utcRange = (start: string, end: string) => {
@@ -55,6 +56,7 @@ export function Overview() {
       title="Overview"
       sub={`${utcRange(since, end)} · all strategies · paper`}
     >
+      <WatchCard />
       {hydrated && guideCard === null && (
         <div className="lt-guide-card">
           <span className="lt-guide-card-icon">

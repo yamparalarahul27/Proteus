@@ -156,7 +156,7 @@ For each `submitted` signal, call `getSignatureStatus(tx_signature)`:
 <a id="s3_4"></a>
 
 - `pending` or `prepared` signals past `expires_at` become `expired` (journal it and broadcast `signal.updated`).
-- Skip sets an unexpired pending signal to `skipped`.
+- Skip sets an unexpired pending or prepared signal to `skipped`. Skip and submit lock the same row, so a skip racing a submit lets exactly one succeed; the other gets 409.
 - For a sell, the position stays `closing`, and §2.6 issues a fresh sell signal on the next tick.
 
 ## §4 Auto mode (B15)

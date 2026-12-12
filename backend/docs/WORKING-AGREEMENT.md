@@ -21,6 +21,12 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Next step (B20)** — Review and merge `feat/stop-scorecard-api`, deploy it, then call `/api/books/trending-control/stop-scorecard` on the deployed API.
 
+**Judge review round 1 (2026-12-12)** — Code complete, awaiting Rahul's review. Three branches answer `docs/frontend-judge-review-2026-12-11.md` and `docs/wallet-ux-round-2.md`: `feat/stop-scorecard-api` (B20 backend), `feat/judge-ui-fixes` (UX-002–006) and `feat/review-round-1` (prepared quote units and skip, watch on this device, Follow intent, shared stop-case links; it already contains the other two).
+- [x] Backend unit 276 of 276 and root checks (80 tests) pass on the combined branch.
+- [ ] ALERT-008–009 integration tests pass in the PR's CI (first run there).
+- [ ] Backend owner reviews the `PreparedSignal` contract change and the prepared-skip rule (see Blockers).
+- [ ] The review agent rechecks both review docs' "Recheck after the build" lists.
+
 ## Status by prompt
 
 | Prompt | Status | Date | Tests passing | Notes |
@@ -39,9 +45,9 @@ The living status of the backend. Every agent reads this first and updates it la
 | B11 Scorecard, API, WS, contract | done | 2026-12-10 | SCORE-001–002 (2 unit), API-001–005 and WS-001–002 (9 integration) | All 11 public routes, 24 fixtures, and backend and root checks passed |
 | B12 Scheduler, main, E2E | done | 2026-12-10 | SCHED-001–004 (7 unit), MAIN-001 (4 unit), E2E-001 (1 integration) | Merged. First live paper entries on 2026-12-10 (3 Trending Control fills, 2 `IMPACT_TOO_HIGH` rejects) |
 | B17 Deploy | done | 2026-12-10 | DEP-001 (1 Docker integration) | Local Compose HTTPS, admin block, WebSocket and PostgreSQL dump/restore passed |
-| B19 Wire the dashboard | in progress | 2026-12-11 | INT-001–005 (10 root tests), INT-006 | PR open for Rahul's review. Live mode checked against a contract-fixture stand-in, not a real backend |
+| B19 Wire the dashboard | in progress | 2026-12-12 | INT-001–009, WATCH-001–004, UX-002–006, STOPCARD-005–006 (80 root tests) | Judge review round 1 fixes are in PRs for Rahul's review. Live mode checked against a contract-fixture stand-in, not a real backend |
 | B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
-| B14 Auth + alert mode | done | 2026-12-10 | SIG-001, AUTH-002 (2 unit), AUTH-001/003/004 and ALERT-001–007 (21 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. |
+| B14 Auth + alert mode | done | 2026-12-12 | SIG-001, AUTH-002, ALERT-008 (7 unit), AUTH-001/003/004 and ALERT-001–009 (25 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. 2026-12-12 follow-up: prepared quotes state their output units (ALERT-008) and a prepared signal can be skipped (ALERT-009). No migration. |
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
 | B16 Telegram | done | 2026-12-10 | TG-001–008 (8 unit), TG-009 (1 integration) | Public-only, post-commit delivery and green gates |
 | B18 Final handoff | not started | | | |
@@ -82,6 +88,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] Prepared quote units and skip (2026-12-12, on `feat/review-round-1`): review the contract change. `PreparedSignal.quote` gains `out_mint`, `out_symbol`, `out_decimals` and `out_ui_amount` (nullable, default null, so older responses still parse), and `out_amount` must now be an integer string. `POST /api/wallet/signals/:id/skip` now also accepts a prepared, unexpired signal. No migration and no new environment variables.
 - [ ] Token icons: review the contract change (`image_url` on positions, screen rows, token details and signals). Migration 007 runs with the normal startup migration. DISC-012 and API-007 passed in PR #39's CI.
 - [ ] B20 backend owner runs the [inventory SQL](examples/stop-scorecard-inventory.sql) against the deployed database and returns per-book counts, the verified API base URL and an example public stop if available. See the [handoff](08-Stop-Loss-Scorecard.md) for the command and delivery order.
 
@@ -96,6 +103,9 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- Prepared quote units: the backend names the output asset from the trade direction (a buy pays out the signal's token, a sell pays out USDC) and formats `out_ui_amount` from the raw amount with decimal.js. Unknown token decimals reject prepare with `QUOTE_FAILED` rather than return an amount the wallet can't read. The dashboard shows the amount only when the mint matches the direction and the formatted amount equals the raw amount at the stated decimals; otherwise it says it can't show the quote safely and keeps Sign disabled.
+- Prepared skip: a prepared signal can be skipped until it expires. Skip and submit both lock the signal row, so exactly one of them wins: a skipped signal's submit gets 409 without executing, and a submitted signal can't be skipped. An expired prepared signal can't be skipped.
+- Watch on this device (frontend only): the watched strategy and its last-seen snapshot live in the browser under `lab:watch:v1:<sample|live>`. Nothing is sent to the backend, so no account or wallet is needed and the backend stores no visitor state.
 - B20 reader: one SQL statement returns every public paper STOP case of the book, and the grader computes totals, the worst overrun and the page in memory. This keeps one snapshot without a transaction. A book's stop count is small. Ties on trigger time sort by `position_id` in code-point order, not database collation. `as_of` is read from the clock just before the statement. `limit` above 200 returns 400, as on the other paged routes.
 - B20 grader: a closed stop is `resolved` only if all of these hold. Exactly one public `EXIT_TRIGGERED` event exists, its reason is STOP and its mark is positive. Exactly one public `EXIT_FILLED` exists, with `mode = paper` and a higher `seq`. There is one buy fill (USDC → token, output = `qty_raw`) and one sell fill (token → USDC, input = `qty_raw`, output > 0). The buy's USDC input plus its fee equals `entry_cost_usd`. Buy time ≤ trigger time ≤ sell time = `EXIT_FILLED` time = `closed_at`. Stored proceeds and PnL equal the paper model, and so do the event's `proceeds_usd` and `pnl_usd` when present. Otherwise the stop is `incomplete`.
 - B20 grader: the plan fields (`planned_exit_fee_usd`, `planned_loss_usd`) need known decimals, a positive quantity and cost, and exactly one buy fill; otherwise both are null (a zero-cost stop has no plan). A missing or duplicated STOP trigger nulls `triggered_at`, `trigger_price` and `trigger_seq`; an invalid mark nulls only `trigger_price`. `first_trigger_at` is the earliest of all public STOP trigger events, duplicates included. `retry_count` counts all public `EXIT_RETRY` rows of the position. A sub-cent negative overrun formats as `-0.00` (from `fmtUsd`) with `within_budget: true`.
@@ -148,6 +158,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-12 · Claude (Code) · Judge review round 1: quote units, prepared skip, watch and Follow
+
+- **Changed** Backend: `src/execution/quote-output.ts` (new), `src/execution/alert.ts` (prepare returns output units), `src/execution/signals.ts` (skip a prepared signal), contract `api.ts`, `schemas.ts` and `fixtures/prepared-signal.json`. Root: `src/lib/lab/quote.ts` and `watch.ts` (new), `src/components/lab/Watch.tsx` (new), `Trade.tsx`, `Wallet.tsx`, `StopOutcomes.tsx`, `Overview.tsx`, `Strategies.tsx`, `LabShell.tsx`, `context.tsx`, `api.ts`, `mock-data.ts`, `lab.css`. Branch `feat/review-round-1`, which also merges `feat/judge-ui-fixes` and `feat/stop-scorecard-api`.
+- **Tests** ALERT-008 (5 unit, 1 integration) and ALERT-009 (3 integration: skip then submit, a skip/submit race, expired). Root INT-008, INT-009, WATCH-001–004 and STOPCARD-006. SIG-001 updated for the new transition.
+- **Gates** Backend lint, typecheck and unit 276 of 276 passed on the combined branch. Integration runs only in CI (no PostgreSQL here). Root lint, typecheck and 80 of 80 tests passed; build in the PR.
+- **Docs** `03-Contracts.md` (PreparedSignal units, skip rule), `05-Lifecycle.md` §3.4, `07-TDD.md` (ALERT-008–009, INT-008–009, WATCH, UX and STOPCARD-006) and this file.
 
 ### 2026-12-12 · Claude (Code) · B20 backend reader and grader (STOPCARD-002–004)
 
@@ -212,15 +229,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Lint, typecheck, 228 unit tests, 122 PostgreSQL integration tests, build and zero skips passed. Root lint, typecheck, 8 tests and build passed with existing Turbopack warnings. The real migration sequence applied and reran successfully in an isolated test schema.
 - **Docs** Updated conventions, models, REST and WS contracts, lifecycle, proof rules, TDD and the B14 prompt. No new environment variables. Wallet signing was verified with generated keys and fakes. Dashboard integration is B19.
 
-### 2026-12-10 · Codex · B13 public-chain verification
-
-- **Changed** `scripts/verify-proof.ts` to fetch the transaction from public Solana RPC and compare its Memo with the recomputed journal and API proof. Added `src/data/solana/transaction-memo.ts`. Preserved the owner's `start` script and redacted CLI diagnostics.
-- **Tests** PROOF-006 (8 unit) passed with recorded Memo and non-Memo fixtures and fake API and RPC requests. PROOF-005 (8 integration) passed, including the existing catch-up regressions and coverage for an explicitly requested completed pre-lab day. A mocked CLI run verified `MATCH`, `MISMATCH`, `NOT POSTED`, and redacted errors with the expected exit codes.
-- **Gates** Lint, typecheck, 225 unit tests, 101 PostgreSQL integration tests, and build passed with zero skips. The verifier script and changed tests passed strict TypeScript checking.
-- **Docs** Updated `05-Lifecycle.md` §2.7, `06-Strategies-and-Risk.md` §6.2, `07-TDD.md`, and the B13 prompt. No new environment variables or blockers. The live proof check is reserved for the owner. B17 is next.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B13 verified proofs against public Solana RPC (`verify:proof` compares the Memo, journal and API proof). PROOF-005–006 passed with 225 unit and 101 integration tests.
 - 2026-12-10 · Codex · B13 backfilled missed daily proofs from the earliest journal day within the retry window. PROOF-004 and PROOF-005 passed with 217 unit and 101 integration tests.
 - 2026-12-10 · Codex · B13 added the daily proof, its scheduler and the proof CLIs. PROOF-001–005 passed with 217 unit and 99 integration tests.
 - 2026-12-10 · Claude (chat) · Pre-deploy fixes after the first live paper trades: health status, `BOOK_RUN` regime fields and `new_pages` default 0. API-006, BOOK-011 and DISC-011 added; the owner's gates passed.

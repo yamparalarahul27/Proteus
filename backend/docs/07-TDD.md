@@ -181,6 +181,8 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - ALERT-005 (I): ambiguous execute errors leave the signal `submitted` with HTTP 202. Reconciliation uses saved quote amounts on confirmation, fails on an on-chain error or a still-missing signature after blockhash expiry, and isolates RPC failures.
 - ALERT-006 (I): expiry and skip work; a closing alert position gets a fresh sell signal next tick
 - ALERT-007 (I): no duplicate live signal per (wallet, book, token, side)
+- ALERT-008 (U, I): prepare names the output asset (`out_mint`, `out_symbol`, `out_decimals`) and gives `out_ui_amount` exactly: the token for a buy, USDC for a sell. Zero decimals, amounts past 2^53 and sub-unit amounts keep every digit; unknown decimals refuse to prepare. An older response without these fields still parses, as `null`
+- ALERT-009 (I): a prepared signal can be skipped and its submit then gets 409 without executing; a skip racing a submit lets exactly one win; an expired prepared signal can't be skipped
 
 ## §15 Auto mode and kill switch — B15
 <a id="s15"></a>
@@ -215,6 +217,19 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - INT-005 (U): no CoinGecko key or backend secret is read by client code; only `NEXT_PUBLIC_LAB_API_URL` and `NEXT_PUBLIC_LAB_WS_URL`
 - INT-006: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` pass at the repo root
 - INT-007 (U): the mappers pass a token's https `image_url` to the dashboard's token mark as an optional `image` on `Position` and `ScreenToken`, and drop any other value
+- INT-008 (U): the Trade review formats a prepared quote with string math in the output asset's units (raw `208333333333` BONK at 5 decimals is 2,083,333.33333 BONK; raw `25000000` on a sell is 25 USDC), and shows no amount and no signing when the units are missing, the payout asset doesn't match the trade, or the stated amount disagrees with the raw amount
+- INT-009 (U): a live book keeps its `live_mode`, `enabled`, `last_run_at` and `next_run_at` as optional `liveMode`, `enabled`, `lastRunAt` and `nextRunAt`; sample books leave them out, and INT-001's fixture match ignores them
+
+### §17.1 Return visits and Follow — frontend, judge review round 1
+- WATCH-001 (U): a strategy watched on this device is stored per data mode (`lab:watch:v1:sample` and `…:live`), so a sample event can never mark live activity as seen. A malformed, older-version or unknown-book watch reads as none
+- WATCH-002 (U): compared with the saved snapshot, the return card reports new stops, newly recorded exits, changed over-budget and within-budget counts (whole book) and the new or changed cases on the newest page only
+- WATCH-003 (U): a completed run with no stop change is a quiet run; with no new run there is no change; sample data invents no runs
+- WATCH-004 (U): a strategy states whether following it can deliver wallet signals (sample, paused, alert, auto, paper only, unknown) before any wallet step
+- UX-002 (U): the screener verdict comes from the backend's `passed`; policy exclusions and unknown checks are never shown as passes; `NO_POOL` and `NO_PRICE` don't show a price comparison that never ran; tokens are keyed by mint, so two assets sharing a ticker stay apart
+- UX-003 (U): a proof says separately whether the journal hash matches and whether the Memo is posted (pending, posted or failed), and claims no chain check the browser didn't run
+- UX-004 (U): a position shows its own stored stop and time limit, not one recomputed from the book's current settings, and the copy says "planned loss at the fixed stop"
+- UX-005 (U): the closed mobile drawer is inert, Tab stays inside the open drawer, Escape closes it and returns focus to the menu button, and the compact Guide button has an accessible name
+- UX-006 (U): the overview cost bridge's displayed parts add up to the displayed net result
 
 ## §18 Deploy and handoff — B17, B18
 <a id="s18"></a>
@@ -231,3 +246,4 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - **STOPCARD-003, backend read, delivered.** Cover all three books, known empty book, unknown book, invalid and out-of-range pagination, stable ordering, worst case outside the page and a coherent snapshot under concurrent close. Keep unresolved and incomplete in totals. Exclude non-STOP, wallet and auto records. Include a retry without a status change. In `test/integration/stop-scorecard.test.ts`, which also grades a stop recorded by the paper engine.
 - **STOPCARD-004, public evidence, delivered.** Test a private event attached to a public paper ID and an old alert event with missing wallet marker. Both scorecard and public position detail must enforce public visibility. Test absent and cross-day proof coverage and identify events by sequence. In `test/integration/stop-scorecard.test.ts`.
 - **STOPCARD-005, frontend.** Verify the sample arithmetic and counts, live empty, still closing, incomplete, loading, initial error and stale-refresh states. Verify out-of-page worst-case navigation, switching books during a request, cross-midnight evidence dates, a sub-cent overrun, and correct Follow behavior with the existing wallet flow. A failed live request must remain visible.
+- **STOPCARD-006, frontend.** A shared link `/books/:id?case=<position_id>#stops` opens that stop case: from the loaded page, as the worst case, or by reading older pages. A link to a case the book doesn't have says so. Opening and closing a case keeps the URL in step, and the anchor lands below the sticky header.

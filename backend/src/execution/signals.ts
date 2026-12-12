@@ -18,7 +18,7 @@ import { appendEntryRejection, checkEntryEligibility, killSwitchRejection, type 
 
 const transitions: Record<SignalStatus, readonly SignalStatus[]> = {
   pending: ['prepared', 'skipped', 'expired'],
-  prepared: ['submitted', 'rejected', 'expired'],
+  prepared: ['submitted', 'rejected', 'expired', 'skipped'],
   submitted: ['filled', 'failed'],
   filled: [], expired: [], skipped: [], rejected: [], failed: [],
 };
@@ -168,7 +168,8 @@ export function createSignalService(deps: SignalServiceDeps) {
       const row = await withTransaction(db, async (tx) => {
         const current = ownedSignal(await readSignal(tx, id, true), wallet);
         const now = clock.now();
-        if (current.status !== 'pending' || current.expires_at <= now) throw signalConflict();
+        // A prepared signal can be skipped too. Submit claims the same locked row, so only one of them wins.
+        if ((current.status !== 'pending' && current.status !== 'prepared') || current.expires_at <= now) throw signalConflict();
         return transitionSignal(tx, deps, current, 'skipped', now, 'SIGNAL_SKIPPED');
       });
       await publishSignal(deps, row, 'signal.updated');

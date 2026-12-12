@@ -200,7 +200,7 @@ test("signAndSubmit sends the wallet's signed bytes back as base64", async () =>
         signal_id: "sig-1",
         request_id: "req-1",
         transaction: toBase64(unsigned),
-        quote: { in_usd: "100.00", out_amount: "5", price_impact_pct: "0.4" },
+        quote: { in_usd: "100.00", out_amount: "5", out_mint: null, out_symbol: null, out_decimals: null, out_ui_amount: null, price_impact_pct: "0.4" },
         expires_at: "2026-12-11T08:01:00Z",
       },
       async (tx) => {

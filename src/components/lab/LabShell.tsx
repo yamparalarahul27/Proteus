@@ -32,7 +32,7 @@ import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 import { DatabaseIcon } from "@phosphor-icons/react/dist/csr/Database";
 import { wrapTab } from "@/lib/lab/focus";
 import { labConfig, statusLine, useLabData } from "@/lib/lab/source";
-import { LabDataContext, ShellContext } from "./context";
+import { LabDataContext, ShellContext, type FollowIntent } from "./context";
 import { GuidePanel } from "./Guide";
 import { EmptyState, useStored } from "./ui";
 import { WalletButton, WalletPanel } from "./Wallet";
@@ -129,7 +129,7 @@ export function LabShell({ children }: { children: ReactNode }) {
     }
   };
   const [guide, setGuide] = useState({ open: false, step: 0 });
-  const [walletOpen, setWalletOpen] = useState(false);
+  const [wallet, setWallet] = useState<{ open: boolean; intent: FollowIntent | null }>({ open: false, intent: null });
   const banner = data.status === "sample" ? "sample" : "live";
   const [bannerClosed, setBannerClosed] = useStored(`lab:banner:${banner}`);
   const [errorClosedFor, setErrorClosedFor] = useState<string | null>(null);
@@ -137,7 +137,7 @@ export function LabShell({ children }: { children: ReactNode }) {
 
   const actions = {
     openGuide: (step = 0) => setGuide({ open: true, step }),
-    openWallet: () => setWalletOpen(true),
+    openWallet: (intent?: FollowIntent) => setWallet({ open: true, intent: intent ?? null }),
   };
 
   return (
@@ -269,7 +269,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                   <CompassIcon size={18} aria-hidden />
                   <span>Guide</span>
                 </button>
-                <WalletButton onOpen={actions.openWallet} />
+                <WalletButton onOpen={() => actions.openWallet()} />
               </header>
 
               {data.status === "error" && errorClosedFor !== errorKey && (
@@ -363,7 +363,7 @@ export function LabShell({ children }: { children: ReactNode }) {
             setStep={(step) => setGuide({ open: true, step })}
             onClose={() => setGuide((g) => ({ ...g, open: false }))}
           />
-          <WalletPanel open={walletOpen} onClose={() => setWalletOpen(false)} />
+          <WalletPanel open={wallet.open} intent={wallet.intent} onClose={() => setWallet((w) => ({ ...w, open: false }))} />
         </ShellContext.Provider>
       </WalletProvider>
     </LabDataContext.Provider>

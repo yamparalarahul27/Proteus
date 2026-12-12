@@ -21,6 +21,8 @@ import { PositionRow } from "./Positions";
 import { StopOutcomes } from "./StopOutcomes";
 import { Change, EmptyState, InfoTip, Num, Page, Panel, Tag } from "./ui";
 import { FollowButton } from "./Wallet";
+import { WatchButton } from "./Watch";
+import { signalAvailability } from "@/lib/lab/watch";
 
 const SERIES_CLASS: Record<BookId, string> = {
   "calm-rise": "s1",
@@ -200,7 +202,7 @@ export function Strategies() {
 }
 
 export function StrategyDetail({ bookId }: { bookId: BookId }) {
-  const { books, scorecard, drawdown, equityPoints, positions, regime } = useLab();
+  const { books, scorecard, drawdown, equityPoints, positions, regime, live } = useLab();
   const book = books.find((b) => b.id === bookId);
   if (!book)
     return (
@@ -212,6 +214,7 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
     );
   const s = scorecard(book.id);
   const control = book.id !== "trending-control";
+  const availability = signalAvailability({ sample: !live, liveMode: book.liveMode, enabled: book.enabled });
   const series: Series[] = [
     { id: book.id, label: book.name, points: equityPoints(book.id), className: SERIES_CLASS[book.id] },
     ...(control
@@ -242,6 +245,10 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
       actions={
         <>
           <Tag tone={control ? "brand" : "neutral"}>{book.kind}</Tag>
+          <Tag tone={availability.tone} title={availability.detail}>
+            {availability.label}
+          </Tag>
+          <WatchButton book={book} />
           <FollowButton bookId={book.id} />
         </>
       }

@@ -94,14 +94,25 @@ function backend(overrides: Record<string, unknown> = {}, status = 200) {
   return { api: createLabApi("http://backend.test/", fetchImpl), calls };
 }
 
+test("INT-009 keeps a live book's mode and run times, which sample books leave out", () => {
+  const book = mapBook(bookDetail)!;
+  assert.equal(book.liveMode, bookDetail.live_mode);
+  assert.equal(book.enabled, bookDetail.enabled);
+  assert.equal(book.lastRunAt, bookDetail.last_run_at);
+  assert.equal(book.nextRunAt, bookDetail.next_run_at);
+  assert.ok(books.every((b) => b.liveMode === undefined && b.lastRunAt === undefined));
+});
+
 test("INT-001 maps a book detail onto the existing Book type and fixture copy", () => {
-  const book = mapBook(bookDetail);
-  // The seeded backend book reproduces the fixture book exactly.
+  const mapped = mapBook(bookDetail);
+  // Live-only fields (INT-009) aside, the seeded backend book reproduces the fixture book exactly.
+  const { liveMode: _mode, enabled: _enabled, lastRunAt: _last, nextRunAt: _next, ...book } = mapped!;
+  void [_mode, _enabled, _last, _next];
   assert.deepEqual(
     book,
     books.find((b) => b.id === "calm-rise"),
   );
-  assert.deepEqual(keys(book!), keys(books[0]));
+  assert.deepEqual(keys(book), keys(books[0]));
   const changed = mapBook({
     ...bookDetail,
     params: {

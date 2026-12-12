@@ -109,7 +109,12 @@ export const signalSchema = z.strictObject({
 
 export const preparedSignalSchema = z.strictObject({
   signal_id: z.string(), request_id: z.string(), transaction: z.base64(),
-  quote: z.strictObject({ in_usd: usdSchema, out_amount: decimalSchema, price_impact_pct: decimalSchema }),
+  quote: z.strictObject({
+    in_usd: usdSchema, out_amount: z.string().regex(/^\d+$/), price_impact_pct: decimalSchema,
+    // Older backends omit the output asset; the units then stay unknown (null) and the dashboard refuses to show an amount.
+    out_mint: z.string().nullable().default(null), out_symbol: z.string().nullable().default(null),
+    out_decimals: z.number().int().min(0).nullable().default(null), out_ui_amount: decimalSchema.nullable().default(null),
+  }),
   expires_at: isoSchema,
 }) satisfies z.ZodType<PreparedSignal>;
 

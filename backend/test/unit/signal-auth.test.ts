@@ -9,7 +9,7 @@ describe('B14 signal state and wallet signatures', () => {
   it('SIG-001 allows only the documented state transitions', () => {
     const transitions: Record<SignalStatus, SignalStatus[]> = {
       pending: ['prepared', 'expired', 'skipped'],
-      prepared: ['submitted', 'rejected', 'expired'],
+      prepared: ['submitted', 'rejected', 'expired', 'skipped'],
       submitted: ['filled', 'failed'],
       filled: [], expired: [], skipped: [], rejected: [], failed: [],
     };

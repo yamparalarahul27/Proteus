@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
 import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
 import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
@@ -10,6 +10,11 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { FlaskIcon } from "@phosphor-icons/react/dist/csr/Flask";
 import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
+import { LinkSimpleIcon } from "@phosphor-icons/react/dist/csr/LinkSimple";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
+import { useSearchParams } from "next/navigation";
+import { findStopCase } from "@/lib/lab/watch";
 import type { PositionDetail } from "@lab-contract/api";
 import { createLabApi, STOP_PAGE_LIMIT } from "@/lib/lab/api";
 import { usd, timestamp, type Book } from "@/lib/lab/mock-data";
@@ -154,14 +159,68 @@ function useStopDetail(positionId: string): DetailView & { retry: () => void } {
 /* ----------------------------------------------------------------- panel */
 
 /** B20: did this strategy's paper stops exit inside the loss planned at entry? */
+/** Put the open case in the URL (`?case=<position>#stops`) so it can be shared and reopened. */
+function writeCaseParam(positionId: string | null) {
+  const url = new URL(window.location.href);
+  if (positionId) url.searchParams.set("case", positionId);
+  else url.searchParams.delete("case");
+  if (positionId) url.hash = "stops";
+  window.history.replaceState(window.history.state, "", url);
+}
+
+/**
+ * The case a shared link names. Found on the loaded page, as the worst case,
+ * or on an older page, then opened once. A link to a case the book doesn't
+ * have says so instead of opening nothing.
+ */
+function useLinkedCase(bookId: string, card: StopScorecard | null, onFound: (stop: StopCase) => void) {
+  const linked = useSearchParams().get("case");
+  const [result, setResult] = useState<{ id: string; missing: boolean } | null>(null);
+  const found = useEffectEvent(onFound);
+  useEffect(() => {
+    if (!linked || !card || result?.id === linked) return;
+    let live = true;
+    const load = (from: number) =>
+      apiUrl ? createLabApi(apiUrl).stopScorecard(bookId, from) : Promise.resolve(sampleStopScorecard(bookId));
+    findStopCase(card, linked, load).then(
+      (stop) => {
+        if (!live) return;
+        setResult({ id: linked, missing: !stop });
+        if (stop) found(stop);
+      },
+      () => live && setResult({ id: linked, missing: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [linked, card, bookId, result?.id]);
+  return result?.missing && result.id === linked ? linked : null;
+}
+
 export function StopOutcomes({ book }: { book: Book }) {
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<StopCase | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const view = useStopCard(book.id, offset);
-  const open = (stop: StopCase) => {
+  const show = (stop: StopCase) => {
     setSelected(stop);
     setPanelOpen(true);
+  };
+  const open = (stop: StopCase) => {
+    show(stop);
+    writeCaseParam(stop.position_id);
+  };
+  const missing = useLinkedCase(book.id, view.card, show);
+  const copyLink = () => {
+    if (!selected) return;
+    const url = new URL(`/books/${book.id}`, window.location.origin);
+    url.searchParams.set("case", selected.position_id);
+    url.hash = "stops";
+    navigator.clipboard?.writeText(url.toString()).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
   };
   return (
     <Panel
@@ -172,10 +231,19 @@ export function StopOutcomes({ book }: { book: Book }) {
       hint="Every paper stop this strategy has hit, graded against the loss it planned when the position opened. Marks come from CoinGecko, exit quotes from Jupiter. Trailing, time and manual exits are not counted here."
       action={<CardStamp view={view} />}
     >
+      {missing && (
+        <p className="lt-callout warning" role="status">
+          <WarningCircleIcon size={18} aria-hidden />
+          <span>The linked stop ({missing}) isn’t in {book.name}’s record.</span>
+        </p>
+      )}
       <CardBody view={view} book={book} onOpen={open} offset={offset} onPage={setOffset} />
       <SidePanel
         open={panelOpen}
-        onClose={() => setPanelOpen(false)}
+        onClose={() => {
+          setPanelOpen(false);
+          writeCaseParam(null);
+        }}
         title={selected ? `${selected.token.symbol} stop` : "Stop"}
         icon={CrosshairIcon}
         sub={`${book.name} · paper position`}
@@ -183,6 +251,10 @@ export function StopOutcomes({ book }: { book: Book }) {
         footer={
           <div className="lt-stops-follow">
             <span>Decide whether to follow this strategy&apos;s next alerts.</span>
+            <button type="button" className="lt-button small ghost" onClick={copyLink} aria-live="polite">
+              {copied ? <CheckIcon size={15} weight="bold" aria-hidden /> : <LinkSimpleIcon size={15} aria-hidden />}
+              {copied ? "Link copied" : "Copy link"}
+            </button>
             <FollowButton bookId={book.id} />
           </div>
         }

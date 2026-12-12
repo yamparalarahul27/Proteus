@@ -5,6 +5,10 @@
   "quote": {
     "in_usd": "25.00",
     "out_amount": "208333333333",
+    "out_mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6Jmikd5NopM1kpPB",
+    "out_symbol": "BONK",
+    "out_decimals": 5,
+    "out_ui_amount": "2083333.33333",
     "price_impact_pct": "-0.17"
   },
   "expires_at": "2026-12-10T08:40:00.000Z"

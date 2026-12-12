@@ -75,7 +75,7 @@ export interface Signal {
   notional_usd: Usd | null; reason: string; status: SignalStatus; reject_reason: string | null;
   created_at: Iso; expires_at: Iso;
 }
-export interface PreparedSignal { signal_id: string; request_id: string; transaction: string /* base64, unsigned */; quote: { in_usd: Usd; out_amount: string; price_impact_pct: string }; expires_at: Iso }
+export interface PreparedSignal { signal_id: string; request_id: string; transaction: string /* base64, unsigned */; quote: { in_usd: Usd; out_amount: string /* raw integer */; out_mint: string | null; out_symbol: string | null; out_decimals: number | null; out_ui_amount: string | null; price_impact_pct: string }; expires_at: Iso /* the signal's expiry, not a provider quote validity */ }
 
 export interface Proof { day: string; row_count: number; first_seq: number | null; last_seq: number | null; sha256: string; memo: string; tx_signature: string | null; status: 'pending'|'posted'|'failed'; explorer_url: string | null }
 
@@ -142,7 +142,9 @@ Authenticated calls send `Authorization: Bearer <token>`. Challenges expire afte
 | `GET /api/me/positions` | `status`, `limit`, `offset` | `Page<Position>` with `mode='alert'` for the caller's wallet |
 | `POST /api/signals/:id/prepare` | — | `PreparedSignal` · 409 `SIGNAL_NOT_PENDING` · 422 `RISK_REJECT` (with the code in `message`) |
 | `POST /api/signals/:id/submit` | `{ request_id, signed_transaction }` (base64) | 200 `{ signal: Signal; position: Position }` · 202 `{ signal: Signal }` while awaiting reconciliation · 409 · 502 `EXECUTE_FAILED` |
-| `POST /api/signals/:id/skip` | — | `Signal` · 409 if outside the pending state or expired |
+| `POST /api/signals/:id/skip` | — | `Signal` · 409 unless pending or prepared and unexpired |
+
+**Prepared quote units.** `quote.out_amount` stays Jupiter's raw integer output. A buy pays out the signal's token and a sell pays out USDC, so `out_mint`, `out_symbol` and `out_decimals` name that asset, and `out_ui_amount` is `out_amount` at those decimals as an exact decimal string (raw `208333333333` of a 5-decimal token is `2083333.33333`; raw `25000000` USDC is `25`). The backend always sends them and refuses to prepare (`RISK_REJECT` `QUOTE_FAILED`) when the decimals are unknown. The schemas read them as `null` when an older backend omits them, and the dashboard then refuses to show an amount or enable signing. `expires_at` is the signal's expiry; Jupiter returns no separate quote validity. A prepared signal can be skipped: skip and submit lock the same row, so only one of them succeeds and the other gets 409.
 
 Signal actions return 403 when the authenticated wallet differs from the signal wallet. Submit also returns 403 when the signed transaction fee payer differs from that wallet.
 

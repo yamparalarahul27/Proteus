@@ -20,6 +20,8 @@ import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
 import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
 import { HandTapIcon } from "@phosphor-icons/react/dist/csr/HandTap";
+import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { price, timestamp, usd } from "@/lib/lab/mock-data";
 import {
   WalletApiError,
@@ -33,6 +35,7 @@ import {
   type WalletPosition,
 } from "@/lib/lab/wallet";
 import { tokenImage } from "@/lib/lab/api";
+import { quoteReceive } from "@/lib/lab/quote";
 import { useLab, useShell } from "./context";
 import {
   Change,
@@ -141,7 +144,7 @@ export function Trade() {
         <Panel className="lt-trade-intro">
           <HowItWorks />
           <div className="lt-trade-cta">
-            <button type="button" className="lt-button primary large" onClick={openWallet}>
+            <button type="button" className="lt-button primary large" onClick={() => openWallet()}>
               <WalletIcon size={20} aria-hidden /> Connect wallet
             </button>
             <ul className="lt-safety inline">
@@ -203,7 +206,6 @@ export function Trade() {
 function Desk() {
   const w = useWallet();
   const { desk, refresh } = useDesk();
-  const { names } = useLab();
   const now = useNow();
   const [review, setReview] = useState<Signal | null>(null);
   const waiting = (desk.signals ?? []).filter((s) => ACTIVE.has(s.status) && (!now || Date.parse(s.expires_at) > now));
@@ -271,11 +273,7 @@ function Desk() {
               ))}
             </ul>
           ) : (
-            <EmptyState icon={BellRingingIcon} title="No signals right now">
-              {followed.size
-                ? "Your strategies haven’t found a trade. Signals appear here, and they expire, so keep this tab open or check back."
-                : "Follow a strategy below. When it wants to trade, the signal shows up here."}
-            </EmptyState>
+            <IdleSignals followed={followed} books={desk.books} last={desk.signals?.[0] ?? null} now={now} />
           )}
         </Panel>
 
@@ -320,7 +318,7 @@ function Desk() {
                 const pnl = Number(p.status === "closed" ? p.pnl_usd : p.unrealized_pnl_usd);
                 return (
                   <li key={p.id} className="lt-row lt-mine-row">
-                    <TokenName symbol={p.token.symbol} image={tokenImage(p.token.image_url)} sub={names[p.token.symbol] ?? p.token.name} />
+                    <TokenName symbol={p.token.symbol} image={tokenImage(p.token.image_url)} sub={p.token.name} />
                     <span className="lt-num-cell">
                       <Num>{price(Number(p.entry_price))}</Num>
                       <small>entry</small>
@@ -389,9 +387,70 @@ function Desk() {
         sub={review ? bookName(review.book_id) : undefined}
         wide
       >
-        {review && <Review signal={review} onDone={refresh} />}
+        {review && (
+          <Review
+            signal={review}
+            onDone={refresh}
+            onBack={() => {
+              setReview(null);
+              refresh();
+            }}
+          />
+        )}
       </SidePanel>
     </Page>
+  );
+}
+
+/** The empty signal list, told truthfully: what happened last and when the next chance is. */
+function IdleSignals({
+  followed,
+  books,
+  last,
+  now,
+}: {
+  followed: Set<string>;
+  books: BookSummary[] | null;
+  last: Signal | null;
+  now: number;
+}) {
+  if (!followed.size)
+    return (
+      <EmptyState icon={BellRingingIcon} title="No signals yet">
+        Follow a strategy that sends signals. When it wants to trade, the signal shows up here.
+      </EmptyState>
+    );
+  const mine = (books ?? []).filter((b) => followed.has(b.id));
+  const sending = mine.filter((b) => b.live_mode === "alert" && b.enabled);
+  const next = sending
+    .map((b) => ({ name: b.name, at: Date.parse(b.next_run_at) }))
+    .filter((b) => Number.isFinite(b.at))
+    .sort((a, b) => a.at - b.at)[0];
+  const lastStatus = last ? SIGNAL_STATUS[ACTIVE.has(last.status) ? "expired" : last.status] : null;
+  return (
+    <EmptyState icon={CheckCircleIcon} tone="positive" title="You’re caught up">
+      <span className="lt-idle-facts">
+        {last && lastStatus && (
+          <span>
+            Last signal: {last.side === "buy" ? "buy" : "sell"} {last.token.symbol},{" "}
+            <Tag tone={lastStatus.tone}>{lastStatus.label}</Tag>{" "}
+            <span className="lt-num">{now ? `${duration(now - Date.parse(last.created_at))} ago` : timestamp(last.created_at)}</span>
+          </span>
+        )}
+        {sending.length ? (
+          next && (
+            <span>
+              Next run: {next.name} at <span className="lt-num">{timestamp(new Date(next.at).toISOString())} UTC</span>
+            </span>
+          )
+        ) : (
+          <span>
+            None of the strategies you follow sends signals right now. They run on paper only until the backend switches them to
+            alert mode.
+          </span>
+        )}
+      </span>
+    </EmptyState>
   );
 }
 
@@ -402,9 +461,11 @@ type Stage =
   | { name: "signing"; prepared: PreparedSignal }
   | { name: "sending"; prepared: PreparedSignal }
   | { name: "done"; result: SubmitResult }
+  | { name: "skipping"; prepared?: PreparedSignal }
+  | { name: "skipped" }
   | { name: "error"; message: string; prepared?: PreparedSignal };
 
-function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
+function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void; onBack: () => void }) {
   const w = useWallet();
   const { regime } = useLab();
   const now = useNow();
@@ -442,7 +503,24 @@ function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
     }
   }
 
+  async function skipSignal() {
+    if (!w.api || !w.session) return;
+    const before = "prepared" in stage ? stage.prepared : undefined;
+    setStage({ name: "skipping", prepared: before });
+    try {
+      await w.api.skip(w.session.token, signal.id);
+      setStage({ name: "skipped" });
+      onDone();
+    } catch (e) {
+      if (e instanceof WalletApiError && e.status === 401) w.expireSession();
+      setStage({ name: "error", message: walletErrorText(e), prepared: before });
+    }
+  }
+
   const prepared = "prepared" in stage ? stage.prepared : undefined;
+  const receive = prepared ? quoteReceive(signal, prepared) : null;
+  const busy = stage.name === "signing" || stage.name === "sending" || stage.name === "skipping";
+  const isBuy = signal.side === "buy";
   const expiresAt = Date.parse(prepared?.expires_at ?? signal.expires_at);
   const expired = now > 0 && expiresAt <= now;
   const impact = prepared ? Number(prepared.quote.price_impact_pct) : null;
@@ -455,7 +533,19 @@ function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
         <Tag tone={signal.side === "buy" ? "positive" : "warning"}>{signal.side === "buy" ? "Buy" : "Sell"}</Tag>
       </div>
 
-      {stage.name === "done" ? (
+      {stage.name === "skipped" ? (
+        <EmptyState
+          icon={CheckCircleIcon}
+          title="Skipped"
+          action={
+            <button type="button" className="lt-button" onClick={onBack}>
+              <ArrowLeftIcon size={16} aria-hidden /> Back to signals
+            </button>
+          }
+        >
+          Nothing was signed. The strategy keeps running, and its next signal shows up on the desk.
+        </EmptyState>
+      ) : stage.name === "done" ? (
         "position" in stage.result && stage.result.position ? (
           <EmptyState icon={CheckIcon} tone="positive" title="Filled">
             {signal.side === "buy"
@@ -477,21 +567,38 @@ function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
               </dd>
             </div>
             <div>
-              <dt>{signal.side === "buy" ? `You receive (${signal.token.symbol})` : "You receive"}</dt>
-              <dd className="lt-num">{prepared ? Number(prepared.quote.out_amount).toLocaleString("en-US", { maximumFractionDigits: 6 }) : "—"}</dd>
+              <dt>You receive</dt>
+              <dd className={`lt-num lt-receive ${receive && !receive.ok ? "lt-neg" : ""}`}>
+                {!receive ? (
+                  "—"
+                ) : receive.ok ? (
+                  <>
+                    {receive.amount} <small>{receive.symbol}</small>
+                  </>
+                ) : (
+                  "Can’t show safely"
+                )}
+              </dd>
             </div>
             <div>
               <dt>
                 Price impact
-                <InfoTip>How much this swap moves the price against you. Trades above the cap are blocked.</InfoTip>
+                <InfoTip>
+                  {isBuy
+                    ? "How much this swap moves the price against you. A buy above the cap is blocked."
+                    : "How much this swap moves the price against you. Exits are never blocked by impact, so a position can always close; a large impact means you receive less."}
+                </InfoTip>
               </dt>
-              <dd className={`lt-num ${adverse !== null && regime.impactCapPct !== null && adverse > regime.impactCapPct ? "lt-neg" : ""}`}>
+              <dd className={`lt-num ${isBuy && adverse !== null && regime.impactCapPct !== null && adverse > regime.impactCapPct ? "lt-neg" : ""}`}>
                 {adverse === null ? "—" : `${adverse.toFixed(2)}%`}
-                {regime.impactCapPct !== null && <small> cap {regime.impactCapPct.toFixed(2)}%</small>}
+                {isBuy && regime.impactCapPct !== null && <small> buy cap {regime.impactCapPct.toFixed(2)}%</small>}
               </dd>
             </div>
             <div>
-              <dt>{prepared ? "Quote expires in" : "Signal expires in"}</dt>
+              <dt>
+                Signal expires in
+                <InfoTip>After this the signal can’t be signed. A quote can go stale sooner; get a new quote if the price has moved.</InfoTip>
+              </dt>
               <dd className="lt-num">{now ? (expired ? "Expired" : duration(expiresAt - now)) : "—"}</dd>
             </div>
           </dl>
@@ -503,6 +610,13 @@ function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
               amounts your wallet shows before you approve.
             </span>
           </p>
+
+          {receive && !receive.ok && (
+            <p className="lt-callout negative" role="alert">
+              <WarningCircleIcon size={18} aria-hidden />
+              <span>{receive.reason}</span>
+            </p>
+          )}
 
           {stage.name === "error" && (
             <p className="lt-callout negative" role="alert">
@@ -517,7 +631,7 @@ function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
                 type="button"
                 className="lt-button primary large"
                 onClick={quote}
-                disabled={stage.name === "quoting" || expired}
+                disabled={stage.name === "quoting" || busy || expired}
               >
                 {stage.name === "quoting" ? <CircleNotchIcon size={18} className="lt-spin" aria-hidden /> : <SwapIcon size={18} aria-hidden />}
                 {stage.name === "quoting" ? "Getting a quote…" : "Get Jupiter quote"}
@@ -528,7 +642,7 @@ function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
                   type="button"
                   className="lt-button primary large"
                   onClick={() => sign(prepared)}
-                  disabled={stage.name === "signing" || stage.name === "sending" || expired}
+                  disabled={busy || expired || !receive?.ok}
                 >
                   {stage.name === "signing" || stage.name === "sending" ? (
                     <CircleNotchIcon size={18} className="lt-spin" aria-hidden />
@@ -541,11 +655,19 @@ function Review({ signal, onDone }: { signal: Signal; onDone: () => void }) {
                       ? "Sending to Solana…"
                       : "Sign and send"}
                 </button>
-                <button type="button" className="lt-button" onClick={quote} disabled={stage.name === "signing" || stage.name === "sending"}>
+                <button type="button" className="lt-button" onClick={quote} disabled={busy}>
                   <ArrowClockwiseIcon size={16} aria-hidden /> New quote
                 </button>
               </>
             )}
+          </div>
+          <div className="lt-review-back">
+            <button type="button" className="lt-button ghost small" onClick={onBack} disabled={busy}>
+              <ArrowLeftIcon size={15} aria-hidden /> Back to signals
+            </button>
+            <button type="button" className="lt-button ghost small" onClick={skipSignal} disabled={busy || expired}>
+              {stage.name === "skipping" ? "Skipping…" : "Skip this signal"}
+            </button>
           </div>
         </>
       )}
