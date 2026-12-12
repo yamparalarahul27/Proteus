@@ -1,46 +1,38 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
-import {
-  Suspense,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { flushSync } from "react-dom";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { GaugeIcon } from "@phosphor-icons/react/dist/csr/Gauge";
-import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
-import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
-import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
-import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
-import { SwapIcon } from "@phosphor-icons/react/dist/csr/Swap";
-import { CompassIcon } from "@phosphor-icons/react/dist/csr/Compass";
-import { SidebarSimpleIcon } from "@phosphor-icons/react/dist/csr/SidebarSimple";
-import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { FlaskIcon } from "@phosphor-icons/react/dist/csr/Flask";
-import { BroadcastIcon } from "@phosphor-icons/react/dist/csr/Broadcast";
-import { WifiSlashIcon } from "@phosphor-icons/react/dist/csr/WifiSlash";
-import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
-import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
-import { DatabaseIcon } from "@phosphor-icons/react/dist/csr/Database";
-import { wrapTab } from "@/lib/lab/focus";
 import { labConfig, statusLine, useLabData } from "@/lib/lab/source";
 import { LabDataContext, ShellContext, type FollowIntent } from "./context";
+import { INTRO_KEY } from "@/lib/lab/intro";
+import { AlertsPanel } from "./Alerts";
 import { GuidePanel } from "./Guide";
-import { EmptyState, useStored } from "./ui";
+import { Intro, type IntroChoice } from "./Intro";
+import { EmptyState, type Icon, IconSwap, useHydrated, useStored, writeStore } from "./ui";
+import { TriangleMark } from "./TriangleLoader";
 import { WalletButton, WalletPanel } from "./Wallet";
 import { WalletProvider } from "./wallet-context";
+import {
+  ArrowUpRightIcon,
+  BroadcastIcon,
+  CircleNotchIcon,
+  CoinsIcon,
+  CompassIcon,
+  FlaskIcon,
+  HouseIcon,
+  SealCheckIcon,
+  ShieldCheckIcon,
+  StrategyIcon,
+  SwapIcon,
+  WifiSlashIcon,
+  XIcon,
+} from "./icons";
 import "./lab.css";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: GaugeIcon },
+  { href: "/", label: "Overview", icon: HouseIcon },
   { href: "/books", label: "Strategies", icon: StrategyIcon },
   { href: "/positions", label: "Positions", icon: CoinsIcon },
   { href: "/screener", label: "Screener", icon: ShieldCheckIcon },
@@ -57,15 +49,20 @@ const utcClock = (at: string) =>
     hour12: false,
   }).format(new Date(at));
 
-/** Below this width the sidebar becomes a drawer (matches lab.css). */
-const COMPACT = "(max-width: 900px)";
-const subscribeCompact = (onChange: () => void) => {
-  const query = window.matchMedia(COMPACT);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** A dock icon that traces the triangle while its page is on the way. */
+function DockIcon({ icon: NavIcon, active }: { icon: Icon; active: boolean }) {
+  const { pending } = useLinkStatus();
+  return (
+    <IconSwap
+      show={pending ? "wait" : active ? "on" : "off"}
+      icons={{
+        off: <NavIcon size={20} />,
+        on: <NavIcon size={20} weight="fill" />,
+        wait: <TriangleMark size={20} line={1.6} className="lt-dock-tri" />,
+      }}
+    />
+  );
+}
 
 export function LabShell({ children }: { children: ReactNode }) {
   const data = useLabData();
@@ -73,191 +70,87 @@ export function LabShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const status = statusLine(data);
 
-  const [sidebar, setSidebar] = useStored("lab:sidebar");
-  const collapsed = sidebar === "collapsed";
-  const [navOpen, setNavOpen] = useState(false);
-  const [lastPath, setLastPath] = useState(pathname);
-  if (pathname !== lastPath) {
-    setLastPath(pathname);
-    setNavOpen(false);
-  }
-  // On small screens the sidebar is an off-canvas drawer: inert while
-  // closed, modal while open.
-  const compact = useSyncExternalStore(
-    subscribeCompact,
-    () => window.matchMedia(COMPACT).matches,
-    () => false,
-  );
-  if (navOpen && !compact) setNavOpen(false);
-  const sideRef = useRef<HTMLElement>(null);
-  const menuRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const closeNav = () => {
-    flushSync(() => setNavOpen(false));
-    menuRef.current?.focus();
-  };
-  const onEscape = useEffectEvent(closeNav);
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (navOpen) {
-      wasOpen.current = true;
-      closeRef.current?.focus();
-      const onKey = (e: globalThis.KeyboardEvent) => {
-        if (e.key === "Escape") onEscape();
-      };
-      document.addEventListener("keydown", onKey);
-      return () => document.removeEventListener("keydown", onKey);
-    }
-    // Closed some other way (a route change): bring focus back to the
-    // trigger if it was left inside the hidden drawer.
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    const active = document.activeElement;
-    if (!active || active === document.body || sideRef.current?.contains(active))
-      menuRef.current?.focus();
-  }, [navOpen]);
-  const trapTab = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== "Tab" || !navOpen || !compact || !sideRef.current) return;
-    const items = [...sideRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-      (el) => el.offsetParent !== null,
-    );
-    const active = document.activeElement;
-    const next = wrapTab(items, active instanceof HTMLElement ? active : null, e.shiftKey);
-    if (next) {
-      e.preventDefault();
-      next.focus();
-    }
-  };
   const [guide, setGuide] = useState({ open: false, step: 0 });
   const [wallet, setWallet] = useState<{ open: boolean; intent: FollowIntent | null }>({ open: false, intent: null });
+  const [alerts, setAlerts] = useState<{ open: boolean; bookId: string | null }>({ open: false, bookId: null });
   const banner = data.status === "sample" ? "sample" : "live";
   const [bannerClosed, setBannerClosed] = useStored(`lab:banner:${banner}`);
   const [errorClosedFor, setErrorClosedFor] = useState<string | null>(null);
   const errorKey = data.asOf ?? "none";
+  const errorShown = data.status === "error" && errorClosedFor !== errorKey;
+  const noticeShown = data.status !== "error" && data.status !== "loading" && bannerClosed === null;
+
+  // Once the page scrolls, the top bar shrinks to the logo, the guide icon
+  // and the wallet button. A data attribute, so scrolling re-renders nothing.
+  const top = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = top.current;
+    if (!el) return;
+    const update = () => el.toggleAttribute("data-compact", window.scrollY > 16);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+
+  // The welcome tour opens once per device, before anything else. Until
+  // hydration it is server-rendered and shown by INTRO_SCRIPT alone.
+  const hydrated = useHydrated();
+  const [introSeen, setIntroSeen] = useStored(INTRO_KEY);
+  const [replay, setReplay] = useState(0);
+  const introOpen = replay > 0 || (hydrated && introSeen === null);
+  const focusAfterIntro = useRef(false);
+  // A layout effect, so the attribute is back before paint after React's
+  // development remount clears it from <html>.
+  useLayoutEffect(() => {
+    if (!hydrated) return;
+    const html = document.documentElement;
+    if (introOpen) html.dataset.ltIntro = "open";
+    else delete html.dataset.ltIntro;
+    // The page stops being inert only in this render, so focus moves now.
+    if (!introOpen && focusAfterIntro.current) {
+      focusAfterIntro.current = false;
+      document.getElementById("lt-main")?.focus({ preventScroll: true });
+    }
+    return () => {
+      delete html.dataset.ltIntro;
+    };
+  }, [hydrated, introOpen]);
 
   const actions = {
     openGuide: (step = 0) => setGuide({ open: true, step }),
+    openIntro: () => {
+      setGuide((g) => ({ ...g, open: false }));
+      setReplay((n) => n + 1);
+    },
     openWallet: (intent?: FollowIntent) => setWallet({ open: true, intent: intent ?? null }),
+    openAlerts: (bookId: string) => setAlerts({ open: true, bookId }),
+  };
+  const finishIntro = (choice: IntroChoice) => {
+    setIntroSeen("done");
+    setReplay(0);
+    // The tour replaces the overview's "New here?" tip.
+    writeStore("local", "lab:guide-card", "closed");
+    if (choice === "wallet") actions.openWallet();
+    else focusAfterIntro.current = true;
   };
 
   return (
     <LabDataContext.Provider value={data}>
       <WalletProvider apiUrl={apiUrl}>
         <ShellContext.Provider value={actions}>
-          <div
-            className="lt"
-            data-collapsed={collapsed || undefined}
-            data-nav-open={navOpen || undefined}
-          >
-            <a className="lt-skip" href="#lt-main" inert={compact && navOpen}>
+          <div className={`lt${noticeShown ? " has-notice" : ""}`} inert={introOpen}>
+            <a className="lt-skip" href="#lt-main">
               Skip to content
             </a>
-            <aside
-              id="lt-side"
-              ref={sideRef}
-              className="lt-side"
-              aria-label={compact ? "Navigation" : "Sidebar"}
-              inert={compact && !navOpen}
-              role={compact && navOpen ? "dialog" : undefined}
-              aria-modal={compact && navOpen ? true : undefined}
-              onKeyDown={trapTab}
-            >
-              <div className="lt-side-head">
-                <Link className="lt-brand" href="/" aria-label="Long-Tail Lab overview">
-                  <Image src="/brand/tokenedge.svg" width={26} height={26} alt="" />
-                  <span>Long-Tail Lab</span>
-                </Link>
-                <button
-                  type="button"
-                  className="lt-icon-button lt-collapse"
-                  onClick={() => setSidebar(collapsed ? null : "collapsed")}
-                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                  aria-expanded={!collapsed}
-                >
-                  <SidebarSimpleIcon size={19} aria-hidden />
-                </button>
-                <button
-                  ref={closeRef}
-                  type="button"
-                  className="lt-icon-button lt-nav-close"
-                  onClick={closeNav}
-                  aria-label="Close navigation"
-                >
-                  <XIcon size={19} aria-hidden />
-                </button>
-              </div>
-              <nav className="lt-nav" aria-label="Main">
-                {NAV.map(({ href, label, icon: NavIcon }) => {
-                  const active = isActive(pathname, href);
-                  return (
-                    <Link
-                      key={href}
-                      href={href}
-                      aria-current={active ? "page" : undefined}
-                      data-tip={label}
-                    >
-                      <NavIcon size={20} weight={active ? "fill" : "regular"} aria-hidden />
-                      <span>{label}</span>
-                    </Link>
-                  );
-                })}
-              </nav>
-              <div className="lt-side-foot">
-                <button
-                  type="button"
-                  className="lt-side-guide"
-                  data-tip="Guide"
-                  onClick={() => {
-                    // Hand focus back to the menu first, so the guide returns it there.
-                    if (navOpen) closeNav();
-                    actions.openGuide();
-                  }}
-                >
-                  <CompassIcon size={20} aria-hidden />
-                  <span>How it works</span>
-                </button>
-                <a
-                  className="lt-attribution"
-                  href="https://www.coingecko.com/en/api"
-                  target="_blank"
-                  rel="noreferrer"
-                  data-tip="Data by CoinGecko API"
-                >
-                  <DatabaseIcon size={20} aria-hidden />
-                  <span>Data by CoinGecko API</span>
-                </a>
-              </div>
-            </aside>
-            <div className="lt-nav-backdrop" onClick={closeNav} aria-hidden />
 
-            <div className="lt-body" inert={compact && navOpen}>
-              <header className="lt-top">
-                <button
-                  ref={menuRef}
-                  type="button"
-                  className="lt-icon-button lt-menu"
-                  onClick={() => setNavOpen(true)}
-                  aria-label="Open navigation"
-                  aria-expanded={navOpen}
-                  aria-controls="lt-side"
-                >
-                  <ListIcon size={21} aria-hidden />
-                </button>
-                <Link className="lt-top-brand" href="/" aria-label="Long-Tail Lab overview">
+            <div className="lt-body">
+              {/* The purple band behind the bar and the page title. Its height follows the title (see Page). */}
+              <div className="lt-band" aria-hidden />
+              <header className="lt-top" ref={top}>
+                <Link className="lt-brand lt-top-brand" href="/" aria-label="Proteus overview">
                   <Image src="/brand/tokenedge.svg" width={24} height={24} alt="" />
+                  <span>Proteus</span>
                 </Link>
-                <span className={`lt-status ${status.tone}`} title={status.detail}>
-                  {data.status === "loading" ? (
-                    <CircleNotchIcon size={15} className="lt-spin" aria-hidden />
-                  ) : data.status === "error" ? (
-                    <WifiSlashIcon size={15} aria-hidden />
-                  ) : data.status === "live" ? (
-                    <i className="lt-live-dot" aria-hidden />
-                  ) : (
-                    <FlaskIcon size={15} aria-hidden />
-                  )}
-                  <span>{status.label}</span>
-                </span>
                 <span className="lt-top-space" />
                 <button
                   type="button"
@@ -266,13 +159,13 @@ export function LabShell({ children }: { children: ReactNode }) {
                   title="Guide"
                   onClick={() => actions.openGuide()}
                 >
-                  <CompassIcon size={18} aria-hidden />
+                  <CompassIcon size={18} />
                   <span>Guide</span>
                 </button>
                 <WalletButton onOpen={() => actions.openWallet()} />
               </header>
 
-              {data.status === "error" && errorClosedFor !== errorKey && (
+              {errorShown && (
                 <div className="lt-banner negative" role="alert">
                   <WifiSlashIcon size={18} aria-hidden />
                   <p>
@@ -291,45 +184,6 @@ export function LabShell({ children }: { children: ReactNode }) {
                   </button>
                 </div>
               )}
-              {data.status !== "error" && data.status !== "loading" && bannerClosed === null && (
-                <div className={`lt-banner ${banner === "sample" ? "warning" : "brand"}`}>
-                  {banner === "sample" ? (
-                    <FlaskIcon size={18} aria-hidden />
-                  ) : (
-                    <BroadcastIcon size={18} aria-hidden />
-                  )}
-                  <p>
-                    {banner === "sample" ? (
-                      <>
-                        <strong>Sample data.</strong> Fictional tokens and simulated
-                        fills, so you can explore before the backend is connected.
-                      </>
-                    ) : (
-                      <>
-                        <strong>Live market data, paper fills.</strong> Strategies trade
-                        on paper. Real swaps happen only when you approve them in your
-                        wallet.
-                      </>
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    className="lt-text-button"
-                    onClick={() => actions.openGuide()}
-                  >
-                    How it works
-                  </button>
-                  <button
-                    type="button"
-                    className="lt-icon-button"
-                    onClick={() => setBannerClosed("closed")}
-                    aria-label="Dismiss"
-                  >
-                    <XIcon size={16} aria-hidden />
-                  </button>
-                </div>
-              )}
-
               <main id="lt-main" className="lt-main" tabIndex={-1}>
                 {data.status === "loading" ? (
                   <Skeleton />
@@ -348,7 +202,7 @@ export function LabShell({ children }: { children: ReactNode }) {
               </main>
               <footer className="lt-foot">
                 <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
-                  Data by CoinGecko API <ArrowUpRightIcon size={13} aria-hidden />
+                  Data by CoinGecko API <ArrowUpRightIcon size={13} />
                 </a>
                 <span>Swaps quoted by Jupiter</span>
                 <span>Paper results are simulated, not a performance claim</span>
@@ -356,14 +210,106 @@ export function LabShell({ children }: { children: ReactNode }) {
                 <Link href="/operations">Proteus workspace</Link>
               </footer>
             </div>
+
+            {/* The site's navigation: a dock that stays at the bottom of every page. */}
+            <nav className="lt-dock" aria-label="Main">
+              {NAV.map(({ href, label, icon: NavIcon }) => {
+                const active = isActive(pathname, href);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    className="lt-dock-item"
+                    aria-label={label}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <span className="lt-dock-tile">
+                      <DockIcon icon={NavIcon} active={active} />
+                      {/* The current page shows its name; the link is named by aria-label. */}
+                      {active && (
+                        <span className="lt-dock-name" aria-hidden>
+                          {label}
+                        </span>
+                      )}
+                    </span>
+                    <span className="lt-dock-label">{label}</span>
+                  </Link>
+                );
+              })}
+              {/* Where the data comes from: a dot, named on hover; it opens the guide. */}
+              <button
+                type="button"
+                className={`lt-dock-item lt-dock-status ${data.status}`}
+                aria-label={`${status.label}${status.detail ? `, ${status.detail}` : ""}. Open the guide`}
+                onClick={() => actions.openGuide()}
+              >
+                <span className="lt-dock-tile">
+                  <IconSwap
+                    show={data.status === "loading" ? "wait" : "dot"}
+                    icons={{ wait: <CircleNotchIcon size={14} className="lt-spin" />, dot: <i className="lt-status-dot" /> }}
+                  />
+                </span>
+                <span className="lt-dock-label">{status.label}</span>
+              </button>
+            </nav>
+
+            {/* Where the data comes from, in words: a strip along the bottom edge,
+                under the dock, until it's dismissed. Phones get the short line. */}
+            {noticeShown && (
+              <div className={`lt-banner lt-notice ${banner === "sample" ? "warning" : "brand"}`}>
+                {banner === "sample" ? (
+                  <FlaskIcon size={16} aria-hidden />
+                ) : (
+                  <BroadcastIcon size={16} aria-hidden />
+                )}
+                <p>
+                  {banner === "sample" ? (
+                    <>
+                      <strong>Sample data.</strong>{" "}
+                      <span className="lt-notice-full">
+                        Fictional tokens and simulated fills, so you can explore before the
+                        backend is connected.
+                      </span>
+                      <span className="lt-notice-short">Fictional fills.</span>
+                    </>
+                  ) : (
+                    <>
+                      <strong>Live market data, paper fills.</strong>{" "}
+                      <span className="lt-notice-full">
+                        Strategies trade on paper. Real swaps happen only when you approve
+                        them in your wallet.
+                      </span>
+                    </>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  className="lt-text-button"
+                  onClick={() => actions.openGuide()}
+                >
+                  How it works
+                </button>
+                <button
+                  type="button"
+                  className="lt-icon-button"
+                  onClick={() => setBannerClosed("closed")}
+                  aria-label="Dismiss"
+                >
+                  <XIcon size={16} aria-hidden />
+                </button>
+              </div>
+            )}
           </div>
           <GuidePanel
             open={guide.open}
             step={guide.step}
             setStep={(step) => setGuide({ open: true, step })}
             onClose={() => setGuide((g) => ({ ...g, open: false }))}
+            onReplayIntro={actions.openIntro}
           />
           <WalletPanel open={wallet.open} intent={wallet.intent} onClose={() => setWallet((w) => ({ ...w, open: false }))} />
+          <AlertsPanel open={alerts.open} bookId={alerts.bookId} onClose={() => setAlerts((a) => ({ ...a, open: false }))} />
+          {(!hydrated || introOpen) && <Intro key={replay} open={introOpen} onDone={finishIntro} />}
         </ShellContext.Provider>
       </WalletProvider>
     </LabDataContext.Provider>

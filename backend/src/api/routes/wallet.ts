@@ -1,12 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireWallet } from '../../auth/index.js';
-import { signalSchema } from '../../contract/schemas.js';
+import { getSettings } from '../../config/settings.js';
+import { exitsRequestSchema, signalSchema } from '../../contract/schemas.js';
 import { createPositionReads } from '../../db/repos/position-reads.js';
 import { listSignals } from '../../db/repos/signals.js';
 import type { createAlertExecution } from '../../execution/alert.js';
 import type { createSignalService } from '../../execution/signals.js';
 import { NotFoundError } from '../../lib/errors.js';
+import type { createUserExits } from '../../positions/user-exits.js';
 import { serializePosition } from '../../positions/view.js';
 import type { ReadDeps } from '../readers.js';
 import { pagination, parseInput } from './query.js';
@@ -18,6 +20,7 @@ const subscription = z.strictObject({ book_id: z.string().min(1).max(128) });
 export interface WalletActions {
   alert: ReturnType<typeof createAlertExecution>;
   signals: ReturnType<typeof createSignalService>;
+  exits: ReturnType<typeof createUserExits>;
 }
 
 export function registerWalletRoutes(app: FastifyInstance, { db, clock }: ReadDeps, actions?: WalletActions) {
@@ -56,6 +59,14 @@ export function registerWalletRoutes(app: FastifyInstance, { db, clock }: ReadDe
   });
 
   if (!actions) return;
+  // B21: the wallet moves its own open alert position's stop and trail start.
+  app.post<{ Params: { id: string } }>('/me/positions/:id/exits', options, async ({ params, wallet, body }) => {
+    const request = parseInput(exitsRequestSchema, body);
+    await actions.exits.move(params.id, wallet, request, await getSettings(db));
+    const row = await positions.byId(params.id);
+    if (!row) throw new NotFoundError('Position not found');
+    return serializePosition(row);
+  });
   app.post<{ Params: { id: string } }>('/signals/:id/prepare', options, ({ params, wallet }) =>
     actions.alert.prepare(params.id, wallet));
   app.post<{ Params: { id: string } }>('/signals/:id/submit', options, async ({ params, wallet, body }, reply) => {

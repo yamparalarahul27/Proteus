@@ -40,13 +40,17 @@ export type Lab = ReturnType<typeof useLab>;
 /** The strategy a visitor chose Follow on, carried through connecting and signing in. */
 export type FollowIntent = { bookId: string; bookName: string };
 
-/** Shell actions that views can call: open the guide or the wallet panel. */
+/** Shell actions that views can call: open the guide, the welcome tour, the wallet panel or a strategy's Telegram alerts. */
 export type ShellActions = {
   openGuide: (step?: number) => void;
+  openIntro: () => void;
   openWallet: (intent?: FollowIntent) => void;
+  openAlerts: (bookId: string) => void;
 };
 export const ShellContext = createContext<ShellActions>({
   openGuide: () => {},
+  openIntro: () => {},
   openWallet: () => {},
+  openAlerts: () => {},
 });
 export const useShell = () => useContext(ShellContext);

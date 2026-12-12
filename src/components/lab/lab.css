@@ -1,7 +1,8 @@
-/* Long-Tail Lab. One stylesheet, scoped to .lt and its side panels. */
+/* Proteus. One stylesheet, scoped to .lt and its side panels. */
 
 .lt,
-.lt-sheet-root {
+.lt-sheet-root,
+.lt-intro {
   --ink: #0e1a2b;
   --ink-2: #33445a;
   --muted: #5f7084;
@@ -11,18 +12,27 @@
   --bg: #f4f6f9;
   --surface: #fff;
   --hover: #f6f8fb;
-  --brand: #2453c8;
-  --brand-soft: #ecf1fd;
+  /* Proteus purple, taken from the team's illustrations. */
+  --brand: #5b2bd6;
+  --brand-soft: #f0ebfe;
   --pos: #0a7a55;
   --pos-soft: #e4f5ec;
   --neg: #bf3a40;
   --neg-soft: #fcebec;
   --warn: #8e600b;
   --warn-soft: #fcf2df;
-  --s1: #2453c8;
+  --s1: #5b2bd6;
   --s2: #0d8b67;
   --s3: #8995a5;
   --radius: 12px;
+  /* The band behind the top bar and page title, the dock and the loader:
+     near black into the illustrations' violet. (DeFi Triangle keeps its navy frost.) */
+  --band: linear-gradient(180deg, #0d0424 0%, #2a0e74 40%, #5b2bd6 80%, #8b6aea 108%);
+  --band-deep: #2a0e74;
+  --band-mid: #5b2bd6;
+  /* The same violets as a fill for primary buttons. */
+  --cta: linear-gradient(180deg, #7a4ef0 0%, #5b2bd6 100%);
+  --cta-hover: linear-gradient(180deg, #6d40e8 0%, #4f22c4 100%);
   --font: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
   --mono: var(--font-num), ui-monospace, "SFMono-Regular", monospace;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -36,15 +46,8 @@
 /* ------------------------------------------------------------------ shell */
 
 .lt {
-  --side: 232px;
-  display: grid;
-  grid-template-columns: var(--side) minmax(0, 1fr);
   min-height: 100dvh;
   background: var(--bg);
-  transition: grid-template-columns 0.22s var(--ease);
-}
-.lt[data-collapsed] {
-  --side: 68px;
 }
 .lt-skip {
   position: absolute;
@@ -68,31 +71,11 @@
   white-space: nowrap;
 }
 
-.lt-side {
-  position: sticky;
-  top: 0;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 14px 12px;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-  z-index: 50;
-  min-width: 0;
-}
-.lt-side-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 40px;
-}
 .lt-brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 6px;
+  padding: 4px 6px 4px 0;
   font-family: "GeistPixelSquare", var(--font);
   font-size: 15px;
   letter-spacing: 0;
@@ -103,101 +86,36 @@
 .lt-brand:hover {
   color: var(--ink);
 }
-.lt-nav {
-  display: grid;
-  gap: 2px;
-}
-.lt-nav a,
-.lt-side-guide,
-.lt-attribution {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: 10px;
-  color: var(--ink-2);
-  font-weight: 500;
-  white-space: nowrap;
-}
-.lt-nav a:hover,
-.lt-side-guide:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.lt-nav a[aria-current="page"] {
-  background: var(--ink);
-  color: #fff;
-}
-.lt-side-foot {
-  margin-top: auto;
-  display: grid;
-  gap: 2px;
-  border-top: 1px solid var(--line-2);
-  padding-top: 12px;
-}
-.lt-side-guide {
-  width: 100%;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 500;
-  text-align: left;
-}
-.lt-attribution {
-  font-size: 12.5px;
-  color: var(--muted);
-  height: 36px;
-}
-.lt-attribution:hover {
-  color: var(--ink);
-}
-.lt-side .lt-nav-close,
-.lt-nav-backdrop {
-  display: none;
-}
-
-.lt[data-collapsed] .lt-side-head {
-  flex-direction: column;
-  gap: 6px;
-}
-.lt[data-collapsed] .lt-brand span,
-.lt[data-collapsed] .lt-nav span,
-.lt[data-collapsed] .lt-side-guide span,
-.lt[data-collapsed] .lt-attribution span {
-  display: none;
-}
-.lt[data-collapsed] .lt-nav a,
-.lt[data-collapsed] .lt-side-guide,
-.lt[data-collapsed] .lt-attribution {
-  justify-content: center;
-  padding: 0;
-}
-.lt[data-collapsed] [data-tip]:hover::after,
-.lt[data-collapsed] [data-tip]:focus-visible::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: calc(100% + 12px);
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 5px 9px;
-  border-radius: 7px;
-  background: var(--ink);
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 60;
-  animation: lt-fade 0.12s ease both;
-}
 
 .lt-body {
+  position: relative;
+  isolation: isolate;
   min-width: 0;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  /* Room for the dock, so it never covers the footer. */
+  padding-bottom: 88px;
 }
+/*
+ * The purple band as a backdrop: behind the top bar and the page title,
+ * ending just below it. Page sets --lt-band from the title.
+ */
+.lt-band {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: -1;
+  height: var(--lt-band, 168px);
+  background: var(--band);
+  pointer-events: none;
+  transition: height 0.35s var(--ease);
+}
+/*
+ * The top bar sits on the band, clear. Once the page scrolls it shrinks to
+ * the logo, the guide icon and the wallet button, on frosted purple.
+ */
 .lt-top {
   position: sticky;
   top: 0;
@@ -207,41 +125,85 @@
   gap: 10px;
   height: 60px;
   padding: 0 28px;
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--line);
+  color: #fff;
+  border-bottom: 1px solid transparent;
+  transition:
+    height 0.25s var(--ease),
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+}
+.lt-top[data-compact] {
+  height: 50px;
+  background: rgba(32, 10, 86, 0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+.lt-top .lt-brand {
+  color: #fff;
+}
+.lt-top .lt-brand img {
+  filter: brightness(0) invert(1);
+}
+.lt-top-brand span,
+.lt-guide-button span {
+  display: inline-block;
+  max-width: 160px;
+  overflow: hidden;
+  transition:
+    max-width 0.25s var(--ease),
+    opacity 0.2s ease;
+}
+.lt-top[data-compact] .lt-top-brand span,
+.lt-top[data-compact] .lt-guide-button span {
+  max-width: 0;
+  opacity: 0;
+}
+.lt-top[data-compact] .lt-top-brand {
+  gap: 0;
+}
+.lt-top .lt-guide-button {
+  color: rgba(255, 255, 255, 0.86);
+}
+.lt-top .lt-guide-button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.lt-top[data-compact] .lt-guide-button {
+  width: 34px;
+  padding: 0;
+  gap: 0;
+}
+/* On the band the primary button stays white: violet on violet would vanish. */
+.lt-top .lt-button.primary {
+  border-color: #fff;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: none;
+}
+.lt-top .lt-button.primary:hover {
+  background: #efe9fd;
+  color: var(--ink);
+}
+.lt-top .lt-button.wallet {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.lt-top[data-compact] .lt-button {
+  height: 34px;
+}
+.lt-top :focus-visible,
+.lt-page-head :focus-visible,
+.lt-page > .lt-back:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 .lt-top-space {
   flex: 1;
 }
-.lt-top .lt-menu,
-.lt-top .lt-top-brand {
-  display: none;
-}
 .lt-top-brand {
-  align-items: center;
-}
-.lt-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  font-size: 12.5px;
-  font-weight: 550;
-  white-space: nowrap;
-}
-.lt-status.live {
-  color: var(--pos);
-}
-.lt-status.pending {
-  color: var(--warn);
-}
-.lt-status.offline {
-  color: var(--neg);
+  margin-right: 6px;
 }
 .lt-live-dot {
   display: inline-block;
@@ -280,6 +242,60 @@
 }
 .lt-banner .lt-icon-button {
   color: inherit;
+}
+
+/* The data notice: a slim strip along the bottom edge with the dock floating
+   above it. While it shows, the dock and the page's end move up by its height. */
+.lt {
+  --notice-h: 0px;
+}
+.lt.has-notice {
+  --notice-h: 40px;
+}
+.lt.has-notice .lt-body {
+  padding-bottom: calc(88px + var(--notice-h));
+}
+.lt-banner.lt-notice {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 59;
+  height: calc(var(--notice-h) + env(safe-area-inset-bottom));
+  margin: 0;
+  /* Text on the page's gutter, like the cards above it. */
+  padding: 0 max(28px, calc((100vw - 1320px) / 2 + 28px)) env(safe-area-inset-bottom);
+  border-radius: 0;
+  box-shadow: inset 0 1px 0 rgba(92, 63, 7, 0.12);
+  font-size: 13px;
+  white-space: nowrap;
+  animation: lt-notice-in 0.3s var(--ease) both;
+}
+.lt-notice.brand {
+  box-shadow: inset 0 1px 0 rgba(91, 43, 214, 0.14);
+}
+.lt-notice p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lt-notice-short {
+  display: none;
+}
+@keyframes lt-notice-in {
+  from {
+    translate: 0 100%;
+  }
+}
+@media (max-width: 900px) {
+  .lt-banner.lt-notice {
+    padding-inline: 16px;
+  }
+}
+/* Dev only: the Agentation feedback button (src/components/DevFeedback.tsx)
+   rides above the notice too, so it never covers the dismiss button. */
+body:has(.lt.has-notice) agentation-toolbar {
+  bottom: calc(20px + 40px);
 }
 
 .lt-main {
@@ -332,14 +348,68 @@
   color: var(--ink);
   background: var(--hover);
 }
+/* Words drawn into a sentence: Solana with its mark, buy and sell with a
+   filled arrow in their colour. Each stays on one line with its mark. */
+.lt-sol,
+.lt-trade-word {
+  white-space: nowrap;
+}
+.lt-sol-mark {
+  display: inline-block;
+  margin-right: 0.24em;
+  vertical-align: -0.06em;
+}
+.lt-trade-word.buy {
+  color: var(--pos);
+}
+.lt-trade-word.sell {
+  color: var(--neg);
+}
+.lt-trade-arrow {
+  display: inline-block;
+  width: 0.66em;
+  height: 0.66em;
+  margin-right: 0.14em;
+  fill: currentColor;
+  vertical-align: 0.02em;
+}
+/* Primary actions carry the brand: the illustrations' violet as a fill. White
+   text holds 5:1 at the light top of the gradient. */
 .lt-button.primary {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--cta);
+  border-color: #5227c4;
   color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 16px -10px rgba(91, 43, 214, 0.7);
 }
 .lt-button.primary:hover {
-  background: #1d2d44;
+  background: var(--cta-hover);
   color: #fff;
+}
+/* Telegram in its own blue: a solid button for the plane alone (white on
+   #229ed9 clears 3:1 for an icon), and a round mark everywhere else. */
+.lt-button.telegram {
+  background: #229ed9;
+  border-color: #229ed9;
+  color: #fff;
+}
+.lt-button.telegram:hover {
+  background: #1b8cc3;
+  border-color: #1b8cc3;
+  color: #fff;
+}
+.lt-tg-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #2aabee 0%, #229ed9 100%);
+  color: #fff;
+}
+/* The plane sits a touch left of centre in Telegram's own mark. */
+.lt-tg-mark > svg {
+  translate: -6% 2%;
 }
 .lt-button.ghost {
   background: transparent;
@@ -398,11 +468,17 @@
 }
 .lt-text-button {
   border: 0;
-  background: none;
-  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.6);
+  padding: 6px 11px;
   color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.08);
+  cursor: pointer;
+}
+.lt-text-button:hover {
+  background: #fff;
 }
 .lt-back {
   display: inline-flex;
@@ -445,20 +521,22 @@
   color: var(--brand);
 }
 
+/* Filter bars share one height (32px) and one pill shape: the switch, the
+   chips and the search box line up top and bottom. */
 .lt-segmented {
   display: inline-flex;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 999px;
   background: #e8edf2;
 }
 .lt-segmented button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 30px;
+  height: 26px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-2);
   font-weight: 550;
@@ -479,7 +557,7 @@
   gap: 6px;
 }
 .lt-chip {
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--line);
@@ -500,12 +578,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 32px;
   min-width: 210px;
   margin-left: auto;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 999px;
   background: var(--surface);
   color: var(--muted);
 }
@@ -601,6 +679,60 @@
   font-family: var(--mono);
   font-size: 12.5px;
 }
+/*
+ * Copy: a small square that turns into a green check once the value is on
+ * the clipboard, then back.
+ */
+.lt-copy {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.lt-copy:hover {
+  border-color: var(--ink-2);
+  background: var(--bg);
+  color: var(--ink);
+}
+.lt-copy.done,
+.lt-copy.done:hover {
+  border-color: var(--pos);
+  background: var(--pos);
+  color: #fff;
+}
+.lt-hash-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lt-address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lt-address code {
+  min-width: 0;
+  padding: 3px 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #f1f4f8;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .lt-hash {
   padding: 3px 8px;
   border-radius: 6px;
@@ -624,10 +756,12 @@
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 4px;
+  /* The band ends 20px below; this keeps what follows on the light page. */
+  margin-bottom: 22px;
 }
 .lt-page-head h1 {
   margin: 0;
+  color: #fff;
   font-size: 28px;
   line-height: 1.15;
   font-weight: 600;
@@ -635,15 +769,39 @@
 }
 .lt-page-head p {
   margin: 6px 0 0;
-  color: var(--muted);
+  color: rgba(232, 224, 253, 0.78);
   font-size: 14px;
   max-width: 640px;
 }
+/* Actions sit on the title's line (its 32px line box), not by the last line
+   of the description. */
 .lt-page-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-self: flex-start;
+  min-height: 32px;
   gap: 8px;
+}
+.lt-page-actions .lt-button:not(.primary) {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.lt-page-actions .lt-button:not(.primary):hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.lt-page-actions .lt-button.primary {
+  border-color: #fff;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: none;
+}
+.lt-page > .lt-back {
+  color: rgba(232, 224, 253, 0.8);
+}
+.lt-page > .lt-back:hover {
+  color: #fff;
 }
 .lt-panel {
   min-width: 0;
@@ -666,15 +824,36 @@
 .lt-panel.flush-body > .lt-empty {
   padding-bottom: 28px;
 }
+/* When the title and its action don't fit side by side, the action drops
+   below rather than squeezing the title onto several lines. */
 .lt-panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 14px;
-  min-height: 24px;
+  min-height: 28px;
 }
+/* A panel's link to its page, drawn as a small outline button. */
+.lt-panel-head > .lt-text-link {
+  height: 28px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.lt-panel-head > .lt-text-link:hover {
+  border-color: var(--ink-2);
+  background: var(--bg);
+}
+
 .lt .lt-panel-head h2 {
+  min-width: min(100%, max-content);
   margin: 0;
   display: flex;
   align-items: center;
@@ -837,6 +1016,29 @@ a.lt-row:hover {
   letter-spacing: -0.03em;
   object-fit: cover;
   box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.06);
+}
+/* A token without a logo: the shared coin shape with the symbol's first
+   letter. The letter sits on the centre of the coin's flat face, which leaves
+   out the curled corner: 45.3% across, 54.8% down (measured from the SVG's
+   paths). Capitals in this font are centred in a line-height: 1 box, so the
+   padding alone places them: twice each offset from the middle, in em of the
+   letter (0.44 × the mark's size), so it holds at every size. */
+.lt-mark.lt-fallback-mark,
+.lt-bokeh-mark.lt-fallback-mark {
+  display: inline-grid;
+  place-items: center;
+  padding: 0.218em 0.214em 0 0;
+  border-radius: 0;
+  background: url("/tokens/fallback.svg") center / contain no-repeat;
+  box-shadow: none;
+  color: #4f5b6d;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.lt-bokeh-mark.lt-fallback-mark {
+  display: grid;
+  font-size: calc(var(--s) * 0.4);
 }
 
 .lt-pos-row {
@@ -1027,6 +1229,12 @@ a.lt-row:hover {
   background: none;
 }
 
+.lt-spark-fluid {
+  min-width: 0;
+}
+.lt-spark-fluid > svg {
+  display: block;
+}
 .lt-spark .line {
   fill: none;
   stroke-width: 1.75;
@@ -1238,6 +1446,33 @@ a.lt-row:hover {
   border-radius: 50%;
   background: var(--surface);
 }
+/*
+ * Overview panels side by side share a row's height: the hero centres its
+ * figures above a curve on the panel's floor, and lists give each row an
+ * equal share rather than leaving a gap below.
+ */
+.lt-grid.overview > .lt-panel {
+  display: flex;
+  flex-direction: column;
+}
+.lt-grid.overview .lt-hero-body {
+  flex: 1;
+}
+.lt-hero-curve {
+  margin: 14px -20px -18px;
+  overflow: hidden;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.lt-grid.overview .lt-race,
+.lt-grid.overview .lt-screen-list {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+.lt-grid.overview .lt-race li,
+.lt-grid.overview .lt-screen-list li {
+  display: grid;
+}
 .lt-hero-body {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
@@ -1270,45 +1505,240 @@ a.lt-row:hover {
   color: var(--muted);
   font-size: 13px;
 }
+/*
+ * The market signal, drawn as a real traffic light: a rounded metal housing
+ * with a sheen, a hood over each lamp, dim tinted glass for the lamps that
+ * are off, and the lit lamp glowing. Red is risk off, amber no reading,
+ * green risk on.
+ */
 .lt-signal {
+  flex-shrink: 0;
   display: grid;
-  gap: 4px;
-  padding: 6px;
-  border-radius: 11px;
-  background: var(--ink);
+  gap: 6px;
+  padding: 8px 7px 7px;
+  border-radius: 13px;
+  background: linear-gradient(90deg, #141d29 0%, #2b3747 42%, #1a2431 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.4),
+    0 0 0 1px #0b121b,
+    0 10px 20px -10px rgba(14, 26, 43, 0.7);
 }
 .lt-signal i {
-  width: 11px;
-  height: 11px;
+  --lamp: #3a1517;
+  --lamp-edge: #1c0a0b;
+  position: relative;
+  display: block;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  background: #2b3b52;
+  background: radial-gradient(circle at 50% 45%, var(--lamp) 0%, var(--lamp-edge) 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.55),
+    0 0 0 1.5px #070c13;
 }
-.lt-market.off .lt-signal i:nth-child(1) {
-  background: #ff6b6b;
-  box-shadow: 0 0 8px #ff6b6b;
+/* The hood: a dark crescent over the top of each lamp. */
+.lt-signal i::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 3px solid transparent;
+  border-top-color: #060a10;
+  border-radius: 50%;
 }
-.lt-market.none .lt-signal i:nth-child(2) {
-  background: #ffc04d;
-  box-shadow: 0 0 8px #ffc04d;
+/* The glint on the glass. */
+.lt-signal i::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  left: 24%;
+  width: 34%;
+  height: 22%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  rotate: -20deg;
 }
-.lt-market.on .lt-signal i:nth-child(3) {
-  background: #3ddc97;
-  box-shadow: 0 0 8px #3ddc97;
+.lt-signal [data-lamp="amber"] {
+  --lamp: #3b2c10;
+  --lamp-edge: #1d1607;
 }
-.lt-market-row {
+.lt-signal [data-lamp="green"] {
+  --lamp: #10392a;
+  --lamp-edge: #071b13;
+}
+.lt-market.off .lt-signal [data-lamp="red"],
+.lt-market.none .lt-signal [data-lamp="amber"],
+.lt-market.on .lt-signal [data-lamp="green"] {
+  background: radial-gradient(
+    circle at 50% 45%,
+    #fff 0%,
+    var(--lit-core) 22%,
+    var(--lit) 58%,
+    var(--lit-edge) 100%
+  );
+  box-shadow:
+    0 0 0 1.5px #070c13,
+    0 0 9px 2px var(--glow),
+    0 0 22px 6px var(--glow-far);
+  animation: lt-lamp 2.4s ease-in-out infinite alternate;
+}
+.lt-market.off .lt-signal [data-lamp="red"]::after,
+.lt-market.none .lt-signal [data-lamp="amber"]::after,
+.lt-market.on .lt-signal [data-lamp="green"]::after {
+  background: rgba(255, 255, 255, 0.55);
+}
+.lt-signal [data-lamp="red"] {
+  --lit-core: #ffb4b0;
+  --lit: #ff4b4f;
+  --lit-edge: #b3141a;
+  --glow: rgba(255, 75, 79, 0.75);
+  --glow-far: rgba(255, 75, 79, 0.28);
+}
+.lt-signal [data-lamp="amber"] {
+  --lit-core: #ffe3a3;
+  --lit: #ffb020;
+  --lit-edge: #b86b00;
+  --glow: rgba(255, 176, 32, 0.75);
+  --glow-far: rgba(255, 176, 32, 0.28);
+}
+.lt-signal [data-lamp="green"] {
+  --lit-core: #b8f7d8;
+  --lit: #22d98a;
+  --lit-edge: #08804b;
+  --glow: rgba(34, 217, 138, 0.75);
+  --glow-far: rgba(34, 217, 138, 0.28);
+}
+@keyframes lt-lamp {
+  to {
+    box-shadow:
+      0 0 0 1.5px #070c13,
+      0 0 12px 3px var(--glow),
+      0 0 30px 9px var(--glow-far);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-signal i {
+    animation: none !important;
+  }
+}
+/* The two rules that decide the market, each with its own small chart. */
+.lt-market-rules {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-market-rules li {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 0;
+  gap: 10px;
+  padding: 11px 0;
   border-top: 1px solid var(--line-2);
-  font-size: 13.5px;
 }
-.lt-market-row > span:first-child {
+.lt-market-rules li > div {
+  display: grid;
   flex: 1;
+  gap: 7px;
+  min-width: 0;
+}
+.lt-rule-mark {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.lt-rule-mark.met { color: var(--pos); }
+.lt-rule-mark.unmet { color: var(--neg); }
+.lt-rule-mark.none { color: var(--line); }
+.lt-rule-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.lt-rule-head > .lt-num {
+  font-size: 13px;
+}
+.lt-market-rules small {
   color: var(--muted);
+  font-size: 12px;
 }
 .lt-market .lt-meter {
-  margin: 2px 0 6px;
+  margin: 0;
+}
+.lt-sol-gauge {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg);
+}
+.lt-sol-gauge i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.lt-sol-gauge .fill {
+  border-radius: 999px;
+  opacity: 0.35;
+}
+.lt-sol-gauge .avg {
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+.lt-sol-gauge .dot {
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.lt-sol-gauge.up .fill,
+.lt-sol-gauge.up .dot { background: var(--pos); }
+.lt-sol-gauge.down .fill,
+.lt-sol-gauge.down .dot { background: var(--neg); }
+.lt-breadth {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  height: 8px;
+}
+.lt-breadth i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lt-breadth i.up {
+  background: var(--pos);
+  box-shadow: none;
+}
+/* Over this line, the rule is met. */
+.lt-breadth .half {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+.lt-market-note {
+  margin: 0 0 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lt-market-at {
+  margin: 2px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: 12px;
 }
 .lt-race {
   list-style: none;
@@ -1317,7 +1747,7 @@ a.lt-row:hover {
 }
 .lt-race-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) 120px 92px 104px;
+  grid-template-columns: minmax(120px, 170px) minmax(100px, 1fr) 92px 104px;
   align-items: center;
   gap: 16px;
   padding: 10px 0;
@@ -1438,6 +1868,8 @@ button.lt-streak-day:hover {
 /* -------------------------------------------------------------- strategies */
 
 .lt-card {
+  position: relative;
+  isolation: isolate;
   display: grid;
   gap: 14px;
   align-content: start;
@@ -1445,11 +1877,20 @@ button.lt-streak-day:hover {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  border-top: 3px solid var(--line);
 }
-.lt-card.s1 { border-top-color: var(--s1); }
-.lt-card.s2 { border-top-color: var(--s2); }
-.lt-card.s3 { border-top-color: var(--s3); }
+/* Each strategy's colour shows as a mosaic fading out of the top-right
+   corner, behind the content, instead of a coloured top border. */
+.lt-card > .lt-mosaic {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  border-start-end-radius: calc(var(--radius) - 1px);
+  pointer-events: none;
+}
+.lt-card.s1 > .lt-mosaic { color: var(--s1); }
+.lt-card.s2 > .lt-mosaic { color: var(--s2); }
+.lt-card.s3 > .lt-mosaic { color: var(--s3); }
 .lt-card header {
   display: flex;
   align-items: flex-start;
@@ -1800,7 +2241,7 @@ button.lt-streak-day:hover {
   grid-template-columns: 36px minmax(0, 1fr);
   column-gap: 12px;
 }
-.lt-flow svg {
+.lt-flow li > svg {
   grid-row: span 2;
   box-sizing: content-box;
   padding: 8px;
@@ -1899,6 +2340,21 @@ button.lt-streak-day:hover {
   font-size: 12.5px;
   color: var(--muted);
 }
+.lt-cli > .lt-cli-line,
+.lt-codes dd {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.lt-cli-line code,
+.lt-codes dd code {
+  flex: 1;
+  min-width: 0;
+}
+.lt-cli-line .lt-copy,
+.lt-codes dd .lt-copy {
+  margin-top: 5px;
+}
 
 /* ------------------------------------------------------------------- trade */
 
@@ -1939,6 +2395,20 @@ button.lt-streak-day:hover {
   color: #fff;
   font-family: var(--mono);
   font-size: 11px;
+}
+/* The steps and the button on the left, the team's coin-hand illustration on
+   the right, bleeding off the panel's bottom edge. Hidden on phones. */
+.lt-trade-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 28px;
+  overflow: hidden;
+}
+.lt-trade-art {
+  width: 188px;
+  height: auto;
+  margin: -6px 4px -18px 0;
 }
 .lt-trade-cta {
   display: flex;
@@ -2443,6 +2913,169 @@ button.lt-streak-day:hover {
   margin: 2px 0 0;
   font-size: 13px;
 }
+
+/* Exits as price lines, like an order ticket's chart: the stop loss in red
+   under the entry, the trail start in green above it, each with its move and
+   its dollars in pills. Draggable lines carry a grip and take arrow keys. */
+.lt-exits {
+  display: grid;
+  gap: 14px;
+}
+.lt-exits-chart {
+  position: relative;
+  height: 260px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 25px, var(--line-2) 25px 26px),
+    var(--surface);
+}
+.lt-exit-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition:
+    top 0.35s var(--ease),
+    height 0.35s var(--ease);
+}
+.lt-exit-zone.loss {
+  background: linear-gradient(180deg, rgba(191, 58, 64, 0.04), rgba(191, 58, 64, 0.16));
+}
+.lt-exit-zone.gain,
+.lt-exit-zone.kept {
+  background: linear-gradient(0deg, rgba(10, 122, 85, 0.04), rgba(10, 122, 85, 0.15));
+}
+.lt-exit {
+  --c: var(--muted);
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  transform: translateY(-50%);
+  transition: top 0.35s var(--ease);
+}
+.lt-exits.dragging .lt-exit,
+.lt-exits.dragging .lt-exit-zone {
+  transition: none;
+}
+.lt-exit.stop { --c: var(--neg); }
+.lt-exit.arm,
+.lt-exit.trail { --c: var(--pos); }
+.lt-exit.entry { --c: var(--ink-2); }
+.lt-exit.now { --c: var(--ink); }
+.lt-exit.high { --c: var(--faint); }
+.lt-exit-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--c);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lt-exit.drag .lt-exit-tag {
+  padding-left: 5px;
+  box-shadow: 0 4px 10px -6px var(--c);
+}
+.lt-exit.entry .lt-exit-tag,
+.lt-exit.now .lt-exit-tag,
+.lt-exit.high .lt-exit-tag {
+  background: var(--surface);
+  color: var(--c);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lt-exit-rule {
+  flex: 1;
+  min-width: 12px;
+  border-top: 1.5px dashed var(--c);
+}
+.lt-exit.stop .lt-exit-rule,
+.lt-exit.arm .lt-exit-rule,
+.lt-exit.trail .lt-exit-rule {
+  border-top-style: solid;
+}
+.lt-exit-pills {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.lt-exit-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--c);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lt-exit.stop .lt-exit-pill,
+.lt-exit.arm .lt-exit-pill {
+  background: var(--c);
+  box-shadow: none;
+  color: #fff;
+}
+.lt-exit.drag {
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.lt-exit.drag:hover .lt-exit-rule,
+.lt-exits.dragging .lt-exit.drag:focus .lt-exit-rule {
+  border-top-width: 2.5px;
+}
+.lt-exit.drag:focus {
+  outline: none;
+}
+.lt-exit.drag:focus-visible .lt-exit-tag {
+  outline: 2px solid var(--c);
+  outline-offset: 2px;
+}
+.lt-exits .lt-ladder-key .now { background: var(--ink); }
+.lt-exits .lt-ladder-key .arm { background: var(--pos); }
+.lt-exits-sum {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.lt-practice-exits {
+  display: grid;
+  gap: 16px;
+}
+.lt-exits-open {
+  color: var(--pos);
+}
+@media (max-width: 760px) {
+  .lt-exits-chart {
+    height: 236px;
+  }
+  .lt-exit {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .lt-exit-tag {
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+  .lt-exit-pill {
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+}
 .lt-timeline {
   display: grid;
   gap: 14px;
@@ -2497,6 +3130,46 @@ button.lt-streak-day:hover {
 }
 
 /* -------------------------------------------------------------- animations */
+
+/* Icon swaps (IconSwap): every icon of a swap sits in one grid cell. The one
+   shown is sharp and full size; the rest wait blurred, faded and at a quarter
+   size. A change moves both ways at once over 300ms with no bounce, so the
+   old icon and the new one read as one motion. Waiting icons pause their own
+   loops (spinners, the triangle trace). Reduced motion keeps the fade only. */
+.lt-swap {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  vertical-align: middle;
+}
+.lt-swap-item {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  scale: 0.25;
+  filter: blur(4px);
+  transition-property: opacity, scale, filter;
+  transition-duration: 0.3s;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  pointer-events: none;
+}
+.lt-swap-item[data-shown] {
+  opacity: 1;
+  scale: 1;
+  filter: none;
+}
+.lt-swap-item:not([data-shown]) * {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-swap-item {
+    scale: 1;
+    filter: none;
+    transition: opacity 0.2s ease-out;
+  }
+}
 
 .lt-spin {
   animation: lt-spin 0.9s linear infinite;
@@ -2568,60 +3241,6 @@ button.lt-streak-day:hover {
 }
 
 @media (max-width: 900px) {
-  .lt,
-  .lt[data-collapsed] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lt-side {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: 276px;
-    height: 100dvh;
-    transform: translateX(-102%);
-    transition: transform 0.24s var(--ease);
-    box-shadow: 16px 0 48px rgba(14, 26, 43, 0.16);
-  }
-  .lt[data-nav-open] .lt-side {
-    transform: none;
-  }
-  .lt[data-nav-open] .lt-nav-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 45;
-    background: rgba(14, 26, 43, 0.32);
-    animation: lt-fade 0.2s ease both;
-  }
-  .lt-side .lt-collapse {
-    display: none;
-  }
-  .lt-side .lt-nav-close {
-    display: inline-grid;
-  }
-  .lt[data-collapsed] .lt-side-head {
-    flex-direction: row;
-  }
-  .lt[data-collapsed] .lt-brand span,
-  .lt[data-collapsed] .lt-nav span,
-  .lt[data-collapsed] .lt-side-guide span,
-  .lt[data-collapsed] .lt-attribution span {
-    display: inline;
-  }
-  .lt[data-collapsed] .lt-nav a,
-  .lt[data-collapsed] .lt-side-guide,
-  .lt[data-collapsed] .lt-attribution {
-    justify-content: flex-start;
-    padding: 0 12px;
-  }
-  .lt[data-collapsed] [data-tip]:hover::after {
-    display: none;
-  }
-  .lt-top .lt-menu,
-  .lt-top .lt-top-brand {
-    display: inline-flex;
-  }
   .lt-top {
     padding: 0 14px;
     gap: 8px;
@@ -2651,6 +3270,12 @@ button.lt-streak-day:hover {
   .lt-howto {
     grid-template-columns: 1fr;
     gap: 16px;
+  }
+  .lt-trade-intro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lt-trade-art {
+    display: none;
   }
   .lt-search {
     margin-left: 0;
@@ -2689,9 +3314,15 @@ button.lt-streak-day:hover {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 10px;
   }
-  .lt-proof-row .lt-hash {
+  .lt-proof-row .lt-hash-copy {
     grid-column: 1 / -1;
     order: 3;
+  }
+  /* The lines under the day start where the date does (icon 20 + gap 10). */
+  .lt-proof-row > .lt-muted,
+  .lt-proof-row > .lt-text-link,
+  .lt-proof-row .lt-hash-copy {
+    margin-left: 30px;
   }
   .lt-signal-row,
   .lt-mine-row {
@@ -2702,7 +3333,7 @@ button.lt-streak-day:hover {
     justify-self: start;
   }
   .lt-race-row {
-    grid-template-columns: minmax(0, 1fr) 96px 80px;
+    grid-template-columns: minmax(110px, 150px) minmax(0, 1fr) 80px;
   }
   .lt-race-slots {
     display: none;
@@ -2711,12 +3342,8 @@ button.lt-streak-day:hover {
 
 @media (max-width: 640px) {
   .lt-guide-button span,
-  .lt-button.wallet .lt-num,
-  .lt-status span {
+  .lt-button.wallet .lt-num {
     display: none;
-  }
-  .lt-status {
-    padding: 0 8px;
   }
   .lt-page-head h1 {
     font-size: 24px;
@@ -2729,6 +3356,10 @@ button.lt-streak-day:hover {
   }
   .lt-stat-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* An odd last stat takes the full row instead of leaving a gap beside it. */
+  .lt-stat-row > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .lt-facts,
   .lt-quote {
@@ -2749,7 +3380,7 @@ button.lt-streak-day:hover {
   .lt-race-row {
     grid-template-columns: minmax(0, 1fr) 80px;
   }
-  .lt-race-row .lt-spark {
+  .lt-race-row .lt-spark-fluid {
     display: none;
   }
   .lt-guide-card {
@@ -3329,14 +3960,12 @@ button.lt-streak-day:hover {
   gap: 12px;
   min-width: 0;
 }
-.lt-watch-head > div,
-.lt-watch.prompt > div:first-of-type {
+.lt-watch-head > div {
   display: grid;
   flex: 1;
   min-width: 0;
 }
-.lt-watch-head small,
-.lt-watch.prompt span {
+.lt-watch-head small {
   color: var(--ink-2);
   font-size: 12.5px;
 }
@@ -3484,16 +4113,283 @@ button.lt-streak-day:hover {
   flex-wrap: wrap;
   gap: 8px;
 }
-.lt-watch.prompt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
+/* ---------------------------------------------------- follow a strategy */
+
+/*
+ * One card per strategy, in black and white: its name and kind, its return,
+ * its own equity curve as the picture, how it sells, and two ways to follow
+ * it (watch on this device, or the Telegram channel).
+ */
+.lt-follow {
+  display: grid;
+  gap: 12px;
+  animation: lt-rise 0.3s var(--ease) both;
 }
-.lt-watch-pick {
+.lt-follow-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.lt-follow-nav {
+  display: flex;
   gap: 6px;
+  margin-left: auto;
+  align-self: center;
+}
+.lt-follow-head h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.lt-follow-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* Three across when they fit; past that the rail slides sideways. */
+.lt-follow-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(240px, calc((100% - 20px) / 3));
+  gap: 10px;
+  /* Room for the hover shadow inside the scroller. */
+  margin: -4px -4px -14px;
+  padding: 4px 4px 14px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+  scrollbar-width: none;
+}
+.lt-follow-cards::-webkit-scrollbar {
+  display: none;
+}
+.lt-follow-card {
+  scroll-snap-align: start;
+}
+.lt-follow-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.lt-follow-card:hover {
+  border-color: #cbd5e0;
+  box-shadow: 0 14px 30px -22px rgba(14, 26, 43, 0.45);
+}
+.lt-follow-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lt-follow-title > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.lt-follow-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.lt-follow-title small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-follow-title > .lt-num {
+  font-size: 14px;
+  font-weight: 600;
+}
+/* The curve runs edge to edge across the card. */
+.lt-follow-card .lt-curve {
+  margin: 0 -14px;
+}
+.lt-follow-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lt-button.icon {
+  flex-shrink: 0;
+  width: 30px;
+  padding: 0;
+}
+
+/* Exit tags drifting past in one line, faded at both edges. */
+.lt-ticker {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 18px), transparent);
+}
+.lt-ticker-track {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 0 6px 0 0;
+  list-style: none;
+  animation: lt-ticker 16s linear infinite;
+}
+.lt-ticker-track li {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.lt-follow-card:hover .lt-ticker-track,
+.lt-follow-card:focus-within .lt-ticker-track {
+  animation-play-state: paused;
+}
+@keyframes lt-ticker {
+  to {
+    translate: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-ticker {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .lt-ticker-track {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    row-gap: 4px;
+    animation: none;
+  }
+  .lt-ticker-track[aria-hidden] {
+    display: none;
+  }
+}
+
+/* A strategy's equity on its card: ink line, faint area, dashed start. */
+.lt-curve {
+  min-width: 0;
+}
+.lt-curve svg {
+  display: block;
+}
+.lt-curve .area {
+  fill: var(--ink);
+  opacity: 0.06;
+}
+.lt-curve .start {
+  stroke: var(--ink);
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+  opacity: 0.22;
+}
+.lt-curve .line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.lt-curve .dot {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+/* The Telegram alerts sheet. */
+.lt-alert {
+  display: grid;
+  gap: 18px;
+}
+.lt-alert-art {
+  justify-self: center;
+  width: 180px;
+  height: auto;
+  margin: -4px 0 -6px;
+}
+.lt-alert-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-alert-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lt-alert-steps li > span {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.lt-alert-steps p {
+  margin: 0;
+  font-size: 14px;
+}
+.lt-tg-post {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.lt-tg-post figcaption {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lt-tg-chat {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+.lt-tg-bubble {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.lt-tg-channel {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.lt-alert-fine {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lt-alert-foot {
+  display: flex;
+  gap: 8px;
+}
+.lt-alert-foot .lt-button.primary {
+  flex: 1;
 }
 @media (max-width: 640px) {
   .lt-watch-head {
@@ -3545,7 +4441,8 @@ button.lt-streak-day:hover {
 /* Connect → Sign in → Follow, as a three-step line. */
 .lt-follow-steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -3700,17 +4597,6 @@ button.lt-streak-day:hover {
   }
 }
 
-/* Mobile drawer: while closed it is hidden from the keyboard and screen
-   readers (LabShell also marks it inert). It hides after sliding out. */
-@media (max-width: 900px) {
-  .lt:not([data-nav-open]) .lt-side {
-    visibility: hidden;
-    transition:
-      transform 0.24s var(--ease),
-      visibility 0s linear 0.24s;
-  }
-}
-
 /* ------------------------------------------------- practice decision */
 
 /* The no-wallet practice signal on Trade: a filled card that opens into the
@@ -3784,4 +4670,1227 @@ button.lt-streak-day:hover {
   margin: 0;
   padding-left: 18px;
   color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------ dock */
+
+/*
+ * The site's navigation: a frosted dock fixed at the bottom of every page.
+ * The current page sits on a dark tile with a dot under it. On a pointer
+ * device the hovered icon magnifies and lifts, its neighbours a little less,
+ * and its name appears above it. On a phone it becomes a full-width tab bar
+ * with the names always shown.
+ */
+.lt-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + var(--notice-h) + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 6px;
+  border-radius: 999px;
+  /* A quiet take on the band: two close purples, not dark to bright. */
+  background: linear-gradient(180deg, #34178a 0%, #26106a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 0 1px rgba(38, 16, 106, 0.85),
+    0 16px 32px -18px rgba(38, 16, 106, 0.5);
+  translate: -50% 0;
+}
+.lt-dock-item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  color: rgba(255, 255, 255, 0.66);
+  outline: none;
+}
+.lt-dock-tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+/* The tile holds its place inside the dock; on hover only the icon lifts. */
+.lt-dock-tile > .lt-swap {
+  transform-origin: 50% 100%;
+  transition:
+    scale 0.28s cubic-bezier(0.3, 1.4, 0.5, 1),
+    translate 0.28s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.lt-dock-item:hover {
+  color: #fff;
+}
+.lt-dock-item:hover .lt-dock-tile {
+  background: rgba(255, 255, 255, 0.1);
+}
+.lt-dock-item[aria-current="page"] {
+  color: var(--ink);
+}
+/* The current page widens into a pill with its name. */
+.lt-dock-item[aria-current="page"] .lt-dock-tile {
+  display: flex;
+  gap: 7px;
+  width: auto;
+  padding: 0 15px 0 11px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.4);
+}
+.lt-dock-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Its tooltip would repeat the name: kept for screen readers only. */
+.lt-dock-item[aria-current="page"] .lt-dock-label {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.lt-dock-item:focus-visible .lt-dock-tile {
+  outline: 2px solid #8fb2ff;
+  outline-offset: 2px;
+}
+/*
+ * The triangle loader: the logo's outline traces itself and clears, over a
+ * faint copy of the mark. With reduced motion it breathes instead.
+ */
+.lt-tri path {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lt-tri .ghost {
+  opacity: 0.14;
+}
+.lt-tri .trace {
+  stroke-dasharray: 1 1;
+  animation: lt-trace 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes lt-trace {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes lt-breathe {
+  from {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-tri .trace {
+    stroke-dasharray: none;
+    animation: lt-breathe 1.2s ease-in-out infinite alternate;
+  }
+}
+.lt-page-loader {
+  display: grid;
+  place-items: center;
+  min-height: 46vh;
+  color: var(--band-mid);
+  /* A quick page shows nothing at all. */
+  animation: lt-fade 0.2s ease 0.15s both;
+}
+.lt-dock-tri .ghost {
+  opacity: 0.25;
+}
+
+/* The data's source: a dot in a ring at the dock's end, the size of the other
+   tiles, so the end circle mirrors the first one. */
+button.lt-dock-item {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.lt-dock-status .lt-dock-tile {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.lt-dock-status:hover .lt-dock-tile {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.lt-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+.lt-dock-status.live .lt-status-dot {
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+  animation: lt-pulse 2.2s ease-out infinite;
+}
+.lt-dock-status.error .lt-status-dot {
+  background: #f87171;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.24);
+}
+.lt-dock-label {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 50%;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  translate: -50% 4px;
+  transition:
+    opacity 0.15s ease,
+    translate 0.15s ease;
+}
+.lt-dock-item:hover .lt-dock-label,
+.lt-dock-item:focus-visible .lt-dock-label {
+  opacity: 1;
+  translate: -50% 0;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lt-dock-item:not([aria-current="page"]):hover .lt-dock-tile > .lt-swap {
+    scale: 1.18;
+    translate: 0 -3px;
+  }
+  .lt-dock-item:hover + .lt-dock-item:not([aria-current="page"]) .lt-dock-tile > .lt-swap,
+  .lt-dock-item:not([aria-current="page"]):has(+ .lt-dock-item:hover) .lt-dock-tile > .lt-swap {
+    scale: 1.07;
+    translate: 0 -1px;
+  }
+}
+
+@media (max-width: 760px) {
+  .lt-body {
+    padding-bottom: 84px;
+  }
+  .lt.has-notice .lt-body {
+    padding-bottom: calc(84px + var(--notice-h));
+  }
+  .lt-notice-full {
+    display: none;
+  }
+  .lt-notice-short {
+    display: inline;
+  }
+  /* Edges on the page gutter, like the cards above. The pill and the ring
+     sit 5px in on every side, so both ends are concentric with the dock;
+     the icons between share what is left evenly. */
+  .lt-dock {
+    left: 16px;
+    right: 16px;
+    bottom: calc(10px + var(--notice-h) + env(safe-area-inset-bottom));
+    gap: 0;
+    padding: 5px;
+    translate: none;
+  }
+  .lt-dock-item {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .lt-dock-item[aria-current="page"],
+  .lt-dock-status {
+    flex: none;
+  }
+  .lt-dock-tile {
+    width: 100%;
+    height: 40px;
+  }
+  .lt-dock-item[aria-current="page"] .lt-dock-tile {
+    gap: 6px;
+    padding: 0 12px 0 10px;
+  }
+  .lt-dock-status .lt-dock-tile {
+    width: 40px;
+  }
+  /* No tooltips on touch: names are for screen readers, except the current page's. */
+  .lt-dock-label {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    opacity: 1;
+  }
+}
+@media (max-width: 520px) {
+  .lt-top-brand span {
+    display: none;
+  }
+}
+/* The narrowest phones: the current page keeps its white pill, without the name. */
+@media (max-width: 359px) {
+  .lt-dock-name {
+    display: none;
+  }
+  .lt-dock-item[aria-current="page"] .lt-dock-tile {
+    width: 40px;
+    padding: 0;
+  }
+}
+
+/* ------------------------------------------------------------ welcome tour */
+
+.lt-guide-replay {
+  margin-top: 16px;
+}
+
+.lt-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: none;
+  place-items: center;
+  padding: 32px;
+  background: radial-gradient(ellipse at center, #fbfcfe 0%, var(--bg) 72%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  isolation: isolate;
+}
+html[data-lt-intro="open"] .lt-intro {
+  display: grid;
+}
+.lt-intro-card {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  width: min(940px, 100%);
+  min-height: min(580px, calc(100dvh - 64px));
+  background: rgba(255, 255, 255, 0.84);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 1px rgba(14, 26, 43, 0.06),
+    0 1px 2px rgba(14, 26, 43, 0.04),
+    0 32px 72px -36px rgba(14, 26, 43, 0.35);
+}
+.lt-intro-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 14px 20px 14px 24px;
+}
+.lt-intro-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lt-intro-skip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.lt-intro-skip:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.lt-intro-skip.foot {
+  display: none;
+}
+
+.lt-intro-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 44px;
+  padding: 4px 44px 28px;
+  animation: lt-intro-in 0.32s var(--ease);
+}
+@keyframes lt-intro-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.lt-intro-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--brand);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lt-intro-badge {
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: #efe9ff;
+  color: #4a2ea0;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.lt-intro-copy h2 {
+  /* The workspace's global h2 is a flex row; here it is a sentence with marks in it. */
+  display: block;
+  margin: 12px 0 14px;
+  font-size: clamp(27px, 3.1vw, 36px);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+  outline: none;
+}
+.lt-intro-text {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.lt-intro-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 22px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lt-intro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-weight: 550;
+}
+.lt-intro-visual {
+  display: grid;
+  align-content: center;
+  min-height: 330px;
+  padding: 20px;
+  border-radius: 16px;
+  background: rgba(244, 246, 249, 0.8);
+}
+.lt-intro-card[data-step="welcome"] .lt-intro-visual {
+  padding: 8px 0;
+  background: none;
+}
+
+/* Footer: step dots and count on the left, the way forward on the right. */
+.lt-intro-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 14px 20px 14px 24px;
+  border-top: 1px solid var(--line-2);
+}
+.lt-intro-steps {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-right: auto;
+}
+.lt-intro-progress {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-intro-progress button {
+  position: relative;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: width 0.3s var(--ease);
+}
+.lt-intro-progress button::before {
+  content: "";
+  position: absolute;
+  inset: 12px 2px;
+  border-radius: 99px;
+  background: var(--line);
+  transition: background 0.3s var(--ease);
+}
+.lt-intro-progress button:hover::before {
+  background: var(--faint);
+}
+.lt-intro-progress button[data-state="done"]::before {
+  background: var(--ink);
+}
+.lt-intro-progress button[data-state="current"] {
+  width: 42px;
+}
+.lt-intro-progress button[data-state="current"]::before {
+  background: var(--brand);
+}
+.lt-intro-count {
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.lt-intro-actions,
+.lt-intro-choices {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Welcome: the three parts as a sliding deck of full-colour cards. */
+/* Landscape cards: words on the left, the illustration large in the
+   top-right over the mosaic, the small chart or figure along the bottom. */
+.lt-deck {
+  position: relative;
+  height: 232px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-deck-card {
+  position: absolute;
+  inset: 0 16% 0 0;
+  transform-origin: right center;
+  transition:
+    transform 0.7s var(--ease),
+    opacity 0.7s var(--ease);
+}
+.lt-deck-card[data-pos="0"] {
+  z-index: 3;
+}
+.lt-deck-card[data-pos="1"] {
+  z-index: 2;
+  transform: translateX(10%) scale(0.9);
+  opacity: 0.9;
+}
+.lt-deck-card[data-pos="2"] {
+  z-index: 1;
+  transform: translateX(19%) scale(0.8);
+  opacity: 0.7;
+}
+/* White cards, each with its tone as a mosaic fading out of the top-right
+   corner and as the colour of its icon and art. No filled tile. */
+.lt-deck-card button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 22px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 18px 40px -26px rgba(14, 26, 43, 0.45);
+}
+.lt-deck-card button > .lt-mosaic {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  color: var(--tone-solid);
+  pointer-events: none;
+}
+.lt-deck-card button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+/* One family: violet, orchid, amber. */
+.lt-deck-card[data-tone="buy"] {
+  --tone-ink: #3d1a9e;
+  --tone-solid: #5b2bd6;
+}
+.lt-deck-card[data-tone="sell"] {
+  --tone-ink: #6b1f96;
+  --tone-solid: #a637e9;
+}
+.lt-deck-card[data-tone="proof"] {
+  --tone-ink: #8a4f06;
+  --tone-solid: #e38a12;
+}
+.lt-deck-head {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 132px;
+}
+.lt-deck-illo {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+}
+.lt-deck-num,
+.lt-deck-card strong,
+.lt-deck-text {
+  max-width: calc(100% - 150px);
+}
+.lt-deck-num {
+  color: var(--tone-ink);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.lt-deck-card strong {
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.lt-deck-text {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.lt-deck-art {
+  display: flex;
+  align-items: flex-end;
+  min-height: 52px;
+  margin-top: auto;
+}
+.lt-deck-checks {
+  display: flex;
+  gap: 6px;
+}
+.lt-deck-checks span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 99px;
+  background: var(--tone-solid);
+  color: #fff;
+}
+.lt-deck-line {
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  overflow: visible;
+}
+.lt-deck-line :is(line, polyline) {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lt-deck-line .price {
+  stroke: currentColor;
+  stroke-width: 2.4;
+}
+.lt-deck-line .trail {
+  stroke: var(--tone-solid);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.lt-deck-line .after {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 4;
+  opacity: 0.4;
+}
+.lt-deck-line .stop {
+  stroke: var(--neg);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}
+.lt-deck-line circle {
+  fill: var(--tone-solid);
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+.lt-deck-kept {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.lt-deck-kept .lt-num {
+  color: var(--tone-ink);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+/* Step visuals */
+.lt-intro-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.lt-intro-stat .lt-num {
+  color: var(--ink);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.lt-intro-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-intro-checks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13px;
+}
+.lt-intro-checks li > svg {
+  flex: none;
+  color: var(--pos);
+}
+.lt-intro-market {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.lt-intro-market[data-tone="rising"] {
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+.lt-intro-market[data-tone="falling"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.lt-intro-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lt-intro-chart line,
+.lt-intro-chart polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lt-intro-chart line.entry {
+  stroke: var(--faint);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+.lt-intro-chart line.stop {
+  stroke: var(--neg);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.lt-intro-chart polyline.price {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+.lt-intro-chart polyline.after {
+  stroke: var(--faint);
+  stroke-width: 1.6;
+  stroke-dasharray: 3 4;
+}
+.lt-intro-chart polyline.trail {
+  stroke: var(--pos);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+.lt-intro-chart circle.exit {
+  fill: var(--pos);
+  stroke: #fff;
+  stroke-width: 2;
+}
+.lt-intro-chart .label {
+  stroke: none;
+  fill: var(--muted);
+  font-family: var(--font);
+  font-size: 10.5px;
+}
+.lt-intro-chart .label.stop {
+  fill: var(--neg);
+}
+.lt-intro-chart .label.trail,
+.lt-intro-chart .label.exit {
+  fill: var(--pos);
+  font-weight: 600;
+}
+.lt-intro-exits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.lt-intro-exits div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lt-intro-exits dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-intro-exits dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.lt-intro-exits dd small {
+  display: block;
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 450;
+  letter-spacing: 0;
+  opacity: 0.85;
+}
+.lt-intro-exits [data-tone="stop"] {
+  background: var(--neg-soft);
+  box-shadow: none;
+}
+.lt-intro-exits [data-tone="stop"] :is(dt, dd) {
+  color: var(--neg);
+}
+.lt-intro-exits [data-tone="trail"] {
+  background: var(--pos-soft);
+  box-shadow: none;
+}
+.lt-intro-exits [data-tone="trail"] :is(dt, dd) {
+  color: var(--pos);
+}
+.lt-intro-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.lt-intro-seal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 550;
+}
+.lt-intro-seal svg {
+  flex: none;
+}
+
+/* The last step: the hands span the panel from edge to edge, the arms
+   running off both sides, with the points below. */
+.lt-intro-card[data-step="begin"] .lt-intro-visual {
+  overflow: hidden;
+}
+.lt-intro-begin {
+  display: grid;
+  gap: 6px;
+}
+.lt-intro-art {
+  width: calc(100% + 40px);
+  max-width: none;
+  height: auto;
+  margin: -20px -20px 0;
+}
+.lt-intro-points {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-intro-points li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 14.5px;
+  font-weight: 550;
+}
+.lt-intro-points li > span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+/*
+ * Background: the screened tokens, out of focus and drifting. Smaller ones
+ * sit farther back, so they blur more. Hover brings one into focus with its
+ * colour ring and the screen's verdict.
+ */
+/* Absolute without a z-index, so it forms no layer of its own: tokens rest
+   under the card, and a hovered one (with its label) can rise above it. */
+.lt-bokeh {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.lt-bokeh-token {
+  --s: 64px;
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  border-radius: 50%;
+  filter: blur(var(--blur));
+  opacity: var(--alpha);
+  pointer-events: auto;
+  will-change: translate;
+  transition:
+    filter 0.35s ease,
+    opacity 0.35s ease,
+    scale 0.35s ease;
+  animation:
+    lt-bokeh-in 0.9s ease both,
+    lt-bokeh-drift 14s ease-in-out var(--delay, 0s) infinite;
+}
+.lt-bokeh-token[data-size="xs"] {
+  --s: 34px;
+  --blur: 1.5px;
+  --alpha: 0.75;
+}
+.lt-bokeh-token[data-size="sm"] {
+  --s: 48px;
+  --blur: 2px;
+  --alpha: 0.75;
+}
+.lt-bokeh-token[data-size="md"] {
+  --s: 64px;
+  --blur: 2.5px;
+  --alpha: 0.7;
+}
+.lt-bokeh-token[data-size="lg"] {
+  --s: 82px;
+  --blur: 3.5px;
+  --alpha: 0.65;
+}
+.lt-bokeh-token[data-size="xl"] {
+  --s: 100px;
+  --blur: 4.5px;
+  --alpha: 0.6;
+}
+@keyframes lt-bokeh-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lt-bokeh-drift {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 9px -7px;
+  }
+  50% {
+    translate: -7px 9px;
+  }
+  75% {
+    translate: -9px -7px;
+  }
+}
+.lt-bokeh-mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #fff;
+  object-fit: cover;
+  box-shadow: 0 6px 18px -8px rgba(14, 26, 43, 0.35);
+}
+.lt-bokeh-token::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 1.5px solid var(--ring);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.lt-bokeh-token:hover {
+  z-index: 2;
+  filter: none;
+  opacity: 1;
+  scale: 1.12;
+}
+.lt-bokeh-token:hover::before {
+  opacity: 0.7;
+}
+.lt-bokeh-label {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  display: block;
+  width: max-content;
+  white-space: nowrap;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 10px 24px -12px rgba(14, 26, 43, 0.35);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+  translate: -50% 0;
+  transition: opacity 0.2s ease;
+}
+.lt-bokeh-token[data-flip] .lt-bokeh-label {
+  top: auto;
+  bottom: calc(100% + 14px);
+}
+.lt-bokeh-token[data-edge="start"] .lt-bokeh-label {
+  left: 0;
+  translate: none;
+}
+.lt-bokeh-token[data-edge="end"] .lt-bokeh-label {
+  left: auto;
+  right: 0;
+  translate: none;
+}
+.lt-bokeh-token:hover .lt-bokeh-label {
+  opacity: 1;
+}
+.lt-bokeh-label strong {
+  color: var(--ink);
+}
+.lt-intro-credit {
+  position: absolute;
+  right: 20px;
+  bottom: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+.lt-intro-credit:hover {
+  color: var(--ink);
+}
+.lt-intro-source {
+  margin: 10px 0 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+@media (max-width: 760px) {
+  .lt-intro {
+    place-items: stretch;
+    padding: 0;
+  }
+  .lt-bokeh,
+  .lt-intro-credit {
+    display: none;
+  }
+  .lt-intro-card {
+    width: 100%;
+    min-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    background: var(--surface);
+    box-shadow: none;
+  }
+  .lt-intro-top {
+    min-height: 56px;
+    padding: 8px 10px 8px 16px;
+  }
+  /* Skip tour moves from the header to the bottom: offered, not pushed. */
+  .lt-intro-top .lt-intro-skip {
+    display: none;
+  }
+  .lt-intro-skip.foot {
+    display: block;
+    flex-basis: 100%;
+    min-height: 44px;
+  }
+  .lt-intro-body {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 22px;
+    padding: 4px 20px 24px;
+  }
+  .lt-intro-copy h2 {
+    font-size: 27px;
+  }
+  .lt-intro-text {
+    font-size: 15px;
+  }
+  .lt-intro-where {
+    margin-top: 16px;
+  }
+  .lt-intro-visual {
+    min-height: 0;
+    padding: 14px;
+  }
+  .lt-intro-art {
+    width: calc(100% + 28px);
+    margin: -14px -14px 0;
+  }
+  .lt-deck {
+    height: 196px;
+  }
+  .lt-deck-card {
+    inset: 0 12% 0 0;
+  }
+  .lt-deck-card[data-pos="1"] {
+    transform: translateX(9%) scale(0.92);
+  }
+  .lt-deck-card[data-pos="2"] {
+    transform: translateX(17%) scale(0.84);
+  }
+  .lt-deck-card button {
+    padding: 16px 18px;
+  }
+  .lt-deck-head {
+    top: 8px;
+    right: 8px;
+    width: 108px;
+    height: 96px;
+  }
+  .lt-deck-num,
+  .lt-deck-card strong,
+  .lt-deck-text {
+    max-width: calc(100% - 104px);
+  }
+  .lt-deck-card strong {
+    font-size: 19px;
+  }
+  .lt-intro-exits {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .lt-intro-exits div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .lt-intro-exits dd {
+    margin: 0;
+    text-align: right;
+  }
+  .lt-intro-foot {
+    position: sticky;
+    bottom: 0;
+    flex-wrap: wrap;
+    gap: 10px 8px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--surface);
+  }
+  .lt-intro-count {
+    display: none;
+  }
+  .lt-intro-progress button {
+    width: 18px;
+  }
+  .lt-intro-progress button[data-state="current"] {
+    width: 30px;
+  }
+  .lt-intro-actions {
+    margin-left: auto;
+    gap: 6px;
+  }
+  .lt-intro .lt-button {
+    min-height: 44px;
+  }
+  .lt-intro-choices {
+    flex-basis: 100%;
+    flex-direction: column-reverse;
+  }
+  .lt-intro-choices .lt-button {
+    justify-content: center;
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-intro-body,
+  .lt-bokeh-token {
+    animation: none;
+  }
+  .lt-intro-progress button,
+  .lt-intro-progress button::before,
+  .lt-deck-card,
+  .lt-bokeh-token {
+    transition: none;
+  }
+  /* No sliding: the three cards sit in a column. */
+  .lt-deck {
+    display: grid;
+    gap: 8px;
+    height: auto;
+  }
+  .lt-deck-card,
+  .lt-deck-card[data-pos] {
+    position: static;
+    transform: none;
+    opacity: 1;
+  }
+  .lt-deck-art {
+    display: none;
+  }
+  .lt-deck-card button {
+    min-height: 112px;
+  }
+  .lt-deck-head {
+    width: 96px;
+    height: 88px;
+  }
 }

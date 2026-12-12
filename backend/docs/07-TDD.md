@@ -239,6 +239,16 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - DEP-002 (U): the frontend bundle has no `COINGECKO`, `JUPITER_API_KEY`, `SECRET` or `RPC_URL` strings (script check)
 - HAND-001: secret scan clean; README covers judges' steps; all gates green
 
+## B21 moving an alert position's exits
+
+<a id="user-exits-tests"></a>
+
+- EXITS-B1 (I): only the signed-in wallet's own open alert position moves. No session gives 401, an unknown position 404, another wallet's or a paper position 403, a closing or closed one 409 `POSITION_NOT_OPEN`. The response and `GET /api/me/positions` carry the new values.
+- EXITS-B2 (U, I): each bound at its edge and one step past it: the stop floor, the gap under the price now, the gap under an unarmed trail start, the lowest and highest trail start, whole steps, a stale price (503) and a trail start on a position without a trail. A refused move changes nothing and journals nothing.
+- EXITS-B3 (I): the move journals `EXITS_MOVED` with the old and new values, wallet-scoped, in the same transaction; the public journal leaves it out.
+- EXITS-B4 (I): the next position check uses the moved stop and trail start.
+- EXITS-B5 (U, I): an armed trail refuses a new trail start, and its stop still moves.
+
 ## B20 fixed-stop scorecard
 
 <a id="stop-scorecard-tests"></a>

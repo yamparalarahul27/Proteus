@@ -1,19 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
-import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
-import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
-import { TrendUpIcon } from "@phosphor-icons/react/dist/csr/TrendUp";
-import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
-import { PowerIcon } from "@phosphor-icons/react/dist/csr/Power";
-import { HandIcon } from "@phosphor-icons/react/dist/csr/Hand";
-import { FunnelIcon } from "@phosphor-icons/react/dist/csr/Funnel";
-import { TrafficSignalIcon } from "@phosphor-icons/react/dist/csr/TrafficSignal";
-import { ClockCountdownIcon } from "@phosphor-icons/react/dist/csr/ClockCountdown";
-import { ReceiptIcon } from "@phosphor-icons/react/dist/csr/Receipt";
-import { FlaskIcon } from "@phosphor-icons/react/dist/csr/Flask";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import {
   netPnl,
   price,
@@ -40,11 +27,12 @@ import {
   type Icon,
   type Tone,
 } from "./ui";
+import { ArrowRightIcon, CaretRightIcon, ClockCountdownIcon, CoinsIcon, FlaskIcon, FunnelIcon, HandIcon, PowerIcon, ReceiptIcon, ShieldWarningIcon, TrafficSignalIcon, TrendUpIcon } from "./icons";
 
 export const EXIT_META: Record<string, { icon: Icon; tone: Tone }> = {
   "Stop hit": { icon: ShieldWarningIcon, tone: "negative" },
   "Trailing stop": { icon: TrendUpIcon, tone: "positive" },
-  "Time limit": { icon: HourglassIcon, tone: "neutral" },
+  "Time limit": { icon: ClockCountdownIcon, tone: "neutral" },
   "Kill switch": { icon: PowerIcon, tone: "warning" },
   Manual: { icon: HandIcon, tone: "neutral" },
 };
@@ -199,7 +187,7 @@ export function Positions() {
           </div>
         )}
         {rows.length ? (
-          <ul className="lt-rows">
+          <ul className="lt-rows" data-kubai-still>
             {rows.map((p) => (
               <PositionRow key={p.id} p={p} onSelect={() => set({ position: p.id })} />
             ))}
@@ -224,7 +212,7 @@ export function Positions() {
             title="No open positions"
             action={
               <Link className="lt-button" href="/screener">
-                See today’s screen <ArrowRightIcon size={15} aria-hidden />
+                See today’s screen <ArrowRightIcon size={15} />
               </Link>
             }
           >

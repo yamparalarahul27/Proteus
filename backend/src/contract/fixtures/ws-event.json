@@ -19,6 +19,7 @@
     "stop_price": "0.0000092",
     "trail_armed": true,
     "trail_price": "0.00001056",
+    "trail_trigger_pct": "15",
     "high_price": "0.000012",
     "last_price": "0.000012",
     "last_price_at": "2026-12-10T08:30:00.000Z",

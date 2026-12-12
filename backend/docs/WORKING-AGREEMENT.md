@@ -27,6 +27,14 @@ The living status of the backend. Every agent reads this first and updates it la
 - [ ] Backend owner reviews the `PreparedSignal` contract change and the prepared-skip rule (see Blockers).
 - [ ] The review agent rechecks both review docs' "Recheck after the build" lists.
 
+**B21 moving alert exits (2026-12-12)** — Code complete and committed on `feat/welcome-tour`. Rahul asked for its PR to merge once CI is green, and for the backend owner to review it after the merge. `POST /api/me/positions/:id/exits` lets the wallet that holds an open alert position move its stop and trail start within five new `user_*` settings (03-Contracts §2.2). It journals `EXITS_MOVED` wallet-scoped. `Position` gains `trail_trigger_pct`. The dashboard's Exits panel calls the route only when `NEXT_PUBLIC_LAB_USER_STOPS=on`.
+- [x] EXITS-B2 and EXITS-B5 unit tests pass (10). Backend unit 286 of 286, lint, typecheck and build pass. Root checks pass (134 tests).
+- [ ] EXITS-B1–B5 integration tests (5, in `test/integration/user-exits.test.ts`) and the extended CFG-004 first run in the PR's CI; the merge waits for them. They were written first but not run here: no PostgreSQL on this machine.
+- [ ] Backend owner reviews the contract change and the new error code (see Blockers).
+- [ ] After deploy, Rahul sets `NEXT_PUBLIC_LAB_USER_STOPS=on` on the frontend host and rebuilds.
+
+**Next step (B21)** — The backend owner reviews the merged change, starting with the contract (see Blockers).
+
 ## Status by prompt
 
 | Prompt | Status | Date | Tests passing | Notes |
@@ -51,6 +59,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
 | B16 Telegram | done | 2026-12-10 | TG-001–008 (8 unit), TG-009 (1 integration) | Public-only, post-commit delivery and green gates |
 | B18 Final handoff | not started | | | |
+| B21 Move alert exits | in progress | 2026-12-12 | EXITS-B2, EXITS-B5 (10 unit) | Route, settings, contract and docs done. EXITS-B1–B5 integration (5) written, to run in CI. |
 | B20 Fixed-stop scorecard | in progress | 2026-12-12 | STOPCARD-001–005 | Contract, samples, inventory and dashboard panel on `main`. Reader, grader and public detail filter (STOPCARD-002–004: 21 unit, 8 integration) on `feat/stop-scorecard-api`, awaiting review. The deployed inventory is still open. |
 
 ## Completed goals
@@ -88,6 +97,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
+- [ ] B21 contract review (2026-12-12): `Position` gains `trail_trigger_pct` (decimal string, `"0"` = no trail; read as `null` from an older backend), the new `ExitsRequest`, the route `POST /api/me/positions/:id/exits`, the error code `POSITION_NOT_OPEN` (409) and the `EXITS_MOVED` journal kind. Five new settings with defaults (`user_exit_step_pct` 0.5, `user_stop_floor_pct` 50, `user_stop_gap_pct` 1, `user_exit_gap_pct` 2, `user_trail_trigger_max_pct` 100) are seeded at startup. No migration and no new backend environment variables. The frontend switch is `NEXT_PUBLIC_LAB_USER_STOPS=on`.
 - [ ] Prepared quote units and skip (2026-12-12, on `feat/review-round-1`): review the contract change. `PreparedSignal.quote` gains `out_mint`, `out_symbol`, `out_decimals` and `out_ui_amount` (nullable, default null, so older responses still parse), and `out_amount` must now be an integer string. `POST /api/wallet/signals/:id/skip` now also accepts a prepared, unexpired signal. No migration and no new environment variables.
 - [ ] Token icons: review the contract change (`image_url` on positions, screen rows, token details and signals). Migration 007 runs with the normal startup migration. DISC-012 and API-007 passed in PR #39's CI.
 - [ ] B20 backend owner runs the [inventory SQL](examples/stop-scorecard-inventory.sql) against the deployed database and returns per-book counts, the verified API base URL and an example public stop if available. See the [handoff](08-Stop-Loss-Scorecard.md) for the command and delivery order.
@@ -103,6 +113,9 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B21 moves are percent points from `entry_price`, the unit the dashboard drags in. "At least 1 point under the price now" compares the stop's move with the price's move from entry. `trail_trigger_pct: null` keeps the stored trail start, so a stop-only move never touches it. An armed or absent trail accepts only `null`.
+- B21 answers another wallet's position, or a paper or auto one, with 403, as signal actions do, and a closing or closed one with the new 409 `POSITION_NOT_OPEN`. A price older than `stale_after_sec` gives 503 `UPSTREAM_UNAVAILABLE`: the backend fails closed rather than check a stop against an old price.
+- B21 takes the same row lock as the position check (`SELECT … FOR UPDATE`), so a move and a tick never interleave. The route lives with the wallet actions, which hold the pool. After the commit it publishes `position.updated` to the wallet channel, best effort, like the manager. The fixed-stop scorecard grades public paper positions only, so a moved alert stop never reaches it.
 - Prepared quote units: the backend names the output asset from the trade direction (a buy pays out the signal's token, a sell pays out USDC) and formats `out_ui_amount` from the raw amount with decimal.js. Unknown token decimals reject prepare with `QUOTE_FAILED` rather than return an amount the wallet can't read. The dashboard shows the amount only when the mint matches the direction and the formatted amount equals the raw amount at the stated decimals; otherwise it says it can't show the quote safely and keeps Sign disabled.
 - Prepared skip: a prepared signal can be skipped until it expires. Skip and submit both lock the signal row, so exactly one of them wins: a skipped signal's submit gets 409 without executing, and a submitted signal can't be skipped. An expired prepared signal can't be skipped.
 - Watch on this device (frontend only): the watched strategy and its last-seen snapshot live in the browser under `lab:watch:v1:<sample|live>`. Nothing is sent to the backend, so no account or wallet is needed and the backend stores no visitor state.
@@ -158,6 +171,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-12 · Claude (Code) · B21 move an alert position's exits
+
+- **Changed** Backend: `src/positions/user-exits.ts` (new: `planExits` and the locked move), `src/api/routes/wallet.ts` (route), `src/api/errors.ts` (`POSITION_NOT_OPEN`), `src/main.ts` (wiring), `src/config/settings.ts` (five `user_*` settings), `src/positions/view.ts` (`trail_trigger_pct`), contract `api.ts`, `schemas.ts` and five position fixtures. Root (same worktree): the dashboard's drag ladder, `src/lib/lab/exits.ts`, `wallet.ts` (`setExits`), `Trade.tsx`, `Practice.tsx` and `docs/b21-user-stops.md`.
+- **Tests** EXITS-B2 and EXITS-B5 (10 unit). EXITS-B1–B5 (5 integration) written first. CFG-004 extended with the five settings. Root EXITS-001–008.
+- **Gates** Backend lint, typecheck, unit 286 of 286 and build passed. Integration runs only in CI (no PostgreSQL here). Root lint, typecheck, 134 of 134 tests and build passed.
+- **Docs** `02-Data-Models.md` (`EXITS_MOVED`), `03-Contracts.md` (§1, §2.2, §2.4), `04-Config.md` and `CONFIG.md` (settings), `06-Strategies-and-Risk.md` §5, `07-TDD.md` (B21), `08-Stop-Loss-Scorecard.md` and this file.
 
 ### 2026-12-12 · Claude (Code) · Judge review round 1: quote units, prepared skip, watch and Follow
 
@@ -222,15 +242,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Backend lint, typecheck, 229 unit tests, 137 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, all 8 tests and build passed. The localhost test passed after sandbox escalation, and the build retained its existing Turbopack warnings.
 - **Docs** Updated `02-Data-Models.md`, `03-Contracts.md`, `04-Config.md`, `CONFIG.md`, `05-Lifecycle.md`, and `07-TDD.md`. B16 is next.
 
-### 2026-12-10 · Codex · B14 wallet sign-in and alert execution
-
-- **Changed** `migrations/004_auth.sql` and `005_alert_execution.sql`, `src/auth/`, wallet API and WebSocket routes, signal storage and execution, and book, position and scheduler wiring. Public position and journal routes and daily proofs protect wallet activity.
-- **Tests** SIG-001 and AUTH-002 (2 unit). AUTH-001/003/004 (4 integration), ALERT-001–007 (17 integration), and the RPC-004 processed-status regression (1 unit). Covered wrong-wallet requests, expired or reused credentials, ambiguous execution, failure isolation, and concurrent submits.
-- **Gates** Lint, typecheck, 228 unit tests, 122 PostgreSQL integration tests, build and zero skips passed. Root lint, typecheck, 8 tests and build passed with existing Turbopack warnings. The real migration sequence applied and reran successfully in an isolated test schema.
-- **Docs** Updated conventions, models, REST and WS contracts, lifecycle, proof rules, TDD and the B14 prompt. No new environment variables. Wallet signing was verified with generated keys and fakes. Dashboard integration is B19.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B14 added wallet sign-in, wallet-scoped routes and WebSocket, and signed alert execution. SIG-001, AUTH-001–004 and ALERT-001–007 passed with 228 unit and 122 integration tests and green root checks.
 - 2026-12-10 · Codex · B13 verified proofs against public Solana RPC (`verify:proof` compares the Memo, journal and API proof). PROOF-005–006 passed with 225 unit and 101 integration tests.
 - 2026-12-10 · Codex · B13 backfilled missed daily proofs from the earliest journal day within the retry window. PROOF-004 and PROOF-005 passed with 217 unit and 101 integration tests.
 - 2026-12-10 · Codex · B13 added the daily proof, its scheduler and the proof CLIs. PROOF-001–005 passed with 217 unit and 99 integration tests.

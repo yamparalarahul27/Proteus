@@ -308,16 +308,34 @@ test("UX-005 wraps Tab inside the open navigation drawer", () => {
   assert.equal(wrapTab([], null, false), null);
 });
 
-test("UX-005 makes the closed drawer inert, closes on Escape and names the Guide button", () => {
+test("UX-005 keeps navigation in reach on every screen: a bottom dock of named links", () => {
   const shell = source("src/components/lab/LabShell.tsx");
-  assert.match(shell, /inert=\{compact && !navOpen\}/);
-  assert.match(shell, /e\.key === "Escape"/);
-  assert.match(shell, /menuRef\.current\?\.focus\(\)/);
+  // No drawer to open, trap or hide: the dock is always on screen.
+  assert.doesNotMatch(shell, /lt-side|navOpen/);
+  assert.match(shell, /<nav className="lt-dock" aria-label="Main">/);
+  assert.match(shell, /aria-current=\{active \? "page" : undefined\}/);
+  // Each icon keeps its page name as real text, so it has an accessible name.
+  assert.match(shell, /<span className="lt-dock-label">\{label\}<\/span>/);
+  // Every link is named once; the current page also shows its name in the dock.
+  assert.match(shell, /aria-label=\{label\}\s+aria-current=\{active \? "page" : undefined\}/);
+  assert.match(shell, /\{active && \(\s*<span className="lt-dock-name" aria-hidden>/);
   assert.match(shell, /className="lt-button ghost lt-guide-button"\s+aria-label="Guide"/);
   const css = source("src/components/lab/lab.css");
-  const fixes = css.slice(css.indexOf("Judge review fixes"));
-  assert.ok(fixes.length < css.length, "the review fixes section exists");
-  assert.match(fixes, /\.lt:not\(\[data-nav-open\]\) \.lt-side \{[^}]*visibility: hidden/);
+  assert.match(css, /\.lt-dock \{[^}]*position: fixed/);
+  // The page leaves room for the dock, so it never covers the footer.
+  assert.match(css, /\.lt-body \{[^}]*padding-bottom: 88px/);
+});
+
+test("UX-005 says where the data comes from once: in words in the banner, as a dot in the dock", () => {
+  const shell = source("src/components/lab/LabShell.tsx");
+  // No text tag in the top bar any more; the dock's dot is named on hover.
+  assert.doesNotMatch(shell, /className=\{`lt-status /);
+  assert.match(shell, /className=\{`lt-dock-item lt-dock-status \$\{data\.status\}`\}/);
+  assert.match(shell, /<span className="lt-dock-label">\{status\.label\}<\/span>/);
+  assert.match(shell, /\{errorShown && \(/);
+  assert.match(shell, /\{noticeShown && \(/);
+  // The Screener's subtitle no longer repeats the sample banner.
+  assert.doesNotMatch(source("src/components/lab/Screener.tsx"), /Sample screen of fictional tokens/);
 });
 
 /* ------------------------------------------ UX-006 · bridge rounding */

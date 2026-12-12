@@ -5,17 +5,18 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ComponentType,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { pct, signedUsd } from "@/lib/lab/mock-data";
+import { markLetter } from "@/lib/lab/token-mark";
+import { CheckIcon, CopyIcon, InfoIcon, MagnifyingGlassIcon, XIcon } from "./icons";
 
 export type Icon = ComponentType<{
   size?: number;
@@ -68,7 +69,7 @@ export function Change({
   className?: string;
 }) {
   if (!Number.isFinite(value))
-    return <span className={`lt-num ${className}`}>—</span>;
+    return <span className={`lt-num ${className}`}>n/a</span>;
   return (
     <span
       className={`lt-num ${value < 0 ? "lt-neg" : value > 0 ? "lt-pos" : ""} ${className}`}
@@ -78,26 +79,7 @@ export function Change({
   );
 }
 
-const MARK_HUES = [
-  ["#e7f0ff", "#1f4fae"],
-  ["#e6f6ef", "#0b6b4f"],
-  ["#fdf0e3", "#9a4d0b"],
-  ["#f1ebff", "#5b3bb5"],
-  ["#e5f5f8", "#0d6577"],
-  ["#fdeaea", "#a3303a"],
-  ["#eef3e2", "#4d6316"],
-  ["#f6e9f3", "#8a2d6e"],
-] as const;
-function hueFor(symbol: string) {
-  let h = 0;
-  for (const c of symbol) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return MARK_HUES[h % MARK_HUES.length];
-}
-
-/**
- * Token icon. Shows the token's image when the data carries one, otherwise a
- * mark drawn from the symbol (sample tokens are fictional and have no logo).
- */
+/** Token icon: the token's own logo when the data carries one, else the fallback mark. */
 export function TokenMark({
   symbol,
   image,
@@ -109,7 +91,6 @@ export function TokenMark({
 }) {
   // The URL that failed to load, so a new URL for the token gets a fresh try.
   const [failed, setFailed] = useState<string | null>(null);
-  const [bg, fg] = hueFor(symbol);
   if (image && failed !== image)
     return (
       // Token logos come from arbitrary hosts; next/image would need each one allow-listed.
@@ -127,18 +108,26 @@ export function TokenMark({
       />
     );
   return (
-    <span
-      className="lt-mark"
-      aria-hidden
-      style={{
-        width: size,
-        height: size,
-        background: bg,
-        color: fg,
-        fontSize: size * 0.42,
-      }}
-    >
-      {symbol.slice(0, 2)}
+    <FallbackMark
+      symbol={symbol}
+      style={{ width: size, height: size, fontSize: size * 0.44 }}
+    />
+  );
+}
+
+/** The shared coin shape with the symbol's first letter on it. */
+export function FallbackMark({
+  symbol,
+  className = "lt-mark",
+  style,
+}: {
+  symbol: string;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <span className={`${className} lt-fallback-mark`} aria-hidden style={style}>
+      {markLetter(symbol)}
     </span>
   );
 }
@@ -170,6 +159,9 @@ export function TokenName({
 /* ----------------------------------------------------------------- layout */
 
 /** Page content. Enters and leaves with a short fade when the route changes. */
+/** How far the purple band runs below a page title, in px. */
+const BAND_BELOW_TITLE = 20;
+
 export function Page({
   title,
   sub,
@@ -183,11 +175,28 @@ export function Page({
   back?: ReactNode;
   children: ReactNode;
 }) {
+  const head = useRef<HTMLElement>(null);
+  // The shell's purple band reaches just past this title, whatever its height.
+  useLayoutEffect(() => {
+    const el = head.current;
+    const body = el?.closest<HTMLElement>(".lt-body");
+    if (!el || !body) return;
+    const fit = () =>
+      body.style.setProperty(
+        "--lt-band",
+        `${Math.round(el.getBoundingClientRect().bottom - body.getBoundingClientRect().top + BAND_BELOW_TITLE)}px`,
+      );
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
   return (
     <ViewTransition enter="lt-enter" exit="lt-exit" default="none">
       <div className="lt-page">
         {back}
-        <header className="lt-page-head">
+        <header className="lt-page-head" ref={head}>
           <div>
             <h1>{title}</h1>
             {sub && <p>{sub}</p>}
@@ -197,6 +206,201 @@ export function Page({
         {children}
       </div>
     </ViewTransition>
+  );
+}
+
+/**
+ * Icons that stand in for one another in one spot: a copy icon that becomes a
+ * check, a spinner that becomes the result. All of them sit stacked in place;
+ * the one named by `show` is visible. On a change the old icon blurs, fades
+ * and shrinks away while the new one comes in the same way reversed, in step,
+ * so the swap reads as one motion. Nothing plays when the page first draws.
+ */
+export function IconSwap({
+  show,
+  icons,
+  className = "",
+}: {
+  show: string;
+  icons: Record<string, ReactNode>;
+  className?: string;
+}) {
+  return (
+    <span className={`lt-swap ${className}`} aria-hidden>
+      {Object.entries(icons).map(([key, icon]) => (
+        <span key={key} className="lt-swap-item" data-shown={key === show ? "" : undefined}>
+          {icon}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** A 0–1 value fixed by a square's place, the same on the server and in every browser. */
+function squareNoise(col: number, row: number, seed: number) {
+  let h = Math.imul(col + 1, 374761393) ^ Math.imul(row + 1, 668265263) ^ Math.imul(seed, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * A corner of small squares in the card's colour (`currentColor`), solid near
+ * the corner and thinning out towards the middle of the card, some squares
+ * lighter than their neighbours. `seed` changes the pattern, so cards side by
+ * side don't repeat each other. Decoration only.
+ */
+export function CornerMosaic({
+  seed = 1,
+  cols = 21,
+  rows = 13,
+  cell = 10,
+  className = "",
+}: {
+  seed?: number;
+  cols?: number;
+  rows?: number;
+  cell?: number;
+  className?: string;
+}) {
+  const squares: ReactNode[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      // col counts from the right edge, row from the top: (0, 0) is the corner.
+      const x = col / cols;
+      const y = row / rows;
+      const reach = Math.max(0, 1 - Math.sqrt(x * x + y * y));
+      // A softer falloff than reach squared, so the squares carry further into the card.
+      const opacity = 0.72 * reach * Math.sqrt(reach) * (0.3 + 0.7 * squareNoise(col, row, seed));
+      if (opacity < 0.04) continue;
+      squares.push(
+        <rect
+          key={`${col}-${row}`}
+          x={(cols - 1 - col) * cell + 1}
+          y={row * cell + 1}
+          width={cell - 2}
+          height={cell - 2}
+          rx={1.5}
+          opacity={(Math.round(opacity * 20) / 20).toFixed(2)}
+        />,
+      );
+    }
+  }
+  return (
+    <svg
+      className={`lt-mosaic ${className}`}
+      width={cols * cell}
+      height={rows * cell}
+      viewBox={`0 0 ${cols * cell} ${rows * cell}`}
+      fill="currentColor"
+      aria-hidden
+    >
+      {squares}
+    </svg>
+  );
+}
+
+/** Solana's mark at text size, in its purple-to-green gradient. */
+export function SolanaMark({ size = "0.82em" }: { size?: number | string }) {
+  const id = `lt-sol-${useId().replace(/[^\w-]/g, "")}`;
+  return (
+    <svg className="lt-sol-mark" width={size} height={size} viewBox="0 0 398 312" aria-hidden>
+      <defs>
+        <linearGradient id={id} x1="0" y1="312" x2="398" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#9945ff" />
+          <stop offset="1" stopColor="#14f195" />
+        </linearGradient>
+      </defs>
+      <g fill={`url(#${id})`}>
+        <path d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7z" />
+        <path d="M64.6 3.8C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1L64.6 3.8z" />
+        <path d="M333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1l-62.7-62.7z" />
+      </g>
+    </svg>
+  );
+}
+
+/** The word Solana with its mark in front, kept on one line. */
+export function Solana() {
+  return (
+    <span className="lt-sol">
+      <SolanaMark />
+      Solana
+    </span>
+  );
+}
+
+const ARROW_UP = "M6 1 11.5 7H8.25v4h-4.5V7H.5z";
+const ARROW_DOWN = "M6 11 .5 5h3.25V1h4.5v4h3.25z";
+
+/**
+ * A sentence with its key words drawn in: Solana gets its mark, "buy" a
+ * filled up arrow in green, "sell" a filled down arrow in red. The words stay
+ * as text, so screen readers and copy-paste read the plain sentence.
+ */
+export function RichText({ text }: { text: string }) {
+  const parts = text.split(/\b(Solana|buys?|sells?)\b/);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (i % 2 === 0) return part;
+        if (part === "Solana") return <Solana key={i} />;
+        const buy = part.startsWith("buy");
+        return (
+          <span key={i} className={`lt-trade-word ${buy ? "buy" : "sell"}`}>
+            <svg className="lt-trade-arrow" viewBox="0 0 12 12" aria-hidden>
+              <path d={buy ? ARROW_UP : ARROW_DOWN} />
+            </svg>
+            {part}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * Copies an address, hash or command. On success the button itself turns
+ * into a green check for a moment, and screen readers hear "Copied".
+ */
+export function CopyButton({
+  value,
+  label,
+  className = "",
+}: {
+  value: string;
+  /** What is copied, for the button's name: "token address", "hash". */
+  label: string;
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <button
+      type="button"
+      className={`lt-copy ${copied ? "done" : ""} ${className}`}
+      aria-label={`Copy ${label}`}
+      title={copied ? "Copied" : `Copy ${label}`}
+      onClick={() => {
+        navigator.clipboard?.writeText(value).then(
+          () => {
+            setCopied(true);
+            window.clearTimeout(timer.current);
+            timer.current = window.setTimeout(() => setCopied(false), 1600);
+          },
+          () => undefined,
+        );
+      }}
+    >
+      <IconSwap
+        show={copied ? "done" : "copy"}
+        icons={{ copy: <CopyIcon size={14} />, done: <CheckIcon size={13} weight="bold" /> }}
+      />
+      <span className="lt-sr" aria-live="polite">
+        {copied ? "Copied" : ""}
+      </span>
+    </button>
   );
 }
 
@@ -279,7 +483,7 @@ export function EmptyState({
   tone = "neutral",
 }: {
   icon: Icon;
-  title: string;
+  title: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
   tone?: Tone;

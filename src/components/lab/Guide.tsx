@@ -1,16 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { CompassIcon } from "@phosphor-icons/react/dist/csr/Compass";
-import { TrafficSignalIcon } from "@phosphor-icons/react/dist/csr/TrafficSignal";
-import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
-import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
-import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
-import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
-import { WalletIcon } from "@phosphor-icons/react/dist/csr/Wallet";
-import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { SidePanel, type Icon } from "./ui";
+import { RichText, SidePanel, type Icon } from "./ui";
+import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CoinsIcon, CompassIcon, SealCheckIcon, ShieldCheckIcon, StrategyIcon, TrafficSignalIcon, WalletIcon } from "./icons";
 
 export const GUIDE: { icon: Icon; title: string; text: string; href: string; cta: string }[] = [
   {
@@ -62,11 +54,13 @@ export function GuidePanel({
   step,
   setStep,
   onClose,
+  onReplayIntro,
 }: {
   open: boolean;
   step: number;
   setStep: (step: number) => void;
   onClose: () => void;
+  onReplayIntro?: () => void;
 }) {
   const current = GUIDE[step] ?? GUIDE[0];
   const StepIcon = current.icon;
@@ -75,7 +69,7 @@ export function GuidePanel({
       open={open}
       onClose={onClose}
       icon={CompassIcon}
-      title="How Long-Tail Lab works"
+      title="How Proteus works"
       sub={`Step ${step + 1} of ${GUIDE.length}`}
       footer={
         <div className="lt-guide-nav">
@@ -89,7 +83,7 @@ export function GuidePanel({
           </button>
           {step < GUIDE.length - 1 ? (
             <button type="button" className="lt-button primary" onClick={() => setStep(step + 1)}>
-              Next <ArrowRightIcon size={16} aria-hidden />
+              Next <ArrowRightIcon size={16} />
             </button>
           ) : (
             <button type="button" className="lt-button primary" onClick={onClose}>
@@ -104,9 +98,11 @@ export function GuidePanel({
           <StepIcon size={30} weight="duotone" aria-hidden />
         </span>
         <h3>{current.title}</h3>
-        <p>{current.text}</p>
+        <p>
+          <RichText text={current.text} />
+        </p>
         <Link className="lt-text-link" href={current.href} onClick={onClose}>
-          {current.cta} <ArrowRightIcon size={15} aria-hidden />
+          {current.cta} <ArrowRightIcon size={15} />
         </Link>
       </div>
       <ol className="lt-guide-list" aria-label="Guide steps">
@@ -127,6 +123,11 @@ export function GuidePanel({
           );
         })}
       </ol>
+      {onReplayIntro && (
+        <button type="button" className="lt-text-link lt-guide-replay" onClick={onReplayIntro}>
+          <ArrowCounterClockwiseIcon size={15} aria-hidden /> Replay the welcome tour
+        </button>
+      )}
     </SidePanel>
   );
 }

@@ -42,6 +42,7 @@ export interface Position {
   qty: string;                                           // UI units
   entry_cost_usd: Usd; entry_price: Price;
   stop_price: Price; trail_armed: boolean; trail_price: Price | null; high_price: Price;
+  trail_trigger_pct: string | null;                      // % over entry where the trail starts; "0" = no trail; null from an older backend
   last_price: Price; last_price_at: Iso;
   unrealized_pnl_usd: Usd | null;                        // null when closed
   opened_at: Iso; closes_by: Iso;
@@ -50,6 +51,8 @@ export interface Position {
 export interface Fill { side: 'buy'|'sell'; usd_value: Usd; price_impact_pct: string; fee_usd: Usd; tx_signature: string | null; at: Iso }
 export interface JournalEvent { seq: number; at: Iso; kind: string; book_id: string | null; position_id: string | null; payload: Record<string, unknown> }
 export interface PositionDetail extends Position { fills: Fill[]; events: JournalEvent[] }
+/** POST /api/me/positions/:id/exits: % moves from entry; a null trail start keeps the stored one. */
+export interface ExitsRequest { stop_move_pct: string; trail_trigger_pct: string | null }
 
 export interface ScreenRow { mint: string; symbol: string; image_url: string | null; passed: boolean; reasons: string[]; liquidity_usd: Usd; volume_24h_usd: Usd; pool_age_days: string; price_usd: Price }
 export interface Candle { ts: Iso; open: Price; high: Price; low: Price; close: Price; volume_usd: Usd }

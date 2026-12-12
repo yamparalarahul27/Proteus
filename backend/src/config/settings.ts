@@ -51,6 +51,13 @@ const settingsSchema = z.object({
   signal_ttl_min: z.number().default(10),
   kill_switch: z.boolean().default(false),
   auto_min_sol_lamports: z.number().default(10000000),
+
+  // B21: bounds on a wallet moving its own alert position's exits (04-Config §2.4).
+  user_exit_step_pct: z.number().positive().default(0.5),
+  user_stop_floor_pct: z.number().positive().max(100).default(50),
+  user_stop_gap_pct: z.number().nonnegative().default(1),
+  user_exit_gap_pct: z.number().positive().default(2),
+  user_trail_trigger_max_pct: z.number().positive().default(100),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;

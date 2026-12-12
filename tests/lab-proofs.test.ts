@@ -107,7 +107,7 @@ test("the summary counts only posted days, newest first", () => {
     latest: "2026-12-09",
     first: "2026-12-08",
   });
-  assert.equal(seqRange(proof("2026-12-09", "posted", 3)), "#1–3");
+  assert.equal(seqRange(proof("2026-12-09", "posted", 3)), "#1 to #3");
   assert.equal(seqRange(proof("2026-12-09", "posted", 0)), "No rows");
 });
 
@@ -133,7 +133,7 @@ test("API fetches validate responses and turn failures into plain messages", asy
   globalThis.fetch = async () => {
     throw new TypeError("Failed to fetch");
   };
-  await assert.rejects(fetchProofs("https://api.test"), /Could not reach the Long-Tail Lab API/);
+  await assert.rejects(fetchProofs("https://api.test"), /Could not reach the Proteus API/);
   respond({ error: "down" }, 503);
   await assert.rejects(fetchProofs("https://api.test"), /answered HTTP 503/);
   respond([{ day: "2026-12-10" }]);

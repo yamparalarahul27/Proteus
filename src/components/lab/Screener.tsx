@@ -1,21 +1,5 @@
 "use client";
 
-import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
-import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
-import { DropIcon } from "@phosphor-icons/react/dist/csr/Drop";
-import { ChartBarIcon } from "@phosphor-icons/react/dist/csr/ChartBar";
-import { PlantIcon } from "@phosphor-icons/react/dist/csr/Plant";
-import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
-import { SnowflakeIcon } from "@phosphor-icons/react/dist/csr/Snowflake";
-import { ScalesIcon } from "@phosphor-icons/react/dist/csr/Scales";
-import { FunnelIcon } from "@phosphor-icons/react/dist/csr/Funnel";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { QuestionIcon } from "@phosphor-icons/react/dist/csr/Question";
-import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
-import { BinocularsIcon } from "@phosphor-icons/react/dist/csr/Binoculars";
-import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
-import { DotsThreeCircleIcon } from "@phosphor-icons/react/dist/csr/DotsThreeCircle";
 import { shortMint } from "@/lib/lab/api";
 import { compact, price, type ScreenToken } from "@/lib/lab/mock-data";
 import {
@@ -31,21 +15,8 @@ import {
   type ScreenVerdict,
 } from "@/lib/lab/plan";
 import { useLab } from "./context";
-import {
-  Change,
-  EmptyState,
-  InfoTip,
-  Num,
-  Page,
-  Panel,
-  SearchBox,
-  Segmented,
-  SidePanel,
-  Tag,
-  TokenName,
-  useQueryState,
-  type Icon,
-} from "./ui";
+import { Change, CopyButton, EmptyState, type Icon, InfoTip, Num, Page, Panel, SearchBox, Segmented, SidePanel, Solana, Tag, TokenName, useQueryState } from "./ui";
+import { BinocularsIcon, CaretRightIcon, ChartBarIcon, CheckIcon, DotsThreeCircleIcon, DropIcon, FunnelIcon, KeyIcon, PlantIcon, ProhibitIcon, QuestionIcon, ScalesIcon, ShieldCheckIcon, ShieldWarningIcon, SnowflakeIcon, XIcon } from "./icons";
 
 export const CHECK_ICONS: Record<CheckKey, Icon> = {
   liquidity: DropIcon,
@@ -151,7 +122,7 @@ export function Screener() {
           ? screenAt
             ? `Latest screen at ${utcClock(screenAt)} UTC`
             : "No screen has run yet"
-          : "Sample screen of fictional tokens"
+          : "Every trending token faces six safety checks before a strategy can buy"
       }
     >
       <div className="lt-screen-top">
@@ -229,7 +200,7 @@ export function Screener() {
 
       <section className="lt-panel flush" aria-label="Screened tokens">
         {rows.length ? (
-          <ul className="lt-rows">
+          <ul className="lt-rows" data-kubai-still>
             <li className="lt-row-head lt-token-row" aria-hidden>
               <span>Token</span>
               <span>Price · 24h</span>
@@ -281,7 +252,7 @@ export function Screener() {
           </EmptyState>
         ) : (
           <EmptyState icon={BinocularsIcon} title="No screen has run yet">
-            The screener checks CoinGecko’s trending Solana pools every few minutes. Results
+            The screener checks CoinGecko’s trending <Solana /> pools every few minutes. Results
             appear here after the first run.
           </EmptyState>
         )}
@@ -326,6 +297,11 @@ function TokenDetail({ token: t, live }: { token: ScreenToken; live: boolean }) 
         <TokenName symbol={t.symbol} image={t.image} sub={sub} size={40} />
         <VerdictTag verdict={verdict} />
       </div>
+      <p className="lt-address">
+        <span>Token address</span>
+        <code title={t.mint}>{mint}</code>
+        <CopyButton value={t.mint} label={`${t.symbol} token address`} />
+      </p>
       <div className="lt-detail-pnl">
         <Num className="xl">{price(t.price)}</Num>
         <span>

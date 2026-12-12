@@ -1,33 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
-import { ChartLineUpIcon } from "@phosphor-icons/react/dist/csr/ChartLineUp";
-import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
-import { TrafficSignalIcon } from "@phosphor-icons/react/dist/csr/TrafficSignal";
-import { ScalesIcon } from "@phosphor-icons/react/dist/csr/Scales";
-import { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
-import { SignOutIcon } from "@phosphor-icons/react/dist/csr/SignOut";
-import { GaugeIcon } from "@phosphor-icons/react/dist/csr/Gauge";
-import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
-import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
 import { netPnl, usd, type Book, type BookId } from "@/lib/lab/mock-data";
 import { exitPlan } from "@/lib/lab/plan";
 import { LineChart, Meter, Slots, Sparkline, type Series } from "./charts";
 import { useLab } from "./context";
 import { PositionRow } from "./Positions";
 import { StopOutcomes } from "./StopOutcomes";
-import { Change, EmptyState, InfoTip, Num, Page, Panel, Tag } from "./ui";
+import { Change, CornerMosaic, EmptyState, InfoTip, Num, Page, Panel, Tag } from "./ui";
 import { FollowButton } from "./Wallet";
 import { WatchButton } from "./Watch";
 import { signalAvailability } from "@/lib/lab/watch";
+import { ArrowLeftIcon, ArrowRightIcon, ChartLineUpIcon, ClockCountdownIcon, CoinsIcon, GaugeIcon, ScalesIcon, ShieldWarningIcon, SignInIcon, SignOutIcon, StrategyIcon, TrafficSignalIcon } from "./icons";
 
 const SERIES_CLASS: Record<BookId, string> = {
   "calm-rise": "s1",
   "steady-climber": "s2",
   "trending-control": "s3",
+};
+const SERIES_SEED: Record<BookId, number> = {
+  "calm-rise": 1,
+  "steady-climber": 2,
+  "trending-control": 3,
 };
 
 /** Stop, trailing-stop trigger and time limit on one percentage scale. */
@@ -59,7 +53,7 @@ export function ExitPlan({ book }: { book: Book }) {
         )}
       </div>
       <span className="lt-plan-time">
-        <HourglassIcon size={15} aria-hidden /> Closes after {plan.holdDays} {plan.holdDays === 1 ? "day" : "days"}
+        <ClockCountdownIcon size={15} aria-hidden /> Closes after {plan.holdDays} {plan.holdDays === 1 ? "day" : "days"}
         {plan.armPct === null && " · no trailing stop"}
       </span>
     </div>
@@ -71,6 +65,7 @@ function StrategyCard({ book }: { book: Book }) {
   const s = scorecard(book.id);
   return (
     <article className={`lt-card lt-strategy ${SERIES_CLASS[book.id]}`}>
+      <CornerMosaic seed={SERIES_SEED[book.id]} />
       <header>
         <div>
           <h3>
@@ -93,7 +88,7 @@ function StrategyCard({ book }: { book: Book }) {
       <dl className="lt-mini">
         <div>
           <dt>Win rate</dt>
-          <dd className="lt-num">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "—"}</dd>
+          <dd className="lt-num">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "n/a"}</dd>
         </div>
         <div>
           <dt>Trades</dt>
@@ -107,7 +102,7 @@ function StrategyCard({ book }: { book: Book }) {
         </div>
       </dl>
       <Link className="lt-card-link" href={`/books/${book.id}`}>
-        Rules and trades <ArrowRightIcon size={15} aria-hidden />
+        Rules and trades <ArrowRightIcon size={15} />
       </Link>
     </article>
   );
@@ -263,7 +258,7 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
         </div>
         <div className="lt-stat">
           <span>Win rate</span>
-          <Num className="lg">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "—"}</Num>
+          <Num className="lg">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "n/a"}</Num>
           <small>
             {wins} of {s.closed.length} closed trades
           </small>
@@ -345,7 +340,7 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
           </div>
           <div>
             <span>Price impact cap</span>
-            <Num className="md">{regime.impactCapPct === null ? "—" : `${regime.impactCapPct.toFixed(2)}%`}</Num>
+            <Num className="md">{regime.impactCapPct === null ? "n/a" : `${regime.impactCapPct.toFixed(2)}%`}</Num>
             <small>applies to buys, not exits</small>
           </div>
         </div>

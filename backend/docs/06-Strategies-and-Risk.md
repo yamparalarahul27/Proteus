@@ -175,6 +175,8 @@ Every `positions_interval_sec`, for each open position, with `p` = the latest Co
 
 A position whose price is missing from the CoinGecko price response keeps its last price. If that price is older than `stale_after_sec`, the position is still checked against `TIME`.
 
+The `stop_price` and `trail_trigger_pct` above are the position's stored values. They are copied from the book at entry. For an open alert position, the wallet that holds it may move both (B21, [03 §2.2](03-Contracts.md#s2_2)); the next check uses the moved values. Paper and auto positions keep their entry values.
+
 ## §6 Scorecard and proof
 <a id="s6"></a>
 

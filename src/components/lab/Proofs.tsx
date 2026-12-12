@@ -1,22 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
-import { SealWarningIcon } from "@phosphor-icons/react/dist/csr/SealWarning";
-import { NotebookIcon } from "@phosphor-icons/react/dist/csr/Notebook";
-import { FingerprintIcon } from "@phosphor-icons/react/dist/csr/Fingerprint";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
-import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
-import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
-import { TerminalWindowIcon } from "@phosphor-icons/react/dist/csr/TerminalWindow";
-import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank";
-import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
-import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
-import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
-import { PaperPlaneTiltIcon } from "@phosphor-icons/react/dist/csr/PaperPlaneTilt";
-import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import {
   fetchProofRows,
   fetchProofs,
@@ -34,7 +18,8 @@ import {
   type Proof,
   type Verification,
 } from "@/lib/lab/proofs";
-import { EmptyState, Num, Page, Panel, SidePanel, Tag } from "./ui";
+import { CopyButton, EmptyState, Num, Page, Panel, SidePanel, Solana, Tag } from "./ui";
+import { ArrowClockwiseIcon, ArrowUpRightIcon, CalendarBlankIcon, CheckCircleIcon, CheckIcon, CircleNotchIcon, ClockIcon, FingerprintIcon, MinusIcon, NotebookIcon, PaperPlaneTiltIcon, SealCheckIcon, SealWarningIcon, TerminalWindowIcon, XCircleIcon, XIcon } from "./icons";
 
 export type ProofSource =
   | { status: "sample"; proofs: Proof[] }
@@ -78,14 +63,14 @@ export function useProofs() {
 
 const STATUS_ICON = {
   posted: SealCheckIcon,
-  pending: HourglassIcon,
+  pending: ClockIcon,
   failed: SealWarningIcon,
 } as const;
 
 /** Posting state as the API reports it. No seal or check: this page doesn't read the chain. */
 const POSTING_ICON = {
   posted: PaperPlaneTiltIcon,
-  pending: HourglassIcon,
+  pending: ClockIcon,
   failed: SealWarningIcon,
 } as const;
 
@@ -162,7 +147,11 @@ export function Proofs() {
   return (
     <Page
       title="Proofs"
-      sub="Each UTC day the full trade journal is hashed and the hash is posted on Solana. Check any day yourself."
+      sub={
+        <>
+          Each UTC day the full trade journal is hashed and the hash is posted on <Solana />. Check any day yourself.
+        </>
+      }
       actions={
         source.status === "sample" ? (
           <Tag tone="warning">Sample proof</Tag>
@@ -209,7 +198,9 @@ export function Proofs() {
             <li>
               <SealCheckIcon size={20} aria-hidden />
               <strong>Seal</strong>
-              <span>The hash is posted as a Solana memo. It can’t be edited.</span>
+              <span>
+                The hash is posted as a <Solana /> memo. It can’t be edited.
+              </span>
             </li>
           </ol>
         </Panel>
@@ -225,16 +216,16 @@ export function Proofs() {
             title="Proofs didn’t load"
             action={
               <button type="button" className="lt-button" onClick={retry}>
-                <ArrowClockwiseIcon size={16} aria-hidden /> Try again
+                <ArrowClockwiseIcon size={16} /> Try again
               </button>
             }
           >
             {source.message}
           </EmptyState>
         ) : !source.proofs.length ? (
-          <EmptyState icon={HourglassIcon} title="No day has closed yet">
+          <EmptyState icon={CalendarBlankIcon} title="No day has closed yet">
             The first proof is posted at 00:05 UTC after the first full day of trading.
-            It will appear here with its Solana transaction.
+            It will appear here with its <Solana /> transaction.
           </EmptyState>
         ) : (
           <ul className="lt-rows">
@@ -252,19 +243,22 @@ export function Proofs() {
                       </small>
                     </span>
                   </span>
-                  <code className="lt-hash" title={proof.sha256}>
-                    {shortHash(proof.sha256, 16)}
-                  </code>
+                  <span className="lt-hash-copy">
+                    <code className="lt-hash" title={proof.sha256}>
+                      {shortHash(proof.sha256, 16)}
+                    </code>
+                    <CopyButton value={proof.sha256} label={`hash for ${proofDay(proof.day)}`} />
+                  </span>
                   <Tag tone={status.tone}>{status.label}</Tag>
                   {proof.explorer_url ? (
                     <a className="lt-text-link" href={proof.explorer_url} target="_blank" rel="noreferrer">
-                      Solscan <ArrowUpRightIcon size={14} aria-hidden />
+                      Solscan <ArrowUpRightIcon size={14} />
                     </a>
                   ) : (
                     <span className="lt-muted">{proof.tx_signature ? "Not confirmed" : "Not posted"}</span>
                   )}
                   <button type="button" className="lt-button small" onClick={() => verify(proof)}>
-                    <FingerprintIcon size={15} aria-hidden /> Verify
+                    <FingerprintIcon size={15} /> Verify
                   </button>
                 </li>
               );
@@ -346,22 +340,42 @@ function Verify({ proof, check, source }: { proof: Proof; check: Check; source: 
       )}
       <dl className="lt-codes">
         <dt>Published SHA-256</dt>
-        <dd><code>{proof.sha256}</code></dd>
+        <dd>
+          <code>{proof.sha256}</code>
+          <CopyButton value={proof.sha256} label="published hash" />
+        </dd>
         <dt>Recomputed in your browser</dt>
-        <dd><code>{recomputed.sha256}</code></dd>
-        <dt>{proof.status === "posted" ? "Memo on Solana should read" : "Memo will read"}</dt>
-        <dd><code>{expectedMemo}</code></dd>
+        <dd>
+          <code>{recomputed.sha256}</code>
+          <CopyButton value={recomputed.sha256} label="recomputed hash" />
+        </dd>
+        <dt>
+          {proof.status === "posted" ? (
+            <>
+              Memo on <Solana /> should read
+            </>
+          ) : (
+            "Memo will read"
+          )}
+        </dt>
+        <dd>
+          <code>{expectedMemo}</code>
+          <CopyButton value={expectedMemo} label="memo text" />
+        </dd>
       </dl>
       {proof.explorer_url && (
         <a className="lt-button" href={proof.explorer_url} target="_blank" rel="noreferrer">
-          Compare with the memo on Solscan <ArrowUpRightIcon size={15} aria-hidden />
+          Compare with the memo on Solscan <ArrowUpRightIcon size={15} />
         </a>
       )}
       <div className="lt-cli">
         <span>
           <TerminalWindowIcon size={16} aria-hidden /> Or check from a terminal
         </span>
-        <code>{cli}</code>
+        <span className="lt-cli-line">
+          <code>{cli}</code>
+          <CopyButton value={cli} label="command" />
+        </span>
       </div>
     </div>
   );

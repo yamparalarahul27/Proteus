@@ -2,33 +2,21 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { WalletIcon } from "@phosphor-icons/react/dist/csr/Wallet";
-import { CopySimpleIcon } from "@phosphor-icons/react/dist/csr/CopySimple";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { SignOutIcon } from "@phosphor-icons/react/dist/csr/SignOut";
-import { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
-import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
-import { HandTapIcon } from "@phosphor-icons/react/dist/csr/HandTap";
-import { PenNibIcon } from "@phosphor-icons/react/dist/csr/PenNib";
-import { PlugsIcon } from "@phosphor-icons/react/dist/csr/Plugs";
-import { BellRingingIcon } from "@phosphor-icons/react/dist/csr/BellRinging";
-import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
-import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
-import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
 import { shortAddress } from "@/lib/lab/wallet";
 import { signalAvailability } from "@/lib/lab/watch";
 import type { BookId } from "@/lib/lab/mock-data";
 import { useLab, useShell, type FollowIntent } from "./context";
-import { EmptyState, SidePanel, Tag } from "./ui";
+import { CopyButton, EmptyState, IconSwap, SidePanel, Solana, Tag } from "./ui";
 import { WatchButton } from "./Watch";
 import { useWallet } from "./wallet-context";
+import { BellRingingIcon, CheckIcon, HandTapIcon, KeyIcon, PenNibIcon, PlugsIcon, PlusIcon, SignInIcon, SignOutIcon, StrategyIcon, WalletIcon, WarningCircleIcon } from "./icons";
 
 export function WalletButton({ onOpen }: { onOpen: () => void }) {
   const { account, wallet, session } = useWallet();
   if (!account)
     return (
       <button type="button" className="lt-button primary" onClick={onOpen}>
-        <WalletIcon size={18} aria-hidden />
+        <WalletIcon size={18} />
         <span>Connect wallet</span>
       </button>
     );
@@ -44,7 +32,7 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={wallet.icon} alt="" width={18} height={18} />
       ) : (
-        <WalletIcon size={18} aria-hidden />
+        <WalletIcon size={18} />
       )}
       <span className="lt-num">{shortAddress(account.address)}</span>
       {session && <i className="lt-live-dot" aria-hidden />}
@@ -95,7 +83,9 @@ function FollowIntentCard({ intent, onClose }: { intent: FollowIntent; onClose: 
               className={s.done ? "done" : i === current ? "current" : ""}
               aria-current={i === current ? "step" : undefined}
             >
-              <i aria-hidden>{s.done ? <CheckIcon size={12} weight="bold" /> : i + 1}</i>
+              <i aria-hidden>
+                <IconSwap show={s.done ? "done" : "step"} icons={{ step: i + 1, done: <CheckIcon size={12} weight="bold" /> }} />
+              </i>
               {s.label}
             </li>
           ))}
@@ -155,14 +145,19 @@ export function WalletPanel({
   intent?: FollowIntent | null;
 }) {
   const w = useWallet();
-  const [copied, setCopied] = useState(false);
   return (
     <SidePanel
       open={open}
       onClose={onClose}
       icon={WalletIcon}
       title={intent ? `Follow ${intent.bookName}` : w.account ? "Your wallet" : "Connect a wallet"}
-      sub={w.account ? undefined : "Use any Solana wallet that supports Wallet Standard."}
+      sub={
+        w.account ? undefined : (
+          <>
+            Use any <Solana /> wallet that supports Wallet Standard.
+          </>
+        )
+      }
     >
       {intent && <FollowIntentCard intent={intent} onClose={onClose} />}
       {w.error && (
@@ -193,7 +188,14 @@ export function WalletPanel({
               ))}
             </ul>
           ) : (
-            <EmptyState icon={PlugsIcon} title="No Solana wallet found">
+            <EmptyState
+              icon={PlugsIcon}
+              title={
+                <>
+                  No <Solana /> wallet found
+                </>
+              }
+            >
               Install a wallet extension, then reload this page.{" "}
               <a href="https://phantom.com" target="_blank" rel="noreferrer">
                 Phantom
@@ -229,19 +231,7 @@ export function WalletPanel({
               <small>{w.wallet?.name}</small>
               <strong className="lt-num">{shortAddress(w.account.address)}</strong>
             </div>
-            <button
-              type="button"
-              className="lt-icon-button"
-              aria-label={copied ? "Address copied" : "Copy address"}
-              onClick={() => {
-                navigator.clipboard?.writeText(w.account!.address).then(() => {
-                  setCopied(true);
-                  window.setTimeout(() => setCopied(false), 1500);
-                });
-              }}
-            >
-              {copied ? <CheckIcon size={17} aria-hidden /> : <CopySimpleIcon size={17} aria-hidden />}
-            </button>
+            <CopyButton value={w.account.address} label="wallet address" />
           </div>
           {!w.api ? (
             <div className="lt-callout warning">

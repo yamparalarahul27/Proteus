@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type {
-  ApiError, BookDetail, BookSummary, Candle, ExitReason, Fill, Health, Iso, JournalEvent, Mode, Page,
+  ApiError, BookDetail, BookSummary, Candle, ExitReason, ExitsRequest, Fill, Health, Iso, JournalEvent, Mode, Page,
   Position, PositionDetail, PreparedSignal, Price, Proof, RegimeSnapshot, RegimeState, Scorecard, ScreenRow,
   Signal, SignalStatus, SourceHealth, TokenDetail, Usd, WsEvent,
 } from './api.js';
@@ -62,10 +62,17 @@ export const positionSchema = z.strictObject({
   token: z.strictObject({ mint: z.string(), symbol: z.string(), name: z.string(), image_url: imageUrlSchema }),
   status: z.enum(['open', 'closing', 'closed']), qty: decimalSchema, entry_cost_usd: usdSchema,
   entry_price: priceSchema, stop_price: priceSchema, trail_armed: z.boolean(), trail_price: priceSchema.nullable(),
+  // Added with B21, so a reply from an older backend reads as null instead of failing.
+  trail_trigger_pct: decimalSchema.nullable().default(null),
   high_price: priceSchema, last_price: priceSchema, last_price_at: isoSchema, unrealized_pnl_usd: usdSchema.nullable(),
   opened_at: isoSchema, closes_by: isoSchema, exit_reason: exitReasonSchema.nullable(), exit_price: priceSchema.nullable(),
   closed_at: isoSchema.nullable(), pnl_usd: usdSchema.nullable(),
 }) satisfies z.ZodType<Position>;
+
+/** B21: move an open alert position's stop and trail start (03-Contracts §2.2). */
+export const exitsRequestSchema = z.strictObject({
+  stop_move_pct: decimalSchema, trail_trigger_pct: decimalSchema.nullable(),
+}) satisfies z.ZodType<ExitsRequest>;
 
 export const fillSchema = z.strictObject({
   side, usd_value: usdSchema, price_impact_pct: decimalSchema, fee_usd: usdSchema, tx_signature: z.string().nullable(), at: isoSchema,

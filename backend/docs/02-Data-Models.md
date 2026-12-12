@@ -277,6 +277,7 @@ Auto execution inserts an already-signed signal directly in `submitted`, then fo
 | `RISK_REJECT` | `{ token_mint, code, detail }` |
 | `ENTRY_FILLED` | `{ mode, token_mint, qty_raw, cost_usd, price, impact_pct, tx_signature }` |
 | `TRAIL_ARMED` | `{ high_price, trail_price }` |
+| `EXITS_MOVED` | `{ wallet, from: { stop_price, trail_trigger_pct }, to: { stop_price, trail_trigger_pct } }`. B21, alert only, so it is always wallet-scoped. |
 | `EXIT_TRIGGERED` | `{ reason, price }` |
 | `EXIT_FILLED` | `{ mode, proceeds_usd, price, pnl_usd, tx_signature }` |
 | `EXIT_RETRY` | `{ error }` |

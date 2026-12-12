@@ -1,14 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
-import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
-import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
+import { useEffect, useRef, useState } from "react";
 import type { StopScorecard } from "@lab-contract/schemas";
 import type { Book, BookId } from "@/lib/lab/mock-data";
 import { createLabApi } from "@/lib/lab/api";
@@ -26,8 +19,24 @@ import {
   type WatchDiff,
   type WatchSnapshot,
 } from "@/lib/lab/watch";
-import { useLab } from "./context";
-import { Num, Tag, duration, useHydrated, useNow, useStored, type Tone } from "./ui";
+import { exitChips } from "@/lib/lab/alerts";
+import { useLab, useShell } from "./context";
+import { CurveArea } from "./charts";
+import { Change, duration, IconSwap, Num, Tag, type Tone, useHydrated, useNow, useStored } from "./ui";
+import {
+  ArrowClockwiseIcon,
+  ArrowRightIcon,
+  BellIcon,
+  BellRingingIcon,
+  BellSlashIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  CheckIcon,
+  TelegramLogoIcon,
+  TelegramMark,
+  WarningCircleIcon,
+  XIcon,
+} from "./icons";
 
 const apiUrl = labConfig().apiUrl;
 
@@ -77,18 +86,29 @@ export function useWatch() {
 }
 
 /** Watch a strategy on this device. No wallet, no account. */
-export function WatchButton({ book, compact = false }: { book: Book; compact?: boolean }) {
+export function WatchButton({
+  book,
+  compact = false,
+  iconOnly = false,
+}: {
+  book: Book;
+  compact?: boolean;
+  /** Just the eye: for the strategy cards, where the name is already on the card. */
+  iconOnly?: boolean;
+}) {
   const hydrated = useHydrated();
   const { watch, start, stop } = useWatch();
   const [busy, setBusy] = useState(false);
   const on = hydrated && watch?.bookId === book.id;
+  const tip = on ? "Stop watching on this device" : "Save this strategy on this device and see what changed next time";
   return (
     <button
       type="button"
-      className={`lt-button small ${on ? "on" : ""}`}
+      className={`lt-button small ${iconOnly ? "icon" : ""} ${on ? "on" : ""}`}
       aria-pressed={on}
+      aria-label={iconOnly ? `Watch ${book.name} on this device` : undefined}
       disabled={!hydrated || busy}
-      title={on ? "Stop watching on this device" : "Save this strategy on this device and see what changed next time"}
+      title={iconOnly ? (on ? `Stop watching ${book.name}` : `Watch ${book.name} on this device`) : tip}
       onClick={async () => {
         if (on) return stop();
         setBusy(true);
@@ -96,8 +116,8 @@ export function WatchButton({ book, compact = false }: { book: Book; compact?: b
         setBusy(false);
       }}
     >
-      {on ? <CheckIcon size={15} weight="bold" aria-hidden /> : <EyeIcon size={15} aria-hidden />}
-      {on ? "Watching" : compact ? "Watch" : "Watch on this device"}
+      <IconSwap show={on ? "on" : "off"} icons={{ off: <BellIcon size={15} />, on: <BellRingingIcon size={15} weight="fill" /> }} />
+      {!iconOnly && (on ? "Watching" : compact ? "Watch" : "Watch on this device")}
     </button>
   );
 }
@@ -122,6 +142,7 @@ export function WatchCard() {
   const hydrated = useHydrated();
   const { mode, watch, save, stop } = useWatch();
   const { books, bookFor } = useLab();
+  const { openAlerts } = useShell();
   const now = useNow();
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<{ key: string; value: Read } | null>(null);
@@ -156,7 +177,7 @@ export function WatchCard() {
   }, [baseline, watch, save]);
 
   if (!hydrated) return null;
-  if (!watch || !book) return <WatchPrompt books={books} />;
+  if (!watch || !book) return <StrategyCards books={books} />;
 
   const diff: WatchDiff | null =
     current.state === "ready" && watch.seen ? diffWatch(watch.seen, current.snapshot, current.card) : null;
@@ -167,7 +188,7 @@ export function WatchCard() {
     <section className={`lt-watch ${diff?.changed ? "changed" : ""}`} aria-label={`Watching ${book.name}`}>
       <header className="lt-watch-head">
         <span className="lt-watch-icon">
-          <EyeIcon size={20} weight="duotone" aria-hidden />
+          <BellRingingIcon size={20} weight="duotone" aria-hidden />
         </span>
         <div>
           <small>Watching on this device{mode === "sample" ? " · sample data" : ""}</small>
@@ -190,7 +211,7 @@ export function WatchCard() {
             Couldn’t check {book.name} just now. What you saw at {utc(seenAt)} UTC is kept.
           </span>
           <button type="button" className="lt-button small" onClick={() => setAttempt((n) => n + 1)}>
-            <ArrowClockwiseIcon size={14} aria-hidden /> Try again
+            <ArrowClockwiseIcon size={14} /> Try again
           </button>
         </p>
       )}
@@ -212,8 +233,11 @@ export function WatchCard() {
 
       <footer className="lt-watch-actions">
         <Link className="lt-button small" href={href}>
-          Open stop outcomes <ArrowRightIcon size={14} aria-hidden />
+          Open stop outcomes <ArrowRightIcon size={14} />
         </Link>
+        <button type="button" className="lt-button small" onClick={() => openAlerts(book.id)}>
+          <TelegramMark size={16} /> Telegram alerts
+        </button>
         {current.state === "ready" && watch.seen && diff && (diff.changed || diff.ranAt) && (
           <button type="button" className="lt-button small primary" onClick={() => save(markSeen(watch, current.snapshot))}>
             <CheckIcon size={14} weight="bold" aria-hidden /> Mark as seen
@@ -264,7 +288,7 @@ function WatchChanges({
   if (!diff.changed)
     return (
       <p className="lt-watch-note quiet">
-        <EyeSlashIcon size={17} aria-hidden />
+        <BellSlashIcon size={17} aria-hidden />
         <span>
           {diff.quiet
             ? `Quiet run at ${utc(diff.ranAt!)} UTC: no new stops or exits.`
@@ -297,7 +321,7 @@ function WatchChanges({
         ))}
       </ul>
       {diff.cases.length > 0 && (
-        <ul className="lt-watch-cases">
+        <ul className="lt-watch-cases" data-kubai-still>
           {diff.cases.slice(0, 4).map((c) => (
             <li key={c.positionId}>
               <Link href={`/books/${bookId}?case=${encodeURIComponent(c.positionId)}#stops`}>
@@ -317,25 +341,117 @@ function WatchChanges({
   );
 }
 
-/** No watch yet: one line and a button per strategy. */
-function WatchPrompt({ books }: { books: Book[] }) {
-  const { start } = useWatch();
+/**
+ * No watch yet: a small card per strategy, each to watch here or follow on
+ * Telegram. Its picture is its own equity curve, so the card shows how the
+ * strategy behaves: Calm Rise calm, Trending Control jumpy.
+ *
+ * The cards sit on a rail that slides sideways once they don't all fit: on
+ * a phone, or when there are more strategies. Arrows appear only then.
+ */
+function StrategyCards({ books }: { books: Book[] }) {
+  const { openAlerts } = useShell();
+  const { scorecard, equityPoints } = useLab();
+  const rail = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ start: true, end: true });
+  useEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    const update = () =>
+      setEdge({
+        start: el.scrollLeft <= 2,
+        end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2,
+      });
+    // The observer also reports once on start, which sets the first state.
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    el.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", update);
+    };
+  }, []);
+  const slide = (dir: 1 | -1) => {
+    const el = rail.current;
+    if (!el) return;
+    const card = el.querySelector<HTMLElement>(".lt-follow-card");
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: dir * (card ? card.offsetWidth + 10 : el.clientWidth), behavior: still ? "auto" : "smooth" });
+  };
+  const sliding = !(edge.start && edge.end);
   return (
-    <section className="lt-watch prompt" aria-label="Watch a strategy">
-      <span className="lt-watch-icon">
-        <EyeIcon size={20} weight="duotone" aria-hidden />
-      </span>
-      <div>
-        <strong>Watch one strategy on this device</strong>
-        <span>No wallet or account. Next visit, see its new stops and exits first.</span>
-      </div>
-      <div className="lt-watch-pick">
-        {books.map((b) => (
-          <button key={b.id} type="button" className="lt-button small" onClick={() => start(b)}>
-            <EyeIcon size={14} aria-hidden /> {b.name}
-          </button>
-        ))}
+    <section className="lt-follow" aria-labelledby="lt-follow-title">
+      <header className="lt-follow-head">
+        <h2 id="lt-follow-title">Follow a strategy</h2>
+        <p>Watch one on this device, or get its trades on Telegram.</p>
+        {sliding && (
+          <div className="lt-follow-nav">
+            <button type="button" className="lt-button small icon" aria-label="Previous strategies" disabled={edge.start} onClick={() => slide(-1)}>
+              <CaretLeftIcon size={14} weight="bold" aria-hidden />
+            </button>
+            <button type="button" className="lt-button small icon" aria-label="Next strategies" disabled={edge.end} onClick={() => slide(1)}>
+              <CaretRightIcon size={14} weight="bold" aria-hidden />
+            </button>
+          </div>
+        )}
+      </header>
+      <div ref={rail} className="lt-follow-cards">
+        {books.map((b) => {
+          const s = scorecard(b.id);
+          const change = s.pot ? (s.net / s.pot) * 100 : 0;
+          return (
+            <article key={b.id} className="lt-follow-card" aria-labelledby={`lt-follow-${b.id}`}>
+              <header className="lt-follow-title">
+                <div>
+                  <h3 id={`lt-follow-${b.id}`}>{b.name}</h3>
+                  <small>{b.kind}</small>
+                </div>
+                <Change value={change} percent />
+              </header>
+              <CurveArea
+                points={equityPoints(b.id)}
+                height={40}
+                label={`${b.name} equity, ${change >= 0 ? "up" : "down"} ${Math.abs(change).toFixed(2)}% after costs`}
+              />
+              <div className="lt-follow-foot">
+                <ExitTicker chips={exitChips(b)} />
+                <WatchButton book={b} iconOnly />
+                <button
+                  type="button"
+                  className="lt-button small icon telegram"
+                  aria-label={`Telegram alerts for ${b.name}`}
+                  title="Telegram alerts"
+                  onClick={() => openAlerts(b.id)}
+                >
+                  <TelegramLogoIcon size={15} weight="fill" aria-hidden />
+                </button>
+              </div>
+            </article>
+          );
+        })}
       </div>
     </section>
+  );
+}
+
+/**
+ * How a strategy sells, as tags that drift past in one line. The second copy
+ * makes the loop seamless and is hidden from screen readers; with reduced
+ * motion the tags stand still and wrap.
+ */
+function ExitTicker({ chips }: { chips: string[] }) {
+  return (
+    <div className="lt-ticker">
+      <ul className="lt-ticker-track" aria-label="How it sells">
+        {chips.map((chip) => (
+          <li key={chip}>{chip}</li>
+        ))}
+      </ul>
+      <ul className="lt-ticker-track" aria-hidden>
+        {chips.map((chip) => (
+          <li key={chip}>{chip}</li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -50,6 +50,7 @@ export interface Position {
   qty: string;                                           // UI units
   entry_cost_usd: Usd; entry_price: Price;
   stop_price: Price; trail_armed: boolean; trail_price: Price | null; high_price: Price;
+  trail_trigger_pct: string | null;                      // % over entry where the trail starts; "0" = no trail
   last_price: Price; last_price_at: Iso;
   unrealized_pnl_usd: Usd | null;                        // null when closed
   opened_at: Iso; closes_by: Iso;
@@ -58,6 +59,7 @@ export interface Position {
 export interface Fill { side: 'buy'|'sell'; usd_value: Usd; price_impact_pct: string; fee_usd: Usd; tx_signature: string | null; at: Iso }
 export interface JournalEvent { seq: number; at: Iso; kind: string; book_id: string | null; position_id: string | null; payload: Record<string, unknown> }
 export interface PositionDetail extends Position { fills: Fill[]; events: JournalEvent[] }
+export interface ExitsRequest { stop_move_pct: string; trail_trigger_pct: string | null }   // B21, §2.2
 
 export interface ScreenRow { mint: string; symbol: string; image_url: string | null; passed: boolean; reasons: string[]; liquidity_usd: Usd; volume_24h_usd: Usd; pool_age_days: string; price_usd: Price }
 export interface Candle { ts: Iso; open: Price; high: Price; low: Price; close: Price; volume_usd: Usd }
@@ -94,6 +96,8 @@ export type WsEvent =
 ```
 
 `image_url` on tokens (positions, screen rows, token details, signals) is the token's logo from CoinGecko: an https URL, or `null` when CoinGecko has none. It is display only. The field was added after the first release, so the zod schemas read a missing `image_url` as `null`; a newer dashboard still parses an older backend's replies. The backend always sends it.
+
+`trail_trigger_pct` on a position (B21) is the stored percent over `entry_price` at which its trailing stop starts, as a decimal string; `"0"` means the position has no trailing stop. It is copied from the book at entry and changes only when the wallet moves it (§2.2). Like `image_url`, the schema reads a missing value as `null`, and the backend always sends it.
 
 ## §2 REST API
 <a id="s2"></a>
@@ -143,6 +147,14 @@ Authenticated calls send `Authorization: Bearer <token>`. Challenges expire afte
 | `POST /api/signals/:id/prepare` | — | `PreparedSignal` · 409 `SIGNAL_NOT_PENDING` · 422 `RISK_REJECT` (with the code in `message`) |
 | `POST /api/signals/:id/submit` | `{ request_id, signed_transaction }` (base64) | 200 `{ signal: Signal; position: Position }` · 202 `{ signal: Signal }` while awaiting reconciliation · 409 · 502 `EXECUTE_FAILED` |
 | `POST /api/signals/:id/skip` | — | `Signal` · 409 unless pending or prepared and unexpired |
+| `POST /api/me/positions/:id/exits` | `ExitsRequest` | The updated `Position` · 400 `BAD_REQUEST` outside the bounds · 403 `FORBIDDEN` for another wallet's or a non-alert position · 404 · 409 `POSITION_NOT_OPEN` · 503 `UPSTREAM_UNAVAILABLE` when the price is stale |
+
+**Moving exits (B21).** The wallet that holds an open alert position can move its stop and the price where its trailing stop starts. Both are percent moves from `entry_price` in steps of `user_exit_step_pct`, as decimal strings. The new `stop_price` is `entry_price × (1 + stop_move_pct / 100)`; it may sit above entry to keep a gain. `trail_trigger_pct: null` keeps the stored trail start, and it must be `null` when the position has no trailing stop or the trail is already armed. The bounds come from settings ([04 §2.4](04-Config.md)):
+- The stop sits no lower than `user_stop_floor_pct` under entry, and at least `user_stop_gap_pct` points under the price now (`last_price`, which must be younger than `stale_after_sec`).
+- While the trail is unarmed, the stop sits at least `user_exit_gap_pct` points under the trail start.
+- A new trail start is at least `user_exit_gap_pct` and at most `user_trail_trigger_max_pct`.
+
+The move locks the position row, so it serializes with the price check, and journals `EXITS_MOVED` for the wallet only in the same transaction. The next price check uses the new values. The wallet channel gets a `position.updated` event. The time limit and `trail_pct` don't move.
 
 **Prepared quote units.** `quote.out_amount` stays Jupiter's raw integer output. A buy pays out the signal's token and a sell pays out USDC, so `out_mint`, `out_symbol` and `out_decimals` name that asset, and `out_ui_amount` is `out_amount` at those decimals as an exact decimal string (raw `208333333333` of a 5-decimal token is `2083333.33333`; raw `25000000` USDC is `25`). The backend always sends them and refuses to prepare (`RISK_REJECT` `QUOTE_FAILED`) when the decimals are unknown. The schemas read them as `null` when an older backend omits them, and the dashboard then refuses to show an amount or enable signing. `expires_at` is the signal's expiry; Jupiter returns no separate quote validity. A prepared signal can be skipped: skip and submit lock the same row, so only one of them succeeds and the other gets 409.
 
@@ -179,6 +191,7 @@ Body: `ApiError`. Codes:
 | `FORBIDDEN` | 403 |
 | `NOT_FOUND` | 404 |
 | `SIGNAL_NOT_PENDING` | 409 |
+| `POSITION_NOT_OPEN` | 409 |
 | `RISK_REJECT` | 422 |
 | `EXECUTE_FAILED` | 502 |
 | `UPSTREAM_UNAVAILABLE` | 503 |

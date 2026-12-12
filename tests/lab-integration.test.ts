@@ -436,7 +436,7 @@ test("INT-004 refreshes on position and regime events and reconnects with backof
   }
 });
 
-test("INT-005 client code reads only the two public Lab variables", () => {
+test("INT-005 client code reads only the Lab's public variables", () => {
   const files = [
     ...readdirSync(join(root, "src/lib/lab")).map((f) => `src/lib/lab/${f}`),
     ...readdirSync(join(root, "src/components/lab")).map(
@@ -468,6 +468,8 @@ test("INT-005 client code reads only the two public Lab variables", () => {
   }
   assert.deepEqual([...read].sort(), [
     "NEXT_PUBLIC_LAB_API_URL",
+    // Switches on moving a real position's exits once backend B21 is live.
+    "NEXT_PUBLIC_LAB_USER_STOPS",
     "NEXT_PUBLIC_LAB_WS_URL",
   ]);
 });
