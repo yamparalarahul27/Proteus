@@ -330,30 +330,50 @@ export function Solana() {
   );
 }
 
-const ARROW_UP = "M6 1 11.5 7H8.25v4h-4.5V7H.5z";
-const ARROW_DOWN = "M6 11 .5 5h3.25V1h4.5v4h3.25z";
+// White arrows drawn inside a 16-unit circle in the word's colour.
+const ARROW_UP = "M8 3.4 12.4 8.2H9.55v4.4h-3.1V8.2H3.6z";
+const ARROW_DOWN = "M8 12.6 3.6 7.8h2.85V3.4h3.1v4.4h2.85z";
+
+/** The buy or sell arrow in its round badge, drawn in the current text colour. */
+export function TradeArrow({ side }: { side: "buy" | "sell" }) {
+  return (
+    <svg className="lt-trade-arrow" viewBox="0 0 16 16" aria-hidden>
+      <circle cx="8" cy="8" r="8" />
+      <path d={side === "buy" ? ARROW_UP : ARROW_DOWN} />
+    </svg>
+  );
+}
+
+function TradeWord({ word }: { word: string }) {
+  const side = word.startsWith("buy") ? "buy" : "sell";
+  return (
+    <span className={`lt-trade-word ${side}`}>
+      <TradeArrow side={side} />
+      {word}
+    </span>
+  );
+}
 
 /**
  * A sentence with its key words drawn in: Solana gets its mark, "buy" a
- * filled up arrow in green, "sell" a filled down arrow in red. The words stay
- * as text, so screen readers and copy-paste read the plain sentence.
+ * filled up arrow in green, "sell" a filled down arrow in red. "buy and sell"
+ * stays on one line, so the pair never splits. The words stay as text, so
+ * screen readers and copy-paste read the plain sentence.
  */
 export function RichText({ text }: { text: string }) {
-  const parts = text.split(/\b(Solana|buys?|sells?)\b/);
+  const parts = text.split(/\b(Solana|buy and sell|buys?|sells?)\b/);
   return (
     <>
       {parts.map((part, i) => {
         if (i % 2 === 0) return part;
         if (part === "Solana") return <Solana key={i} />;
-        const buy = part.startsWith("buy");
-        return (
-          <span key={i} className={`lt-trade-word ${buy ? "buy" : "sell"}`}>
-            <svg className="lt-trade-arrow" viewBox="0 0 12 12" aria-hidden>
-              <path d={buy ? ARROW_UP : ARROW_DOWN} />
-            </svg>
-            {part}
-          </span>
-        );
+        if (part === "buy and sell")
+          return (
+            <span key={i} className="lt-trade-pair">
+              <TradeWord word="buy" /> and <TradeWord word="sell" />
+            </span>
+          );
+        return <TradeWord key={i} word={part} />;
       })}
     </>
   );

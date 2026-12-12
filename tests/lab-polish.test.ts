@@ -49,7 +49,7 @@ test("the market panel shows both of its rules, each with a small chart", () => 
 test("overview rows share their height: a total equity curve, rows that fill, wider sparklines", () => {
   const overview = read("src/components/lab/Overview.tsx");
   assert.match(overview, /<CurveArea\s+points=\{equityPoints\(\)\}/);
-  assert.match(overview, /<FluidSparkline points=\{equityPoints\(b\.id\)\}/);
+  assert.match(overview, /<FluidSparkline\s+points=\{equityPoints\(b\.id\)\}/);
   assert.match(css, /\.lt-grid\.overview > \.lt-panel \{\s*display: flex;\s*flex-direction: column;/);
   assert.match(css, /\.lt-grid\.overview \.lt-race,\s*\.lt-grid\.overview \.lt-screen-list \{[^}]*grid-auto-rows: 1fr;/);
   assert.match(css, /\.lt-race-row \{[^}]*minmax\(120px, 170px\) minmax\(100px, 1fr\) 92px 104px/);
@@ -122,9 +122,9 @@ test("every Lab icon is a Kubai line icon; only the Telegram mark stays Phosphor
   assert.match(icons, /import Gauge from "kubai-icons-react\/line\/icons\/gauge";/);
   assert.match(icons, /trigger="auto"/);
   assert.match(icons, /variant=\{weight === "fill" \? "fill"/);
-  assert.equal(icons.match(/@phosphor-icons/g)?.length, 1);
-  assert.match(icons, /import \{ TelegramLogoIcon \} from "@phosphor-icons\/react\/dist\/csr\/TelegramLogo";/);
-  assert.match(icons, /export \{ TelegramLogoIcon \};/);
+  // Telegram's plane is drawn from its own mark; nothing comes from Phosphor any more.
+  assert.doesNotMatch(icons, /@phosphor-icons/);
+  assert.match(icons, /export function TelegramPlaneIcon\(/);
   // Components take their icons from ./icons, never from Phosphor directly.
   const files = readdirSync(new URL("../src/components/lab", import.meta.url)).filter((f) => f.endsWith(".tsx") && f !== "icons.tsx");
   for (const file of files) {
@@ -193,6 +193,10 @@ test("Telegram shows in its own blue, and watching a strategy is a bell", () => 
   assert.match(css, /\.lt-button\.telegram \{\s*background: #229ed9;/);
   const watch = read("src/components/lab/Watch.tsx");
   assert.match(watch, /className="lt-button small icon telegram"/);
+  // The icon-only button is the round mark: the plane drawn full size on Telegram blue.
+  assert.match(watch, /<TelegramPlaneIcon size="100%" \/>/);
+  assert.match(css, /\.lt-button\.icon\.telegram \{[^}]*border-radius: 50%;/);
+  assert.match(icons, /<TelegramPlaneIcon size="100%" \/>/);
   assert.match(watch, /<TelegramMark size=\{16\} \/> Telegram alerts/);
   assert.match(watch, /off: <BellIcon size=\{15\} \/>, on: <BellRingingIcon size=\{15\} weight="fill" \/>/);
   assert.doesNotMatch(watch, /EyeIcon|EyeSlashIcon/);
@@ -327,11 +331,18 @@ test("sentences carry their marks: Solana's logo, a green up arrow for buy, a re
   const ui = read("src/components/lab/ui.tsx");
   assert.match(ui, /export function SolanaMark\(/);
   assert.match(ui, /export function RichText\(\{ text \}: \{ text: string \}\)/);
-  assert.match(ui, /text\.split\(\/\\b\(Solana\|buys\?\|sells\?\)\\b\/\)/);
+  assert.match(ui, /text\.split\(\/\\b\(Solana\|buy and sell\|buys\?\|sells\?\)\\b\/\)/);
+  // "buy and sell" is one unbreakable group, so the welcome title never splits the pair.
+  assert.match(ui, /<span key=\{i\} className="lt-trade-pair">\s*<TradeWord word="buy" \/> and <TradeWord word="sell" \/>/);
+  assert.match(css, /\.lt-trade-word,\s*\.lt-trade-pair \{\s*white-space: nowrap;/);
   // The gradient id is safe in url(#…) whatever React's useId returns.
   assert.match(ui, /`lt-sol-\$\{useId\(\)\.replace\(\/\[\^\\w-\]\/g, ""\)\}`/);
   assert.match(css, /\.lt-trade-word\.buy \{\s*color: var\(--pos\);/);
   assert.match(css, /\.lt-trade-word\.sell \{\s*color: var\(--neg\);/);
+  // Each arrow sits white in a round badge of its word's colour.
+  assert.match(ui, /<svg className="lt-trade-arrow" viewBox="0 0 16 16" aria-hidden>\s*<circle cx="8" cy="8" r="8" \/>/);
+  assert.match(css, /\.lt-trade-arrow circle \{\s*fill: currentColor;/);
+  assert.match(css, /\.lt-trade-arrow path \{\s*fill: #fff;/);
   // Icon-tile rules reach only a list's own icons, never a mark inside its text.
   assert.match(css, /\.lt-flow li > svg \{/);
   assert.doesNotMatch(css, /\.lt-flow svg \{/);
@@ -374,4 +385,126 @@ test("data notice: a strip along the bottom edge, under the dock, not a banner a
   assert.match(css, /\.lt\.has-notice \.lt-body \{\s*padding-bottom: calc\(88px \+ var\(--notice-h\)\);/);
   // Phones get the short line, so the strip stays one row.
   assert.match(shell, /<span className="lt-notice-short">Fictional fills\.<\/span>/);
+});
+
+test("feedback round: lighter Overview, real Telegram mark, floating top pills", async () => {
+  const overview = read("src/components/lab/Overview.tsx");
+  const charts = read("src/components/lab/charts.tsx");
+  const shell = read("src/components/lab/LabShell.tsx");
+  // Cost bars: a light tint of their tone, hatched, not a solid fill.
+  assert.match(css, /\.lt-waterfall \.bar \{[^}]*repeating-linear-gradient\(\s*-45deg,/);
+  assert.match(css, /\.lt-waterfall \.bar\.cost \{ --tone: #e0525b; \}/);
+  assert.doesNotMatch(css, /\.lt-waterfall \.bar\.start \{ background: #6f86a8; \}/);
+  // The market light is pale: no dark metal housing.
+  assert.match(css, /\.lt-signal \{[^}]*background: linear-gradient\(180deg, #ffffff 0%, #eef1f6 100%\);/);
+  assert.doesNotMatch(css, /#141d29/);
+  // Sparklines: smooth without overshoot, green above the start and red below,
+  // a dot per closed trade; the end pulses only on live data.
+  assert.match(charts, /export function monotonePath\(/);
+  assert.match(charts, /<line className="base"/);
+  assert.match(charts, /className=\{`trade \$\{cy <= base \? "gain" : "loss"\}`\}/);
+  assert.match(overview, /live=\{lab\.status === "live"\}/);
+  assert.match(css, /\.lt-spark\.live \.halo \{[^}]*animation: lt-spark-pulse/);
+  // With two columns the proofs panel takes the whole last row.
+  assert.match(overview, /className="lt-sealed"/);
+  assert.match(css, /\.lt-grid\.overview > \.lt-sealed \{\s*grid-column: 1 \/ -1;/);
+  // Scrolled, the top bar is two floating pills, not a full-width bar.
+  assert.match(shell, /<div className="lt-top-actions">/);
+  assert.match(css, /\.lt-top\[data-compact\] \{\s*height: 58px;[^}]*pointer-events: none;/);
+  assert.doesNotMatch(css, /\.lt-top\[data-compact\] \{[^}]*backdrop-filter/);
+  // The data notice is words only.
+  assert.doesNotMatch(shell, /FlaskIcon|BroadcastIcon/);
+
+  const { monotonePath } = await import("../src/components/lab/charts");
+  const pts: [number, number][] = [[0, 10], [10, 30], [20, 30], [30, 0]];
+  const ys = [...monotonePath(pts).matchAll(/-?[\d.]+,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+  // Never outside the data's own range, so no invented peak or dip.
+  assert.ok(Math.min(...ys) >= 0 && Math.max(...ys) <= 30, String(ys));
+  assert.equal(monotonePath([[0, 1], [5, 2]]), "M0,1L5,2");
+});
+
+test("brand and tour polish: balanced logo, pill buttons, light and dark favicon, steps that carry their art", () => {
+  // Scrolled, the triangle sits on the point equally far from its corners.
+  assert.match(css, /\.lt-top\[data-compact\] \.lt-top-brand img \{\s*width: 22px;\s*height: 22px;\s*translate: 0 -10\.5%;/);
+  // Buttons on the top bar are full pills, so they follow the actions pill.
+  assert.match(css, /\.lt-top \.lt-button \{\s*border-radius: 999px;/);
+  // One favicon that swaps with the browser's theme, and a home-screen icon.
+  const icon = read("src/app/icon.svg");
+  assert.match(icon, /@media \(prefers-color-scheme: dark\)/);
+  assert.match(icon, /\.tile \{ fill: url\(#dark\); \}/);
+  assert.doesNotMatch(icon, /#1D1D1D/);
+  assert.match(read("src/app/apple-icon.tsx"), /export const size = \{ width: 180, height: 180 \};/);
+  // The tour: no "2 / 5" counter beside "Step 1"; each step shows its deck card's art.
+  const intro = read("src/components/lab/Intro.tsx");
+  assert.doesNotMatch(intro, /lt-intro-count/);
+  assert.match(intro, /const illo = DECK\.find\(\(d\) => d\.tone === current\.id\);/);
+  assert.match(css, /\.lt-intro-illo img \{\s*position: absolute;\s*inset: 0;[^}]*object-fit: contain;/);
+  // The illustration stands alone; the step's mosaic is on its panel, in its colour.
+  assert.doesNotMatch(intro, /<span className="lt-intro-illo"[^>]*>\s*<CornerMosaic/);
+  assert.match(intro, /<div className="lt-intro-visual" data-tone=\{illo\?\.tone\}>[\s\S]*?\{illo && <CornerMosaic seed=\{illo\.step\}/);
+  assert.match(css, /\.lt-intro-visual > \.lt-mosaic \{[^}]*color: var\(--tone-solid\);/);
+  // The credit carries CoinGecko's own symbol from its brand kit, unaltered, beside the words.
+  assert.match(read("src/components/CoinGeckoMark.tsx"), /src="\/brand\/coingecko\.svg"[^>]*alt=""/);
+  assert.match(intro, /<CoinGeckoMark \/>\s*Data by CoinGecko API/);
+  // Every "Data by CoinGecko API" credit carries the same mark.
+  for (const file of ["src/components/lab/Intro.tsx", "src/components/lab/LabShell.tsx", "src/components/Operations.tsx"]) {
+    const src = read(file);
+    const credits = src.match(/Data by CoinGecko API(?!:)/g)?.length ?? 0;
+    const marks = src.match(/<CoinGeckoMark[ />]/g)?.length ?? 0;
+    assert.equal(marks, credits, `${file}: ${credits} credits, ${marks} marks`);
+  }
+  const gecko = read("public/brand/coingecko.svg");
+  assert.match(gecko, /fill="#FFE866"/);
+  assert.match(gecko, /fill="#4BCC00"/);
+  assert.match(css, /\.lt-intro-credit \{[^}]*display: inline-flex;[^}]*gap: 6px;/);
+  // Selected text is highlighted in the brand violet, with deep violet ink.
+  assert.match(css, /--select: #bba6fa;\s*--select-ink: #1d0b57;/);
+  assert.match(css, /\.lt ::selection,\s*\.lt-sheet-root ::selection,\s*\.lt-intro ::selection \{\s*background: var\(--select\);\s*color: var\(--select-ink\);/);
+  // The pointing hand points at the panel.
+  assert.match(css, /\.lt-intro-illo\[data-tone="sell"\] img \{\s*transform: scaleX\(-1\);/);
+  // Phones: each step sits centred between the header and the buttons.
+  assert.match(css, /\.lt-intro-body \{\s*grid-template-columns: minmax\(0, 1fr\);\s*align-content: center;/);
+});
+
+test("welcome deck: each card charts its step, and the credit sits centred under the card", () => {
+  const intro = read("src/components/lab/Intro.tsx");
+  // When to buy: the six checks as their own glyphs, which pass one by one on the front card
+  // and then turn Buy green. The icons say it, so there is no "N of M passed" count.
+  assert.match(intro, /function DeckChecks\(\)/);
+  assert.match(intro, /const CheckGlyph = CHECK_ICONS\[key\];/);
+  assert.match(intro, /<span key=\{key\} style=\{\{ "--i": i \} as CSSProperties\}>/);
+  assert.match(intro, /<span className="lt-deck-go" aria-hidden>\s*<TradeArrow side="buy" \/>\s*Buy/);
+  assert.doesNotMatch(intro, /lt-deck-pips|lt-deck-meter|lt-deck-pass/);
+  assert.doesNotMatch(intro, /<CheckIcon /);
+  assert.match(css, /\.lt-deck-card\[data-pos="0"\] \.lt-deck-checks span \{\s*animation: lt-check-pass [^;]+;\s*animation-delay: calc\(0\.55s \+ var\(--i\) \* 0\.18s\);/);
+  assert.match(css, /\.lt-deck-card\[data-pos="0"\] \.lt-deck-go \{\s*animation: lt-check-go [^;]+;\s*animation-delay: 1\.75s;/);
+  assert.match(css, /@keyframes lt-check-pass \{\s*to \{\s*background: var\(--pos-soft\);\s*color: var\(--pos\);/);
+  // The tour's progress: finished steps in a soft violet, not black; the current one in solid brand violet.
+  assert.match(css, /\.lt-intro-progress button\[data-state="done"\]::before \{\s*background: color-mix\(in srgb, var\(--brand\) 45%, #fff\);/);
+  assert.match(css, /\.lt-intro-progress button\[data-state="current"\]::before \{\s*background: var\(--brand\);/);
+  assert.doesNotMatch(css, /\.lt-intro-progress button\[data-state="done"\]::before \{\s*background: var\(--ink\);/);
+  // The narrowest phones get a taller deck, so wrapped titles never push a chart past the padding.
+  assert.match(css, /@media \(max-width: 359px\) \{\s*\.lt-deck \{\s*height: 226px;/);
+  // When to sell: the stop-loss and time limit are labelled from the strategy's own exits.
+  assert.match(intro, /function DeckExits\(/);
+  assert.match(intro, /\{e \? `\$\{e\.holdDays\}d` : "Time"\}/);
+  assert.match(intro, /\{e \? `−\$\{e\.stopPct\}%` : "Stop"\}/);
+  assert.match(css, /\.lt-deck-line text\.label \{[^}]*stroke: none;/);
+  // The proof: what was kept of the gain, split only when there was a gain to share.
+  assert.match(intro, /function DeckKept\(/);
+  assert.match(intro, /const split = b\.before > 0 && b\.net >= 0;/);
+  assert.match(intro, /<i className="kept" style=\{\{ flexGrow: b\.net \}\} \/>/);
+  // The checklist's arm is cut off at the picture's edge, so the card or the tour hides the cut.
+  assert.match(css, /\.lt-deck-card\[data-tone="buy"\] \.lt-deck-head \{\s*right: -10px;/);
+  assert.match(css, /\.lt-deck-card\[data-tone="buy"\] \.lt-deck-illo \{\s*object-position: left center;\s*transform: scaleX\(-1\);/);
+  assert.match(css, /\.lt-intro-body \{\s*--intro-pad-x: 44px;[^}]*padding: 4px var\(--intro-pad-x\) 28px;/);
+  assert.match(css, /\.lt-intro-illo\[data-tone="buy"\] \{\s*margin-left: calc\(-1 \* var\(--intro-pad-x\)\);\s*overflow: hidden;/);
+  // Only the checklist card's mosaic sits bottom-right, fading up from that corner.
+  assert.match(css, /\.lt-deck-card\[data-tone="buy"\] button > \.lt-mosaic \{\s*top: auto;\s*bottom: 0;\s*transform: scaleY\(-1\);/);
+  // A tall illustration stays in its box instead of spilling over the chart.
+  assert.match(css, /\.lt-deck-illo \{\s*position: absolute;\s*inset: 0;[^}]*object-fit: contain;/);
+  // The front card lifts under the pointer, since it opens its step.
+  assert.match(css, /\.lt-deck-card\[data-pos="0"\] button:hover \{\s*translate: 0 -3px;/);
+  // The credit: centred, on a frosted pill over the backdrop's coins.
+  assert.match(css, /\.lt-intro-credit \{[^}]*left: 50%;[^}]*translate: -50% 0;[^}]*backdrop-filter: blur\(8px\);/);
 });

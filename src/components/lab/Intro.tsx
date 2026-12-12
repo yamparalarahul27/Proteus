@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import {
   useEffect,
   useRef,
@@ -10,6 +11,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from "react";
+import { CoinGeckoMark } from "@/components/CoinGeckoMark";
 import { wrapTab } from "@/lib/lab/focus";
 import {
   BACKDROP_COINS,
@@ -26,8 +28,8 @@ import { SCREEN_CHECKS } from "@/lib/lab/plan";
 import { Waterfall } from "./charts";
 import { useLab } from "./context";
 import { CHECK_ICONS } from "./Screener";
-import { CornerMosaic, FallbackMark, RichText, Solana, type Icon } from "./ui";
-import { ArrowCounterClockwiseIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CoinsIcon, SealCheckIcon, ShieldCheckIcon, SignatureIcon, StrategyIcon, TrafficSignalIcon, UserCircleIcon, WalletIcon } from "./icons";
+import { CornerMosaic, FallbackMark, RichText, Solana, TradeArrow, type Icon } from "./ui";
+import { ArrowCounterClockwiseIcon, CaretLeftIcon, CaretRightIcon, CoinsIcon, SealCheckIcon, ShieldCheckIcon, SignatureIcon, StrategyIcon, TrafficSignalIcon, UserCircleIcon, WalletIcon } from "./icons";
 
 export type IntroChoice = "explore" | "wallet";
 
@@ -64,6 +66,8 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
   const last = INTRO_STEPS.length - 1;
   const current = INTRO_STEPS[step];
   const begin = beginCopy(lab.status);
+  // Steps 1 to 3 carry their card's illustration from the welcome deck.
+  const illo = DECK.find((d) => d.tone === current.id);
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -104,6 +108,7 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
     >
       <Backdrop />
       <a className="lt-intro-credit" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">
+        <CoinGeckoMark />
         Data by CoinGecko API
       </a>
       <div className="lt-intro-card" data-step={current.id}>
@@ -121,6 +126,11 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
 
         <div className="lt-intro-body" key={current.id}>
           <div className="lt-intro-copy">
+            {illo && (
+              <span className="lt-intro-illo" data-tone={illo.tone} aria-hidden>
+                <Image src={illo.art.src} width={illo.art.width} height={illo.art.height} sizes="150px" alt="" />
+              </span>
+            )}
             {current.eyebrow && (
               <p className="lt-intro-eyebrow">
                 {current.eyebrow}
@@ -138,19 +148,23 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
             {current.where && (
               <p className="lt-intro-where">
                 <span>In the app</span>
-                {current.where.map(({ label }) => {
+                {/* Each chip opens its page and ends the tour, which Guide can replay. */}
+                {current.where.map(({ label, href }) => {
                   const WhereIcon = WHERE_ICONS[label];
                   return (
-                    <span key={label} className="lt-intro-chip">
+                    <Link key={label} href={href} className="lt-intro-chip" onClick={() => onDone("explore")}>
                       {WhereIcon && <WhereIcon size={14} aria-hidden />}
                       {label}
-                    </span>
+                      <CaretRightIcon className="lt-intro-chip-go" size={12} weight="bold" aria-hidden />
+                    </Link>
                   );
                 })}
               </p>
             )}
           </div>
-          <div className="lt-intro-visual">
+          <div className="lt-intro-visual" data-tone={illo?.tone}>
+            {/* The step's colour as a mosaic in the panel's corner, as on its deck card. */}
+            {illo && <CornerMosaic seed={illo.step} cols={18} rows={12} />}
             <StepVisual
               id={current.id}
               facts={facts}
@@ -176,9 +190,6 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
                 </li>
               ))}
             </ol>
-            <span className="lt-intro-count lt-num" aria-hidden>
-              {step + 1} / {INTRO_STEPS.length}
-            </span>
           </div>
           <div className="lt-intro-actions">
             {step > 0 && (
@@ -343,38 +354,109 @@ function TourDeck({ facts, onPick }: { facts: IntroFacts; onPick: (step: number)
   );
 }
 
-/** A small picture of each part: the checks, the exit, the kept result. */
+/**
+ * A small chart of each part, from the same figures its step shows: the six
+ * checks and how many tokens passed them, the three exits on a price line,
+ * and how much of the gain was kept after costs.
+ */
 function DeckArt({ tone, facts }: { tone: (typeof DECK)[number]["tone"]; facts: IntroFacts }) {
-  if (tone === "buy")
-    return (
+  if (tone === "buy") return <DeckChecks />;
+  if (tone === "sell") return <DeckExits facts={facts} />;
+  return <DeckKept facts={facts} />;
+}
+
+/**
+ * Each check as its own glyph. When the card comes to the front they pass
+ * one by one, turning green, and then Buy turns green: a token is bought
+ * only once all six pass. (The CSS runs it; `--i` orders the ticks.)
+ */
+function DeckChecks() {
+  return (
+    <span className="lt-deck-buy">
       <span className="lt-deck-checks">
-        {SCREEN_CHECKS.map(({ key }) => (
-          <span key={key}>
-            <CheckIcon size={13} weight="bold" aria-hidden />
-          </span>
-        ))}
+        {SCREEN_CHECKS.map(({ key }, i) => {
+          const CheckGlyph = CHECK_ICONS[key];
+          return (
+            <span key={key} style={{ "--i": i } as CSSProperties}>
+              <CheckGlyph size={15} aria-hidden />
+            </span>
+          );
+        })}
       </span>
-    );
-  if (tone === "sell")
-    return (
-      <svg className="lt-deck-line" viewBox="0 0 160 48" aria-hidden>
-        <line className="stop" x1="4" y1="42" x2="156" y2="42" />
-        <polyline className="after" points="124,20 140,32 156,40" />
-        <polyline className="price" points="4,36 22,32 36,38 54,26 72,22 90,12 106,4 124,20" />
-        <polyline className="trail" points="70,34 90,22 106,20 124,20" />
-        <circle cx="124" cy="20" r="4.5" />
-      </svg>
-    );
-  return facts.bridge ? (
-    <span className="lt-deck-kept">
-      <span className="lt-num">{usd(facts.bridge.net)}</span>
-      kept after costs
+      <span className="lt-deck-go" aria-hidden>
+        <TradeArrow side="buy" />
+        Buy
+      </span>
     </span>
-  ) : (
-    <span className="lt-deck-kept">
-      <span>
-        Saved on <Solana /> daily
+  );
+}
+
+/** The price rises, the trailing stop follows it, and the trade sells on the way down, above the stop-loss and before the time limit. */
+function DeckExits({ facts }: { facts: IntroFacts }) {
+  const e = facts.exits;
+  return (
+    <svg className="lt-deck-line" viewBox="0 0 270 66" aria-hidden>
+      <line className="limit" x1="232" y1="12" x2="232" y2="62" />
+      <text className="label limit" x="238" y="20">
+        {e ? `${e.holdDays}d` : "Time"}
+      </text>
+      <line className="stop" x1="2" y1="58" x2="232" y2="58" />
+      <text className="label stop" x="238" y="61">
+        {e ? `−${e.stopPct}%` : "Stop"}
+      </text>
+      <polyline className="after" points="176,26 196,40 214,50" />
+      <polyline className="price" points="4,50 24,44 40,48 62,36 84,32 106,22 128,14 150,8 176,26" />
+      <polyline className="trail" points="86,46 106,36 128,28 150,22 176,22 176,26" />
+      <circle cx="176" cy="26" r="4.5" />
+      <text className="label sold" x="186" y="20">
+        Sold
+      </text>
+    </svg>
+  );
+}
+
+/** What the gain before costs became: the part kept, then fees and price impact. */
+function DeckKept({ facts }: { facts: IntroFacts }) {
+  const b = facts.bridge;
+  if (!b)
+    return (
+      <span className="lt-deck-kept">
+        <span>
+          Saved on <Solana /> daily
+        </span>
       </span>
+    );
+  // The split only reads as parts of a whole when there was a gain to share.
+  const split = b.before > 0 && b.net >= 0;
+  return (
+    <span className="lt-deck-kept">
+      <span className="lt-deck-kept-head">
+        <span className="lt-num">{usd(b.net)}</span>
+        {split ? <>kept of {usd(b.before)}</> : "after costs"}
+      </span>
+      {split && (
+        <>
+          <span className="lt-deck-split">
+            <i className="kept" style={{ flexGrow: b.net }} />
+            <i className="fees" style={{ flexGrow: b.fees }} />
+            <i className="impact" style={{ flexGrow: b.impact }} />
+          </span>
+          <span className="lt-deck-legend">
+            <span>
+              <i className="kept" />
+              Kept
+            </span>
+            <span>
+              <i className="fees" />
+              Fees
+            </span>
+            <span>
+              <i className="impact" />
+              Price impact
+            </span>
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -407,7 +489,12 @@ function BuyVisual({ facts, live }: { facts: IntroFacts; live: boolean }) {
           {facts.market === "rising" ? "Market rising: buying is on" : "Market falling: buying is paused"}
         </p>
       )}
-      {live && <p className="lt-intro-source">Data by CoinGecko API</p>}
+      {live && (
+        <p className="lt-intro-source">
+          <CoinGeckoMark size={14} />
+          Data by CoinGecko API
+        </p>
+      )}
     </div>
   );
 }

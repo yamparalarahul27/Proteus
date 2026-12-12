@@ -1,4 +1,5 @@
 "use client";
+import { CoinGeckoMark } from "./CoinGeckoMark";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -282,6 +283,7 @@ export function Operations() {
                 target="_blank"
                 rel="noreferrer"
               >
+                <CoinGeckoMark size={14} />
                 Data by CoinGecko API <ArrowUpRightIcon size={14} />
               </a>
             </div>
@@ -886,6 +888,7 @@ export function Operations() {
             )}
             <footer className="ops-footer">
               <a href="https://www.coingecko.com/en/api">
+                <CoinGeckoMark size={14} />
                 Data by CoinGecko API
               </a>
               <span>Observations, not guarantees.</span>

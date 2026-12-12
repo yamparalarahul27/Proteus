@@ -173,6 +173,7 @@ th { font-size: var(--text-base); color: #718196; }
 .ops-nav .ops-pill { margin-left:auto; }
 .ops-nav-bottom { margin-top:auto; padding:20px 12px 0; display:flex; flex-direction:column; gap:8px; }
 .ops-nav-bottom a { margin-top:18px; color:var(--muted); }
+.ops-nav-bottom a,.ops-footer a { display:inline-flex; align-items:center; gap:6px; }
 .ops-main { width:100%; max-width:1400px; padding:28px 32px; min-width:0; }
 .ops-page-title { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:24px; }
 .ops-page-title h1 { font-size:20px; letter-spacing:-.4px; }
