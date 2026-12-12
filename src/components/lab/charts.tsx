@@ -62,6 +62,48 @@ export function Sparkline({
   );
 }
 
+/* ------------------------------------------------------------ curve area */
+
+/**
+ * A strategy's equity as a full-width area in ink, drawn at the container's
+ * real width: the picture on its follow card. The dashed line is where it
+ * started, so above or below reads at a glance.
+ */
+export function CurveArea({
+  points,
+  height = 64,
+  label,
+}: {
+  points: Point[];
+  height?: number;
+  label: string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>(280);
+  if (points.length < 2) return <div ref={ref} className="lt-curve empty" style={{ height }} />;
+  const values = points.map((p) => p.value);
+  const min = Math.min(...values),
+    max = Math.max(...values);
+  const t0 = Date.parse(points[0].at),
+    t1 = Math.max(Date.parse(points[points.length - 1].at), t0 + 1);
+  const pad = 6;
+  const x = (at: string) => ((Date.parse(at) - t0) / (t1 - t0)) * (width - pad * 2) + pad;
+  const y = (v: number) =>
+    max === min ? height / 2 : pad + ((max - v) / (max - min)) * (height - pad * 2);
+  const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.at).toFixed(1)},${y(p.value).toFixed(1)}`).join("");
+  const first = points[0],
+    last = points[points.length - 1];
+  return (
+    <div ref={ref} className="lt-curve">
+      <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={label}>
+        <path d={`${d}L${x(last.at)},${height}L${x(first.at)},${height}Z`} className="area" />
+        <line x1={0} x2={width} y1={y(first.value)} y2={y(first.value)} className="start" />
+        <path d={d} className="line" />
+        <circle cx={x(last.at)} cy={y(last.value)} r="3.5" className="dot" />
+      </svg>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ line chart */
 
 export type Series = {

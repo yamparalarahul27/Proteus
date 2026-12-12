@@ -3279,14 +3279,12 @@ button.lt-streak-day:hover {
   gap: 12px;
   min-width: 0;
 }
-.lt-watch-head > div,
-.lt-watch.prompt > div:first-of-type {
+.lt-watch-head > div {
   display: grid;
   flex: 1;
   min-width: 0;
 }
-.lt-watch-head small,
-.lt-watch.prompt span {
+.lt-watch-head small {
   color: var(--ink-2);
   font-size: 12.5px;
 }
@@ -3434,16 +3432,255 @@ button.lt-streak-day:hover {
   flex-wrap: wrap;
   gap: 8px;
 }
-.lt-watch.prompt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
+/* ---------------------------------------------------- follow a strategy */
+
+/*
+ * One card per strategy, in black and white: its name and kind, its return,
+ * its own equity curve as the picture, how it sells, and two ways to follow
+ * it (watch on this device, or the Telegram channel).
+ */
+.lt-follow {
+  display: grid;
+  gap: 12px;
+  animation: lt-rise 0.3s var(--ease) both;
 }
-.lt-watch-pick {
+.lt-follow-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.lt-follow-head h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.lt-follow-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lt-follow-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.lt-follow-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.lt-follow-card:hover {
+  border-color: #cbd5e0;
+  box-shadow: 0 14px 30px -22px rgba(14, 26, 43, 0.45);
+}
+.lt-follow-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lt-follow-title > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.lt-follow-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.lt-follow-title small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-follow-title > .lt-num {
+  font-size: 14px;
+  font-weight: 600;
+}
+/* The curve runs edge to edge across the card. */
+.lt-follow-card .lt-curve {
+  margin: 0 -14px;
+}
+.lt-follow-foot {
+  display: flex;
+  align-items: center;
   gap: 6px;
+}
+.lt-button.icon {
+  flex-shrink: 0;
+  width: 30px;
+  padding: 0;
+}
+
+/* Exit tags drifting past in one line, faded at both edges. */
+.lt-ticker {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 18px), transparent);
+}
+.lt-ticker-track {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 0 6px 0 0;
+  list-style: none;
+  animation: lt-ticker 16s linear infinite;
+}
+.lt-ticker-track li {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.lt-follow-card:hover .lt-ticker-track,
+.lt-follow-card:focus-within .lt-ticker-track {
+  animation-play-state: paused;
+}
+@keyframes lt-ticker {
+  to {
+    translate: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-ticker {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .lt-ticker-track {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    row-gap: 4px;
+    animation: none;
+  }
+  .lt-ticker-track[aria-hidden] {
+    display: none;
+  }
+}
+
+/* A strategy's equity on its card: ink line, faint area, dashed start. */
+.lt-curve {
+  min-width: 0;
+}
+.lt-curve svg {
+  display: block;
+}
+.lt-curve .area {
+  fill: var(--ink);
+  opacity: 0.06;
+}
+.lt-curve .start {
+  stroke: var(--ink);
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+  opacity: 0.22;
+}
+.lt-curve .line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.lt-curve .dot {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+/* The Telegram alerts sheet. */
+.lt-alert {
+  display: grid;
+  gap: 18px;
+}
+.lt-alert-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-alert-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lt-alert-steps li > span {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.lt-alert-steps p {
+  margin: 0;
+  font-size: 14px;
+}
+.lt-tg-post {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.lt-tg-post figcaption {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lt-tg-chat {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+.lt-tg-bubble {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.lt-tg-channel {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.lt-alert-fine {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lt-alert-foot {
+  display: flex;
+  gap: 8px;
+}
+.lt-alert-foot .lt-button.primary {
+  flex: 1;
 }
 @media (max-width: 640px) {
   .lt-watch-head {
@@ -3741,8 +3978,8 @@ button.lt-streak-day:hover {
   z-index: 60;
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  padding: 6px;
+  gap: 10px;
+  padding: 6px 8px;
   border-radius: 999px;
   background: linear-gradient(180deg, #1d2a3d 0%, #0e1a2b 100%);
   box-shadow:
@@ -3780,9 +4017,29 @@ button.lt-streak-day:hover {
 .lt-dock-item[aria-current="page"] {
   color: var(--ink);
 }
+/* The current page widens into a pill with its name. */
 .lt-dock-item[aria-current="page"] .lt-dock-tile {
+  display: flex;
+  gap: 7px;
+  width: auto;
+  padding: 0 15px 0 11px;
+  border-radius: 999px;
   background: #fff;
   box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.4);
+}
+.lt-dock-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Its tooltip would repeat the name: kept for screen readers only. */
+.lt-dock-item[aria-current="page"] .lt-dock-label {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 .lt-dock-item:focus-visible .lt-dock-tile {
   outline: 2px solid #8fb2ff;
@@ -3812,12 +4069,12 @@ button.lt-streak-day:hover {
   translate: -50% 0;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .lt-dock-item:hover .lt-dock-tile {
+  .lt-dock-item:not([aria-current="page"]):hover .lt-dock-tile {
     scale: 1.18;
     translate: 0 -4px;
   }
-  .lt-dock-item:hover + .lt-dock-item .lt-dock-tile,
-  .lt-dock-item:has(+ .lt-dock-item:hover) .lt-dock-tile {
+  .lt-dock-item:hover + .lt-dock-item:not([aria-current="page"]) .lt-dock-tile,
+  .lt-dock-item:not([aria-current="page"]):has(+ .lt-dock-item:hover) .lt-dock-tile {
     scale: 1.07;
     translate: 0 -2px;
   }
@@ -3831,39 +4088,26 @@ button.lt-streak-day:hover {
     left: 12px;
     right: 12px;
     bottom: calc(10px + env(safe-area-inset-bottom));
+    justify-content: space-between;
     gap: 2px;
     padding: 5px;
     translate: none;
   }
-  .lt-dock-item {
-    flex: 1;
-    gap: 2px;
-    min-width: 0;
-    padding: 6px 0 5px;
-    border-radius: 999px;
+  .lt-dock-tile {
+    width: 42px;
+    height: 42px;
   }
-  .lt-dock-tile,
-  .lt-dock-item:hover .lt-dock-tile,
   .lt-dock-item[aria-current="page"] .lt-dock-tile {
-    width: auto;
-    height: auto;
-    background: none;
-    box-shadow: none;
+    padding: 0 13px 0 11px;
   }
-  .lt-dock-item[aria-current="page"] {
-    background: #fff;
-  }
+  /* No tooltips on touch: names are for screen readers, except the current page's. */
   .lt-dock-label {
-    position: static;
-    max-width: 100%;
-    overflow: hidden;
+    width: 1px;
+    height: 1px;
     padding: 0;
-    background: none;
-    color: inherit;
-    font-size: 10px;
-    text-overflow: ellipsis;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
     opacity: 1;
-    translate: none;
   }
 }
 @media (max-width: 520px) {

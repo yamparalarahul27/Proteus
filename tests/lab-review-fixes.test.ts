@@ -316,6 +316,9 @@ test("UX-005 keeps navigation in reach on every screen: a bottom dock of named l
   assert.match(shell, /aria-current=\{active \? "page" : undefined\}/);
   // Each icon keeps its page name as real text, so it has an accessible name.
   assert.match(shell, /<span className="lt-dock-label">\{label\}<\/span>/);
+  // Every link is named once; the current page also shows its name in the dock.
+  assert.match(shell, /aria-label=\{label\}\s+aria-current=\{active \? "page" : undefined\}/);
+  assert.match(shell, /\{active && \(\s*<span className="lt-dock-name" aria-hidden>/);
   assert.match(shell, /className="lt-button ghost lt-guide-button"\s+aria-label="Guide"/);
   const css = source("src/components/lab/lab.css");
   assert.match(css, /\.lt-dock \{[^}]*position: fixed/);

@@ -20,6 +20,7 @@ import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 import { labConfig, statusLine, useLabData } from "@/lib/lab/source";
 import { LabDataContext, ShellContext, type FollowIntent } from "./context";
 import { INTRO_KEY } from "@/lib/lab/intro";
+import { AlertsPanel } from "./Alerts";
 import { GuidePanel } from "./Guide";
 import { Intro, type IntroChoice } from "./Intro";
 import { EmptyState, useHydrated, useStored, writeStore } from "./ui";
@@ -53,6 +54,7 @@ export function LabShell({ children }: { children: ReactNode }) {
 
   const [guide, setGuide] = useState({ open: false, step: 0 });
   const [wallet, setWallet] = useState<{ open: boolean; intent: FollowIntent | null }>({ open: false, intent: null });
+  const [alerts, setAlerts] = useState<{ open: boolean; bookId: string | null }>({ open: false, bookId: null });
   const banner = data.status === "sample" ? "sample" : "live";
   const [bannerClosed, setBannerClosed] = useStored(`lab:banner:${banner}`);
   const [errorClosedFor, setErrorClosedFor] = useState<string | null>(null);
@@ -94,6 +96,7 @@ export function LabShell({ children }: { children: ReactNode }) {
       setReplay((n) => n + 1);
     },
     openWallet: (intent?: FollowIntent) => setWallet({ open: true, intent: intent ?? null }),
+    openAlerts: (bookId: string) => setAlerts({ open: true, bookId }),
   };
   const finishIntro = (choice: IntroChoice) => {
     setIntroSeen("done");
@@ -241,10 +244,17 @@ export function LabShell({ children }: { children: ReactNode }) {
                     key={href}
                     href={href}
                     className="lt-dock-item"
+                    aria-label={label}
                     aria-current={active ? "page" : undefined}
                   >
                     <span className="lt-dock-tile">
                       <NavIcon size={20} weight={active ? "fill" : "regular"} aria-hidden />
+                      {/* The current page shows its name; the link is named by aria-label. */}
+                      {active && (
+                        <span className="lt-dock-name" aria-hidden>
+                          {label}
+                        </span>
+                      )}
                     </span>
                     <span className="lt-dock-label">{label}</span>
                   </Link>
@@ -260,6 +270,7 @@ export function LabShell({ children }: { children: ReactNode }) {
             onReplayIntro={actions.openIntro}
           />
           <WalletPanel open={wallet.open} intent={wallet.intent} onClose={() => setWallet((w) => ({ ...w, open: false }))} />
+          <AlertsPanel open={alerts.open} bookId={alerts.bookId} onClose={() => setAlerts((a) => ({ ...a, open: false }))} />
           {(!hydrated || introOpen) && <Intro key={replay} open={introOpen} onDone={finishIntro} />}
         </ShellContext.Provider>
       </WalletProvider>
