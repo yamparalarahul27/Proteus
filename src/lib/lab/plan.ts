@@ -4,8 +4,8 @@
  * used, and which screen checks a token passed. Pure functions, so tests can
  * pin them down.
  */
-import { SCREEN_REASON_LABELS as R } from "./api";
-import type { Book, Position, ScreenToken } from "./mock-data";
+import { screenReasonLabel } from "./api";
+import { usd, type Book, type Position, type ScreenToken } from "./mock-data";
 
 /** "12% after +15%" → trail 12% below the high once the price is 15% up. */
 export function exitPlan(book: Book) {
@@ -18,14 +18,22 @@ export function exitPlan(book: Book) {
   };
 }
 
+/**
+ * A position's levels. The stop and the armed trailing stop are the values
+ * stored with the position, so changing a book later leaves them alone. The
+ * contract doesn't carry the position's own trail trigger, so the price that
+ * arms the trail still comes from the book's current rule.
+ */
 export function positionLevels(p: Position, book: Book) {
   const plan = exitPlan(book);
-  const stop = p.entry * (1 - plan.stopPct / 100);
   const arm = plan.armPct === null ? null : p.entry * (1 + plan.armPct / 100);
-  const armed = arm !== null && p.high >= arm;
-  const trailStop =
-    armed && plan.trailPct !== null ? p.high * (1 - plan.trailPct / 100) : null;
-  return { stop, arm, armed, trailStop, exitAt: Math.max(stop, trailStop ?? 0) };
+  return {
+    stop: p.stop,
+    arm,
+    armed: p.trailStop !== null,
+    trailStop: p.trailStop,
+    exitAt: Math.max(p.stop, p.trailStop ?? 0),
+  };
 }
 
 /**
@@ -35,55 +43,232 @@ export function positionLevels(p: Position, book: Book) {
 export const impactCost = (positions: readonly Position[]) =>
   positions.reduce((n, p) => n + (p.cost * Math.max(p.impact, 0)) / 100, 0);
 
-/** Share of the holding period used, and time left, at `now` (ISO). */
-export function holding(p: Position, book: Book, now: string) {
+/** Share of the position's own time limit used, and time left, at `now` (ISO). */
+export function holding(p: Position, now: string) {
   const opened = Date.parse(p.openedAt);
-  const limit = opened + book.holdDays * 86_400_000;
+  const limit = Date.parse(p.closesBy);
   const end = p.closedAt ? Date.parse(p.closedAt) : Date.parse(now);
   return {
     share: (end - opened) / (limit - opened),
     leftMs: limit - end,
     heldMs: end - opened,
+    limitMs: limit - opened,
     limitAt: new Date(limit).toISOString(),
   };
 }
 
-export type CheckKey = "liquidity" | "volume" | "age" | "mint" | "freeze" | "price";
+// Rounds exactly as `usd` displays (Intl rounds the shortest decimal form,
+// so 1.115 shows as 1.12 where toFixed would give 1.11).
+const CENTS = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  useGrouping: false,
+});
+const toCents = (n: number) => Math.round(Number(CENTS.format(n)) * 100);
 
-/** The six screen checks, judged by the reasons the screener recorded. */
-export const SCREEN_CHECKS: {
-  key: CheckKey;
-  label: string;
-  rule: string;
-  fails: string[];
-}[] = [
-  { key: "liquidity", label: "Liquidity", rule: "At least $100k in the pool", fails: [R.LOW_LIQUIDITY, R.NO_POOL] },
-  { key: "volume", label: "24h volume", rule: "At least $50k traded", fails: [R.LOW_VOLUME, R.NO_POOL] },
-  { key: "age", label: "Pool age", rule: "At least 3 days old", fails: [R.TOO_NEW, R.NO_POOL] },
-  { key: "mint", label: "Mint authority", rule: "Revoked: no one can print more", fails: [R.MINT_AUTHORITY] },
-  { key: "freeze", label: "Freeze authority", rule: "Revoked: no one can freeze wallets", fails: [R.FREEZE_AUTHORITY] },
-  { key: "price", label: "Price agreement", rule: "Pool and reference within 2%", fails: [R.PRICE_GAP, R.NO_PRICE] },
-];
-
-/** true = passed, false = failed, null = not checked (authority unknown). */
-export function checkResults(token: ScreenToken): Record<CheckKey, boolean | null> {
-  const has = (label: string) => token.reasons.includes(label);
-  const unknown = has(R.AUTHORITY_UNKNOWN);
-  const out = {} as Record<CheckKey, boolean | null>;
-  for (const c of SCREEN_CHECKS) {
-    const failed = c.fails.some(has);
-    out[c.key] =
-      failed ? false : unknown && (c.key === "mint" || c.key === "freeze") ? null : true;
-  }
-  return out;
+/**
+ * The cost bridge as displayed: every part rounded to the cent the way `usd`
+ * shows it, with "before costs" taken as net plus the rounded costs so the
+ * rows add up to the headline. The exact figures are unchanged elsewhere.
+ */
+export function costBridge(net: number, costs: readonly number[]) {
+  const netCents = toCents(net);
+  const costCents = costs.map(toCents);
+  const beforeCents = costCents.reduce((n, c) => n + c, netCents);
+  return {
+    before: beforeCents / 100,
+    costs: costCents.map((c) => c / 100),
+    net: netCents / 100,
+  };
 }
 
-/** How many tokens each check blocked, most first. */
+/* ------------------------------------------------------------------ screen */
+
+export type CheckKey = "liquidity" | "volume" | "age" | "mint" | "freeze" | "price";
+
+/** The six screen checks shown for every token. */
+export const SCREEN_CHECKS: { key: CheckKey; label: string; rule: string }[] = [
+  { key: "liquidity", label: "Liquidity", rule: "At least $100k in the pool" },
+  { key: "volume", label: "24h volume", rule: "At least $50k traded" },
+  { key: "age", label: "Pool age", rule: "At least 3 days old" },
+  { key: "mint", label: "Mint authority", rule: "Revoked: no one can print more" },
+  { key: "freeze", label: "Freeze authority", rule: "Revoked: no one can freeze wallets" },
+  { key: "price", label: "Price agreement", rule: "Pool and reference within 2%" },
+];
+
+/**
+ * true = passed, false = failed, null = not checked. Read from the raw
+ * reason codes (backend/docs/06 §1). Without a pool the volume, age and
+ * price comparisons never ran; without a reference price neither did the
+ * price comparison; an unknown authority was not checked.
+ */
+export function checkResults(token: ScreenToken): Record<CheckKey, boolean | null> {
+  const has = (code: string) => token.codes.includes(code);
+  const noPool = has("NO_POOL");
+  const authority = (code: string) =>
+    has(code) ? false : has("AUTHORITY_UNKNOWN") ? null : true;
+  return {
+    liquidity: !noPool && !has("LOW_LIQUIDITY"),
+    volume: noPool ? null : !has("LOW_VOLUME"),
+    age: noPool ? null : !has("TOO_NEW"),
+    mint: authority("MINT_AUTHORITY"),
+    freeze: authority("FREEZE_AUTHORITY"),
+    price: has("PRICE_GAP") ? false : noPool || has("NO_PRICE") ? null : true,
+  };
+}
+
+/** The value shown beside each check. */
+export function checkText(t: ScreenToken, key: CheckKey): string {
+  const has = (code: string) => t.codes.includes(code);
+  const r = checkResults(t)[key];
+  switch (key) {
+    case "liquidity":
+      return has("NO_POOL") ? "No pool" : usd(t.liquidity, 0);
+    case "volume":
+      return has("NO_POOL") ? "No pool" : usd(t.volume, 0);
+    case "age":
+      return has("NO_POOL") ? "No pool" : `${t.age} ${t.age === 1 ? "day" : "days"}`;
+    case "mint":
+    case "freeze":
+      return r === null ? "Unchecked" : r ? "Revoked" : "Active";
+    case "price":
+      if (has("NO_PRICE")) return "No reference price";
+      if (has("NO_POOL")) return "No pool to compare";
+      if (Number.isFinite(t.gap)) return `${t.gap.toFixed(1)}% gap`;
+      return r ? "Within 2%" : "Over 2% apart";
+  }
+}
+
+export type ScreenVerdict = {
+  /** The backend's verdict. */
+  passed: boolean;
+  kind: "passed" | "excluded" | "failed" | "unchecked" | "rejected";
+  label: "Passed" | "Excluded" | "Rejected";
+  /** Tone of the verdict tag. */
+  tone: "positive" | "warning" | "negative";
+  /** Tone of the explanation card. */
+  calloutTone: "positive" | "warning" | "negative";
+  failed: CheckKey[];
+  unknown: CheckKey[];
+  summary: string;
+};
+
+const count = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Passed or not comes from the backend's `passed`, never from counting the
+ * checks shown: a policy exclusion, a check that couldn't run or a reason
+ * the dashboard doesn't know all reject a token while the checks it draws
+ * may look fine.
+ */
+export function screenVerdict(t: ScreenToken): ScreenVerdict {
+  const results = checkResults(t);
+  const failed = SCREEN_CHECKS.filter((c) => results[c.key] === false).map((c) => c.key);
+  const unknown = SCREEN_CHECKS.filter((c) => results[c.key] === null).map((c) => c.key);
+  const base = { passed: t.passed, failed, unknown };
+  if (t.passed)
+    return {
+      ...base,
+      kind: "passed",
+      label: "Passed",
+      tone: "positive",
+      calloutTone: "positive",
+      summary: "Passed all 6 checks. Strategies may buy it if their entry rule is met.",
+    };
+  if (t.codes.includes("EXCLUDED"))
+    return {
+      ...base,
+      kind: "excluded",
+      label: "Excluded",
+      tone: "warning",
+      calloutTone: "warning",
+      summary: `Excluded by policy: this token is on the Lab’s do-not-trade list, so no strategy buys it.${
+        failed.length ? ` It also failed ${count(failed.length, "check")}.` : ""
+      }`,
+    };
+  if (failed.length)
+    return {
+      ...base,
+      kind: "failed",
+      label: "Rejected",
+      tone: "negative",
+      calloutTone: "negative",
+      summary: `Failed ${failed.length} of 6 checks, so no strategy can buy it.${
+        unknown.length ? ` ${count(unknown.length, "more check")} couldn’t run.` : ""
+      }`,
+    };
+  if (unknown.length)
+    return {
+      ...base,
+      kind: "unchecked",
+      label: "Rejected",
+      tone: "negative",
+      calloutTone: "warning",
+      summary: `Rejected: ${count(unknown.length, "check")} couldn’t be checked. The Lab buys a token only when every check passes.`,
+    };
+  return {
+    ...base,
+    kind: "rejected",
+    label: "Rejected",
+    tone: "negative",
+    calloutTone: "negative",
+    summary: `Rejected by the screen: ${
+      t.codes.length ? t.codes.map(screenReasonLabel).join(", ") : "no reason given"
+    }.`,
+  };
+}
+
+export type BlockerKey = CheckKey | "excluded" | "unchecked" | "other";
+
+/** Which row of "What blocks tokens" each reason code counts toward. */
+const BLOCKED_BY: Record<string, BlockerKey> = {
+  EXCLUDED: "excluded",
+  NO_POOL: "liquidity",
+  LOW_LIQUIDITY: "liquidity",
+  LOW_VOLUME: "volume",
+  TOO_NEW: "age",
+  AUTHORITY_UNKNOWN: "unchecked",
+  MINT_AUTHORITY: "mint",
+  FREEZE_AUTHORITY: "freeze",
+  NO_PRICE: "unchecked",
+  PRICE_GAP: "price",
+};
+const MORE_BLOCKERS: { key: BlockerKey; label: string }[] = [
+  { key: "excluded", label: "Excluded by policy" },
+  { key: "unchecked", label: "Couldn’t be checked" },
+  { key: "other", label: "Other reasons" },
+];
+
+/** How many tokens each reason blocked, most first. */
 export function blockers(tokens: readonly ScreenToken[]) {
-  return SCREEN_CHECKS.map((c) => ({
-    ...c,
-    count: tokens.filter((t) => checkResults(t)[c.key] === false).length,
-  }))
+  const counts = new Map<BlockerKey, number>();
+  for (const t of tokens) {
+    const keys = new Set(t.codes.map((c) => BLOCKED_BY[c] ?? "other"));
+    if (!t.passed && !keys.size) keys.add("other");
+    for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return [...SCREEN_CHECKS, ...MORE_BLOCKERS]
+    .map((c) => ({ key: c.key, label: c.label, count: counts.get(c.key) ?? 0 }))
     .filter((c) => c.count > 0)
     .sort((a, b) => b.count - a.count);
 }
+
+/**
+ * The token a link names: by mint. An older link that names a symbol still
+ * opens its token, but only when no other token shares that symbol.
+ */
+export function findToken<T extends { mint: string; symbol: string }>(
+  tokens: readonly T[],
+  key: string | null,
+): T | null {
+  if (!key) return null;
+  const byMint = tokens.find((t) => t.mint === key);
+  if (byMint) return byMint;
+  const bySymbol = tokens.filter((t) => t.symbol === key);
+  return bySymbol.length === 1 ? bySymbol[0] : null;
+}
+
+/** Mints held in an open position. */
+export const heldMints = (positions: readonly Position[]) =>
+  new Set(positions.filter((p) => !p.closedAt).map((p) => p.mint));

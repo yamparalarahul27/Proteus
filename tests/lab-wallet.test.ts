@@ -21,7 +21,6 @@ import {
   impactCost,
   positionLevels,
 } from "../src/lib/lab/plan";
-import { SCREEN_REASON_LABELS as R } from "../src/lib/lab/api";
 import { books, positions, tokens, type Position } from "../src/lib/lab/mock-data";
 
 const WALLET = "7YttLkHDoNj9wyDur5pM1ejNaAvT9X4eqaYcHQqtj2G5";
@@ -239,16 +238,17 @@ test("exitPlan reads the trailing rule, or none", () => {
   assert.equal(exitPlan(control).armPct, null);
 });
 
-test("positionLevels arms the trailing stop only after the price clears the arm level", () => {
+test("positionLevels reads the stored stop and trailing stop, with the book's arm level", () => {
   const base = positions.find((p) => p.bookId === "calm-rise")!;
-  const p = (high: number): Position => ({ ...base, entry: 1, high, mark: high });
-  const waiting = positionLevels(p(1.1), calm);
+  const p = (trailStop: number | null): Position => ({ ...base, entry: 1, stop: 0.92, high: 1.3, mark: 1.3, trailStop });
+  const waiting = positionLevels(p(null), calm);
   assert.equal(waiting.armed, false);
   assert.equal(waiting.trailStop, null);
-  assert.ok(Math.abs(waiting.stop - (1 - calm.stopPct / 100)) < 1e-9);
-  const armed = positionLevels(p(1.3), calm);
+  assert.equal(waiting.stop, 0.92);
+  assert.ok(Math.abs(waiting.arm! - 1.15) < 1e-9);
+  const armed = positionLevels(p(1.144), calm);
   assert.equal(armed.armed, true);
-  assert.ok(Math.abs(armed.trailStop! - 1.3 * 0.88) < 1e-9);
+  assert.equal(armed.trailStop, 1.144);
   assert.equal(armed.exitAt, armed.trailStop);
 });
 
@@ -261,30 +261,32 @@ test("impactCost counts only adverse entry impact", () => {
   assert.ok(Math.abs(impactCost(list) - 2) < 1e-9);
 });
 
-test("holding measures time used against the book's limit", () => {
-  const p = { ...positions[0], bookId: "calm-rise" as const, openedAt: "2026-12-01T00:00:00Z", closedAt: undefined };
-  const h = holding(p, calm, "2026-12-02T00:00:00Z");
+test("holding measures time used against the position's own limit", () => {
+  const p = { ...positions[0], openedAt: "2026-12-01T00:00:00Z", closesBy: "2026-12-08T00:00:00Z", closedAt: undefined };
+  const h = holding(p, "2026-12-02T00:00:00Z");
   assert.ok(Math.abs(h.share - 1 / calm.holdDays) < 1e-9);
   assert.equal(h.heldMs, 86_400_000);
 });
 
 test("checkResults passes, fails or leaves unknown each of the six checks", () => {
   const token = tokens[0];
-  const clean = checkResults({ ...token, reasons: [] });
+  const clean = checkResults({ ...token, codes: [] });
   assert.ok(Object.values(clean).every((v) => v === true));
 
-  const noPool = checkResults({ ...token, reasons: [R.NO_POOL] });
+  // Without a pool, volume, age and the price comparison never ran.
+  const noPool = checkResults({ ...token, codes: ["NO_POOL"] });
   assert.equal(noPool.liquidity, false);
-  assert.equal(noPool.volume, false);
-  assert.equal(noPool.age, false);
+  assert.equal(noPool.volume, null);
+  assert.equal(noPool.age, null);
+  assert.equal(noPool.price, null);
   assert.equal(noPool.mint, true);
 
-  const unknown = checkResults({ ...token, reasons: [R.AUTHORITY_UNKNOWN] });
+  const unknown = checkResults({ ...token, codes: ["AUTHORITY_UNKNOWN"] });
   assert.equal(unknown.mint, null);
   assert.equal(unknown.freeze, null);
   assert.equal(unknown.liquidity, true);
 
-  const mint = checkResults({ ...token, reasons: [R.MINT_AUTHORITY, R.AUTHORITY_UNKNOWN] });
+  const mint = checkResults({ ...token, codes: ["MINT_AUTHORITY", "AUTHORITY_UNKNOWN"] });
   assert.equal(mint.mint, false);
   assert.equal(mint.freeze, null);
 });
@@ -292,9 +294,9 @@ test("checkResults passes, fails or leaves unknown each of the six checks", () =
 test("blockers ranks the checks that rejected the most tokens", () => {
   const token = tokens[0];
   const ranked = blockers([
-    { ...token, reasons: [R.LOW_LIQUIDITY] },
-    { ...token, reasons: [R.LOW_LIQUIDITY, R.PRICE_GAP] },
-    { ...token, reasons: [] },
+    { ...token, passed: false, codes: ["LOW_LIQUIDITY"] },
+    { ...token, passed: false, codes: ["LOW_LIQUIDITY", "PRICE_GAP"] },
+    { ...token, passed: true, codes: [] },
   ]);
   assert.deepEqual(
     ranked.map((b) => [b.key, b.count]),

@@ -3282,3 +3282,101 @@ button.lt-streak-day:hover {
 @media (prefers-reduced-motion: reduce) {
   .lt-stop-chart svg .path { animation: none; stroke-dashoffset: 0; stroke-dasharray: none; }
 }
+
+/* ==========================================================================
+   Judge review fixes (11 Dec 2026): screen verdicts, proof facts and the
+   mobile drawer. Kept together at the end of the file so merges stay simple.
+   ========================================================================== */
+
+/* Screener: a policy exclusion replaces the six check icons, so an excluded
+   token never reads as six green passes. */
+.lt-checks.lt-checks-excluded {
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lt-checks.lt-checks-excluded > svg {
+  flex-shrink: 0;
+}
+.lt-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Proof drawer: two filled cards answer "did the hash match?" and "has it
+   been posted?" before any detail. */
+.lt-proof-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+.lt-proof-fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  animation: lt-pop-box 0.35s var(--ease) both;
+}
+.lt-proof-fact:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.lt-proof-fact > svg {
+  flex-shrink: 0;
+}
+.lt-proof-fact > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lt-proof-fact strong {
+  font-size: 16px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.lt-proof-fact span {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.lt-proof-fact.positive { background: var(--pos-soft); color: var(--pos); }
+.lt-proof-fact.negative { background: var(--neg-soft); color: var(--neg); }
+.lt-proof-fact.warning { background: var(--warn-soft); color: var(--warn); }
+.lt-proof-fact.brand { background: var(--brand-soft); color: var(--brand); }
+.lt-verify-steps li:nth-child(4) { animation-delay: 0.36s; }
+.lt-verify-steps .skipped { color: var(--muted); }
+.lt-verify-steps .skipped svg { background: #dfe5ec; color: var(--muted); }
+.lt-verify-steps svg { flex-shrink: 0; }
+
+/* Token drawer on a phone: longer values ("No reference price") wrap onto
+   two lines instead of squeezing the check names. */
+@media (max-width: 480px) {
+  .lt-check-list li > .lt-num {
+    max-width: 12ch;
+    text-align: right;
+  }
+}
+
+/* Mobile drawer: while closed it is hidden from the keyboard and screen
+   readers (LabShell also marks it inert). It hides after sliding out. */
+@media (max-width: 900px) {
+  .lt:not([data-nav-open]) .lt-side {
+    visibility: hidden;
+    transition:
+      transform 0.24s var(--ease),
+      visibility 0s linear 0.24s;
+  }
+}

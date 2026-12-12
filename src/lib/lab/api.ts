@@ -71,7 +71,7 @@ export function screenReasonLabel(code: string) {
 const num = (value: string) => Number(value);
 const bookIds = new Set<string>(bookCopy.map((b) => b.id));
 const isBookId = (id: string): id is BookId => bookIds.has(id);
-const shortMint = (mint: string) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
+export const shortMint = (mint: string) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
 
 /**
  * Product copy (name, number, kind, description, entry and exit text) stays
@@ -144,7 +144,9 @@ export function mapPosition(
   return {
     id: position.id,
     bookId: position.book_id,
+    mint: position.token.mint,
     symbol: position.token.symbol,
+    name: position.token.name,
     entry: qty > 0 ? cost / qty : num(position.entry_price),
     mark: closed
       ? qty > 0
@@ -161,6 +163,14 @@ export function mapPosition(
     high: num(position.high_price),
     // Fills store Jupiter's signed impact; the dashboard shows the cost.
     impact: buy ? -num(buy.price_impact_pct) : 0,
+    // The levels the backend stored at entry. They are market prices, so the
+    // fee adjustment above doesn't apply, and later book changes can't move them.
+    stop: num(position.stop_price),
+    closesBy: position.closes_by,
+    trailStop:
+      position.trail_armed && position.trail_price !== null
+        ? num(position.trail_price)
+        : null,
     ...withImage(position.token.image_url),
   };
 }
@@ -169,6 +179,8 @@ export function mapPosition(
  * The screener contract has no 24-hour change or reference/pool price gap,
  * so `change` and `gap` are NaN and the dashboard shows a dash. Authorities
  * come from the token detail when it has them, otherwise from the reasons.
+ * The mint, the backend's `passed` and the raw reason codes are kept as sent:
+ * the verdict and every link come from them, never from the symbol.
  */
 export function mapScreenRow(
   row: ApiScreenRow,
@@ -178,6 +190,7 @@ export function mapScreenRow(
   const has = (code: string) => row.reasons.includes(code);
   const unknown = has("AUTHORITY_UNKNOWN");
   return {
+    mint: row.mint,
     symbol: row.symbol,
     name: detail?.name || knownName || shortMint(row.mint),
     price: num(row.price_usd),
@@ -191,6 +204,8 @@ export function mapScreenRow(
       detail?.freeze_authority_revoked ??
       (!unknown && !has("FREEZE_AUTHORITY")),
     gap: Number.NaN,
+    passed: row.passed,
+    codes: [...row.reasons],
     reasons: row.reasons.map(screenReasonLabel),
     ...withImage(row.image_url),
   };

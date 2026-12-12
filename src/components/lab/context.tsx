@@ -30,8 +30,9 @@ export function useLab() {
       equityPointsOf(id, positions, books, since, end),
     drawdown: (id?: BookId) => drawdownOf(id, positions, books, since, end),
     bookFor: (id: BookId) => bookIn(id, books),
-    stopPrice: (p: Position) => stopPriceIn(p, books),
-    closesAt: (p: Position) => closesAtIn(p, books),
+    /** A position's stored stop and time limit (book changes don't move them). */
+    stopPrice: (p: Position) => stopPriceIn(p),
+    closesAt: (p: Position) => closesAtIn(p),
   };
 }
 export type Lab = ReturnType<typeof useLab>;
