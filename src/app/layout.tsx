@@ -5,13 +5,14 @@ import {
   IBM_Plex_Mono,
   Instrument_Sans,
 } from "next/font/google";
+import { DevFeedback } from "@/components/DevFeedback";
 import { InlineScript } from "@/components/InlineScript";
 import { INTRO_SCRIPT } from "@/lib/lab/intro";
 import "./globals.css";
 
 const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
-// Long-Tail Lab: a sharp grotesk for interface text, a mono for every number.
+// Proteus: a sharp grotesk for interface text, a mono for every number.
 const ui = Instrument_Sans({ subsets: ["latin"], variable: "--font-ui" });
 const num = IBM_Plex_Mono({
   subsets: ["latin"],
@@ -20,7 +21,7 @@ const num = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Long-Tail Lab",
+  title: "Proteus",
   description:
     "Screen trending Solana tokens for safety, test trading rules after real costs, and check every day's record on Solana.",
 };
@@ -41,7 +42,10 @@ export default function RootLayout({
             beforeInteractive waits for the runtime, which is too late here. */}
         <InlineScript html={INTRO_SCRIPT} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <DevFeedback />
+      </body>
     </html>
   );
 }
