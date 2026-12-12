@@ -256,8 +256,13 @@
   margin-right: 6px;
 }
 .lab-asof time {
+  display: block;
   font-family: var(--font-geist-mono);
   font-size: 14px;
+}
+.lab-proofs .lab-scroll {
+  max-height: 14rem;
+  overflow: auto;
 }
 .lab-metrics,
 .lab-screen-stats {
@@ -973,7 +978,15 @@
   .lab-book-card {
     padding: 16px 16px 0;
   }
+  .lab-page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
   .lab-asof {
+    text-align: left;
+  }
+  .lab-asof time {
     display: none;
   }
   .lab-book-top {

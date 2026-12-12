@@ -211,6 +211,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - INT-004 (U): with `NEXT_PUBLIC_LAB_API_URL` unset, the app uses the existing fixtures and labels them as sample data; with it set, live data, and a failed request shows an error state, never fixtures silently
 - INT-005 (U): no CoinGecko key or backend secret is read by client code; only `NEXT_PUBLIC_LAB_API_URL` and `NEXT_PUBLIC_LAB_WS_URL`
 - INT-006: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` pass at the repo root
+- INT-007 (U): proofs display newest UTC day first with the first 12 hash characters, a Solscan link for signatures, and `pending` when no signature exists
 
 ## §18 Deploy and handoff — B17, B18
 <a id="s18"></a>

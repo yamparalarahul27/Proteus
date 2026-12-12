@@ -339,22 +339,30 @@ export const positions: Position[] = [
   },
 ];
 export const netPnl = (p: Position) => p.cost * (p.mark / p.entry - 1) - p.fees;
-export const bookFor = (id: BookId) => books.find((b) => b.id === id)!;
-export function stopPrice(p: Position) {
-  return p.entry * (1 - bookFor(p.bookId).stopPct / 100);
+export const bookFor = (id: BookId, availableBooks = books) =>
+  availableBooks.find((b) => b.id === id)!;
+export function stopPrice(p: Position, availableBooks = books) {
+  return p.entry * (1 - bookFor(p.bookId, availableBooks).stopPct / 100);
 }
-export function closesAt(p: Position) {
+export function closesAt(p: Position, availableBooks = books) {
   return new Date(
-    Date.parse(p.openedAt) + bookFor(p.bookId).holdDays * 86400000,
+    Date.parse(p.openedAt) +
+      bookFor(p.bookId, availableBooks).holdDays * 86400000,
   ).toISOString();
 }
-export function scorecard(id?: BookId) {
+export function scorecard(
+  id: BookId | undefined,
+  books: Book[],
+  positions: Position[],
+) {
   const rows = positions.filter((p) => !id || p.bookId === id);
   const closed = rows.filter((p) => p.closedAt);
   const open = rows.filter((p) => !p.closedAt);
   const realized = closed.reduce((n, p) => n + netPnl(p), 0);
   const unrealized = open.reduce((n, p) => n + netPnl(p), 0);
-  const pot = id ? bookFor(id).pot : books.reduce((n, b) => n + b.pot, 0);
+  const pot = id
+    ? (books.find((b) => b.id === id)?.pot ?? 0)
+    : books.reduce((n, b) => n + b.pot, 0);
   return {
     closed,
     open,
@@ -371,22 +379,44 @@ export function scorecard(id?: BookId) {
   };
 }
 /** Closed-fill equity with a final open-position mark; no invented intraday samples. */
-export function equityPoints(id?: BookId) {
-  const stats = scorecard(id);
+export function equityPoints(
+  id: BookId | undefined,
+  books: Book[],
+  positions: Position[],
+  asOf = DEMO_AT,
+) {
+  const stats = scorecard(id, books, positions);
+  const start = [...stats.closed, ...stats.open].reduce(
+    (earliest, p) => Math.min(earliest, Date.parse(p.openedAt)),
+    Date.parse(asOf),
+  );
   let equity = stats.pot;
   return [
-    { at: DEMO_START, value: equity },
+    {
+      at:
+        asOf === DEMO_AT
+          ? DEMO_START
+          : new Date(
+              start === Date.parse(asOf) ? start - 86_400_000 : start,
+            ).toISOString(),
+      value: equity,
+    },
     ...[...stats.closed]
       .sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!))
       .map((p) => ({ at: p.closedAt!, value: (equity += netPnl(p)) })),
-    { at: DEMO_AT, value: stats.equity },
+    { at: asOf, value: stats.equity },
   ];
 }
-export function drawdown(id?: BookId) {
+export function drawdown(
+  id: BookId | undefined,
+  books: Book[],
+  positions: Position[],
+  asOf = DEMO_AT,
+) {
   let peak = 0;
-  return equityPoints(id).reduce((worst, p) => {
+  return equityPoints(id, books, positions, asOf).reduce((worst, p) => {
     peak = Math.max(peak, p.value);
-    return Math.max(worst, ((peak - p.value) / peak) * 100);
+    return peak > 0 ? Math.max(worst, ((peak - p.value) / peak) * 100) : worst;
   }, 0);
 }
 export const usd = (n: number, digits = 2) =>

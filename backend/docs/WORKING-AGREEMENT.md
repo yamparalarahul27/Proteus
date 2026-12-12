@@ -7,11 +7,11 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Current goal
 
-**Goal** — B17 Production deployment.
+**Goal** — B19 Wire the dashboard to the public backend.
 
-**Status** — Done. The production Compose stack runs private PostgreSQL 16, the non-root backend, and Caddy. DEP-001 and the local Compose cutover rehearsal passed.
+**Status** — Done. Lab pages read the public backend with 30-second polling and WebSocket refreshes. The production API is live at https://api.proteus.defitriangle.xyz. The B19 review fixes passed the root and backend gates.
 
-**Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. B19 also needs PR 27 merged. B18 final handoff follows in the run order.
+**Next step** — Rahul reviews `feat/lab-live-data`. Set `NEXT_PUBLIC_LAB_API_URL` and `NEXT_PUBLIC_LAB_WS_URL` in Vercel and redeploy after merge.
 
 ## Status by prompt
 
@@ -31,7 +31,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B11 Scorecard, API, WS, contract | done | 2026-12-10 | SCORE-001–002 (2 unit), API-001–005 and WS-001–002 (9 integration) | All 11 public routes, 24 fixtures, and backend and root checks passed |
 | B12 Scheduler, main, E2E | done | 2026-12-10 | SCHED-001–004 (7 unit), MAIN-001 (4 unit), E2E-001 (1 integration) | Merged. First live paper entries on 2026-12-10 (3 Trending Control fills, 2 `IMPACT_TOO_HIGH` rejects) |
 | B17 Deploy | done | 2026-12-10 | DEP-001 (1 Docker integration) | Local Compose HTTPS, admin block, WebSocket and PostgreSQL dump/restore passed |
-| B19 Wire the dashboard | not started | | | Needs PR 27 merged; Rahul reviews |
+| B19 Wire the dashboard | done | 2026-12-12 | INT-001–007 | Review fixes and live refresh verified. Rahul reviews. |
 | B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
 | B14 Auth + alert mode | done | 2026-12-10 | SIG-001, AUTH-002 (2 unit), AUTH-001/003/004 and ALERT-001–007 (21 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. |
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
@@ -40,6 +40,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-12 — B19 review fixes reduced the screener to one request, cached closed positions, and capped the rendered screener at 200 rows.
+- 2026-12-11 — B19 connected Rahul's dashboard to the public REST and WebSocket contracts, added daily proofs and kept the fixture preview.
 - 2026-12-10 — B17 added the production Docker image, Compose stack, Caddy TLS and admin isolation, and the VM cutover and backups runbook.
 - 2026-12-10 — B16 added asynchronous public Telegram messages for paper and auto buys, sells and brakes, admin kill toggles, and proofs.
 - 2026-12-10 — B15 added burner execution, public journal and proof coverage, and an admin switch that pauses new entries across all modes.
@@ -73,16 +75,19 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Blockers and owner actions
 
-- [ ] B17 VM cutover and public certificate check. Configure `.env.prod` with `API_DOMAIN`, the generated `POSTGRES_PASSWORD` and `ADMIN_TOKEN`, the production API credentials and `WEB_ORIGIN`. Keep auto mode off. Stop the laptop backend, restore its dump, and verify public `/api/health` before handing the API URL to Rahul.
+- [ ] B19 production frontend. Set the public Lab URLs from the root environment example in Vercel and redeploy after merge.
+- [ ] B19 local browser access. The VM owner can add `http://localhost:3000` to `WEB_ORIGIN` for local browser verification.
+- [x] B17 production HTTPS API verified during the B19 live refresh.
 - [ ] B16 owner live check. Add the bot as a channel admin, configure the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and confirm the next paper fill appears. No new environment variables.
 - B15 has no new environment variables. Keep `AUTO_MODE_ENABLED=false` on the public server. Configure the existing `ADMIN_TOKEN` to use the admin routes. An operator-run auto environment also needs the existing `AUTO_WALLET_SECRET` and a funded burner.
-- B14 dashboard sign-in and signing UI remain with Rahul under B19. The wallet route and WS contract is in `03-Contracts.md` §2.2 and §3. Enable an alert book when testing the client. Existing Jupiter and Solana configuration covers live execution.
+- B14 dashboard sign-in and signing UI remain with Rahul. The wallet route and WS contract is in `03-Contracts.md` §2.2 and §3. Enable an alert book when testing the client. Existing Jupiter and Solana configuration covers live execution.
 - [ ] B13 owner live check. Configure the existing `PROOF_WALLET_SECRET` with a funded proof wallet, run `npm --prefix backend run proof:now` for yesterday, and use the Solscan link and `verify:proof` to confirm the result.
 - B11 added `src/contract/api.ts`, `schemas.ts`, and 24 JSON fixtures for Rahul to consume in B19. The wire types match `03-Contracts.md` §1.
-- [ ] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19.
+- [x] PR 27 (`feat/long-tail-paper-dashboard`) is merged.
 
 ## Decisions not covered by the docs
 
+- B19 displays an em dash for the rolling 24-hour token change and exact price gap, which the public screen contract omits. When a refresh fails after a successful load, the dashboard keeps the last live snapshot and reports the error.
 - B17 uses Ubuntu 24.04 in the runbook. The backend binds VM port 8080 on loopback for SSH forwarding. Caddy has a separate network from Postgres and returns 404 on admin paths over HTTP and HTTPS.
 - B16 uses a 12-character proof digest prefix and book display names. A zero-balance auto close journals `EXIT_FAILED` and keeps its position broadcast. Telegram SELL requires an executed fill.
 - B15 preserves B14 signal rows as alert rows in migration 006. Reconcile polls legacy submitted signals for a status. If they have no saved blockhash and RPC still finds no signature, they stay submitted for operator review.
@@ -123,6 +128,20 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-12 · Codex · B19 review fixes
+
+- **Changed** `src/lib/lab/{api,source}.ts`, `src/components/lab/PaperDashboard.tsx`, and `tests/lab.test.ts`. The live screener maps the list response directly, and the refreshes reuse closed position details.
+- **Tests** INT-001 and INT-003 gained one regression test each. All nine Lab test cases and all 17 root tests passed. Root lint, typecheck and build passed. Backend gates passed with 237 unit tests, 138 integration tests and zero skips.
+- **Live check** Next.js started with the production URLs on localhost:3000. A Node refresh with an empty cache took 1.098 s and made 26 requests, including one screener request for 6,643 rows. The refresh loaded six open and ten closed positions.
+- **Docs** Recorded the live VM and the Vercel redeploy step in this agreement.
+
+### 2026-12-11 · Codex · B19 live dashboard
+
+- **Changed** `src/lib/lab/{api,source,mock-data}.ts`, `src/components/lab/{PaperDashboard.tsx,paper-dashboard.css}`, root `tsconfig.json` and the root environment example.
+- **Tests** Seven `tests/lab.test.ts` cases passed for INT-001–005 and INT-007. A local browser smoke test passed for sample and live pages, proofs, WebSocket refresh, request failure and recovery, and mobile status.
+- **Gates** INT-006 passed with 15 root tests. Backend lint, typecheck, 237 unit tests, 138 integration tests, build and zero skips passed. An isolated typecheck and Webpack production build passed with Zod installed only at the root.
+- **Docs** Added INT-007 to `07-TDD.md`. Production endpoint configuration and Rahul's review remain owner actions.
 
 ### 2026-12-10 · Codex · B17 deployment
 
@@ -180,22 +199,10 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Owner ran `npm --prefix backend run gates` with Docker up: all passed (lint, typecheck, unit, integration with zero skips, build).
 - **Docs** `02-Data-Models.md` §BOOK_RUN, `04-Config.md` and `CONFIG.md` (`new_pages`), `05-Lifecycle.md` §2.1, §2.4 and §5, `07-TDD.md` (BOOK-011, DISC-011, API-006).
 
-### 2026-12-10 · Codex · B12 main and paper E2E
-
-- **Changed** `src/main.ts`, `src/scheduler/scheduler.ts`, `test/unit/main/lifecycle.test.ts`, `test/integration/e2e.test.ts`, and this agreement.
-- **Tests** MAIN-001 passed all four unit cases. E2E-001 passed with 12 safe tokens, a 04:05 Calm Rise entry, a losing stop, ordered journal events, and one API trade.
-- **Gates** Lint, typecheck, and all 210 unit tests passed. The single gate run stopped at `test:integration` during PostgreSQL setup before reaching the build.
-- **Next** Verify `DATABASE_URL_TEST` for the gate and run the remaining checks through `scripts/gates.sh`. No new environment variables.
-
-### 2026-12-10 · Codex · B11 Scorecard, API and WebSocket
-
-- **Changed** `src/journal/scorecard.ts`, `src/api/`, market and position read repositories, position and regime serializers and publishers, recipe descriptions, and `src/contract/`. Added `@types/ws` for the existing Fastify WebSocket dependency.
-- **Tests** SCORE-001–002 passed in `test/unit/scorecard.test.ts` (2). API-001–005 passed in `test/integration/api.test.ts` (6). WS-001–002 passed in `test/integration/ws.test.ts` (3).
-- **Gates** Backend lint, typecheck, 199 unit tests, 87 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, all 8 tests, and build passed. Root build retained the existing Turbopack lockfile and filesystem tracing warnings.
-- **Docs** Updated `03-Contracts.md`, `05-Lifecycle.md`, and `06-Strategies-and-Risk.md` with B11 response and health behavior. B11 has no blockers or new environment variables. B12 is next.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B12 added startup, scheduling and the paper E2E. MAIN-001, E2E-001, lint, typecheck and 210 unit tests passed. That gate run stopped during PostgreSQL setup.
+- 2026-12-10 · Codex · B11 shipped the public API, WebSocket and shared schemas. SCORE-001–002, API-001–005 and WS-001–002 passed, with 199 backend unit tests, 87 integration tests and all root checks.
 - 2026-12-10 · Codex · B10 added paper fills and exits, passed PAPER-001–003 and POS-001–007, and passed backend and root gates with 197 unit and 78 integration tests.
 - 2026-12-09 · Codex · B09 review added entry freshness and scoped brake coverage. RISK-005/009–011 passed with 193 unit and 69 integration tests and green build gates.
 - 2026-12-09 · Codex · B09 added Decimal sizing, scoped exposure and PnL, ordered checks and paper runner wiring. RISK-001–008 and gates passed with 188 unit and 67 integration tests.

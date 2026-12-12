@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@lab-contract/*": ["./backend/src/contract/*"]
     }
   },
   "include": [

@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { BooksIcon } from "@phosphor-icons/react/dist/csr/Books";
@@ -16,13 +23,9 @@ import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import {
-  books,
-  positions,
-  tokens,
   scorecard,
   equityPoints,
   drawdown,
-  bookFor,
   netPnl,
   stopPrice,
   closesAt,
@@ -32,15 +35,36 @@ import {
   price,
   compact,
   timestamp,
-  DEMO_AT,
   type Book,
   type BookId,
   type Position,
   type ScreenToken,
 } from "@/lib/lab/mock-data";
+import type { LabBook, LabPosition, LabToken } from "@/lib/lab/api";
+import { useLabData, type LabData } from "@/lib/lab/source";
 import "./paper-dashboard.css";
 
 export type LabView = "overview" | "books" | "positions" | "screener";
+const LabContext = createContext<LabData | null>(null);
+function useLabView() {
+  const data = useContext(LabContext);
+  if (!data) throw new Error("Lab view requires dashboard data");
+  return data;
+}
+const utcTime = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+const utcDay = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  timeZone: "UTC",
+});
+const returnPct = (pnl: number, capital: number) =>
+  capital ? (pnl / capital) * 100 : 0;
+const tokenKey = (token: LabToken) => token.mint ?? token.symbol;
+const tokenPassed = (token: LabToken) => token.passed ?? !token.reasons.length;
 const navigation = [
   { href: "/", label: "Overview", view: "overview", icon: SquaresFourIcon },
   { href: "/books", label: "Books", view: "books", icon: BooksIcon },
@@ -141,7 +165,10 @@ function Empty({ reset }: { reset: () => void }) {
   );
 }
 function TokenName({ symbol }: { symbol: string }) {
-  const token = tokens.find((t) => t.symbol === symbol)!;
+  const { tokens, positions } = useLabView();
+  const name =
+    tokens.find((t) => t.symbol === symbol)?.name ??
+    positions.find((p) => p.symbol === symbol)?.tokenName;
   return (
     <span className="lab-token">
       <span
@@ -152,7 +179,7 @@ function TokenName({ symbol }: { symbol: string }) {
       </span>
       <span>
         <strong>{symbol}</strong>
-        <small>{token.name}</small>
+        {name && <small>{name}</small>}
       </span>
     </span>
   );
@@ -164,6 +191,18 @@ export function PaperDashboard({
   view: LabView;
   bookId?: BookId;
 }) {
+  const data = useLabData();
+  const { status, asOf, books } = data;
+  const sample = status === "sample";
+  const book = bookId && books.find((book) => book.id === bookId);
+  const statusLine =
+    status === "error"
+      ? "Backend unreachable"
+      : status === "loading"
+        ? "Loading live data…"
+        : sample
+          ? "Sample data"
+          : `Live · updated ${utcTime.format(new Date(asOf!))} UTC`;
   return (
     <div className="lab">
       <a className="lab-skip" href="#lab-main">
@@ -204,7 +243,9 @@ export function PaperDashboard({
                 <Icon size={19} aria-hidden />
                 {label}
                 {itemView === "books" && (
-                  <span className="lab-nav-count">03</span>
+                  <span className="lab-nav-count">
+                    {String(books.length).padStart(2, "0")}
+                  </span>
                 )}
               </Link>
             ))}
@@ -224,27 +265,33 @@ export function PaperDashboard({
           <div className="lab-demo">
             <span>
               <FlaskIcon size={18} aria-hidden />
-              <strong>Interactive paper preview</strong>
+              <strong>
+                {sample ? "Interactive paper preview" : "Paper workspace"}
+              </strong>
               <span>
-                Fictional tokens and simulated results. No live quotes or
-                trades.
+                {sample
+                  ? "Fictional tokens and simulated results. No live quotes or trades."
+                  : "Simulated trades using live market data."}
               </span>
             </span>
-            <span>FIXED SAMPLE · 07 DEC 2026</span>
+            <span>
+              {sample ? "FIXED SAMPLE · 07 DEC 2026" : "PAPER TRADING"}
+            </span>
           </div>
           <div className="lab-page-heading">
             <div>
               <span className="lab-eyebrow">
                 PAPER LAB / {bookId ? "BOOK DETAIL" : view.toUpperCase()}
               </span>
-              <h1>{bookId ? bookFor(bookId).name : titles[view][0]}</h1>
-              <p>{bookId ? bookFor(bookId).description : titles[view][1]}</p>
+              <h1>{book ? book.name : titles[view][0]}</h1>
+              <p>{book ? book.description : titles[view][1]}</p>
             </div>
-            <div className="lab-asof">
+            <div className="lab-asof" role="status">
               <span className="status-dot pending-dot" />
-              Sample snapshot
-              <br />
-              <time dateTime={DEMO_AT}>07 Dec 2026 · 08:30 UTC</time>
+              {statusLine}
+              {sample && asOf && (
+                <time dateTime={asOf}>07 Dec 2026 · 08:30 UTC</time>
+              )}
             </div>
           </div>
           <Suspense
@@ -254,17 +301,36 @@ export function PaperDashboard({
               </div>
             }
           >
-            {view === "overview" && <Overview />}
-            {view === "books" &&
-              (bookId ? <BookDetail book={bookFor(bookId)} /> : <Books />)}
-            {view === "positions" && <Positions />}
-            {view === "screener" && <Screener />}
+            {status === "loading" && (
+              <div className="lab-loading" role="status">
+                Opening paper workspace…
+              </div>
+            )}
+            {asOf && (
+              <LabContext.Provider value={data}>
+                {view === "overview" && <Overview />}
+                {view === "books" &&
+                  (bookId ? (
+                    book ? (
+                      <BookDetail book={book} />
+                    ) : (
+                      <p>This book is unavailable.</p>
+                    )
+                  ) : (
+                    <Books />
+                  ))}
+                {view === "positions" && <Positions />}
+                {view === "screener" && <Screener />}
+              </LabContext.Provider>
+            )}
           </Suspense>
           <footer className="lab-footer">
             <span>
               Data by CoinGecko API <span aria-hidden>↗</span>
               <small>
-                Preview uses local fixtures; CoinGecko is not queried.
+                {sample
+                  ? "Preview uses local fixtures; CoinGecko is not queried."
+                  : "Market data from CoinGecko, quotes from Jupiter."}
               </small>
             </span>
             <span>
@@ -279,7 +345,8 @@ export function PaperDashboard({
   );
 }
 function Stats({ bookId }: { bookId?: BookId }) {
-  const s = scorecard(bookId);
+  const { books, positions, asOf } = useLabView();
+  const s = scorecard(bookId, books, positions);
   return (
     <div className="lab-metrics">
       <Metric
@@ -292,7 +359,7 @@ function Stats({ bookId }: { bookId?: BookId }) {
         value={<Change value={s.net} />}
         note={
           <>
-            <Change value={(s.net / s.pot) * 100} percent /> · including open
+            <Change value={returnPct(s.net, s.pot)} percent /> · including open
             marks
           </>
         }
@@ -304,14 +371,18 @@ function Stats({ bookId }: { bookId?: BookId }) {
       />
       <Metric
         label="Sampled max drawdown"
-        value={`−${drawdown(bookId).toFixed(2)}%`}
+        value={`−${drawdown(bookId, books, positions, asOf ?? undefined).toFixed(2)}%`}
         note="At recorded equity points only"
       />
     </div>
   );
 }
 function Overview() {
-  const s = scorecard();
+  const { books, positions, status, regime, killSwitch } = useLabView();
+  const sample = status === "sample";
+  const s = scorecard(undefined, books, positions);
+  const riskOn = regime?.state === "RISK_ON";
+  const cap = books[0]?.impactCapPct;
   return (
     <>
       <Stats />
@@ -319,8 +390,12 @@ function Overview() {
         <section className="lab-panel">
           <SectionHead
             title="Paper equity"
-            note="01–07 Dec 2026 · all three books"
-            action={<Badge>7-day sample</Badge>}
+            note={
+              sample
+                ? "01–07 Dec 2026 · all three books"
+                : "Closed fills and latest open-position marks"
+            }
+            action={<Badge>{sample ? "7-day sample" : "Paper"}</Badge>}
           />
           <EquityChart />
           <div className="lab-chart-foot">
@@ -328,35 +403,74 @@ function Overview() {
               <i className="lab-legend" />
               Equity after modeled fees
             </span>
-            <span>Open positions marked at sample price</span>
+            <span>
+              {sample
+                ? "Open positions marked at sample price"
+                : "Open positions marked at latest price"}
+            </span>
           </div>
         </section>
         <section className="lab-panel lab-regime">
           <SectionHead
             title="Market regime"
-            action={<Badge tone="positive">Risk on</Badge>}
+            action={
+              <Badge
+                tone={regime ? (riskOn ? "positive" : "warning") : "neutral"}
+              >
+                {regime ? (riskOn ? "Risk on" : "Risk off") : "Awaiting data"}
+              </Badge>
+            }
           />
-          <h3>Conditions allow entries.</h3>
-          <p>Sample SOL trend and breadth pass the regime filter.</p>
+          <h3>
+            {regime
+              ? riskOn
+                ? "Conditions allow entries."
+                : "Conditions pause strategy entries."
+              : "Waiting for a regime snapshot."}
+          </h3>
+          {sample && (
+            <p>Sample SOL trend and breadth pass the regime filter.</p>
+          )}
           <dl>
             <div>
               <dt>SOL / 3-day average</dt>
-              <dd>$238.40 / $231.20</dd>
+              <dd>
+                {regime
+                  ? `${usd(regime.solPrice)} / ${usd(regime.solAverage)}`
+                  : "—"}
+              </dd>
             </div>
             <div>
               <dt>Eligible tokens up in 24h</dt>
               <dd>
-                3 of 4 <span>· 75%</span>
+                {regime ? (
+                  <>
+                    {Math.round(
+                      (regime.breadthPct * regime.breadthCount) / 100,
+                    )}{" "}
+                    of {regime.breadthCount}{" "}
+                    <span>· {Number(regime.breadthPct.toFixed(2))}%</span>
+                  </>
+                ) : (
+                  "—"
+                )}
               </dd>
             </div>
             <div>
               <dt>Entry price-impact cap</dt>
-              <dd>1.00%</dd>
+              <dd>
+                {sample
+                  ? "1.00%"
+                  : cap === undefined
+                    ? "—"
+                    : `${cap.toFixed(2)}%`}
+              </dd>
             </div>
             <div>
               <dt>New-entry kill switch</dt>
               <dd>
-                Off <span>· sample state</span>
+                {killSwitch === null ? "—" : killSwitch ? "On" : "Off"}{" "}
+                {sample && <span>· sample state</span>}
               </dd>
             </div>
           </dl>
@@ -368,9 +482,14 @@ function Overview() {
           </div>
         </section>
       </div>
+      <Proofs />
       <SectionHead
         title="Your strategy books"
-        note="Same starting capital. Different rules. Every result stays visible."
+        note={
+          sample
+            ? "Same starting capital. Different rules. Every result stays visible."
+            : "Compare paper results across the strategy books."
+        }
         action={
           <Link className="lab-text-link" href="/books">
             Compare books <ArrowRightIcon size={16} aria-hidden />
@@ -397,12 +516,72 @@ function Overview() {
     </>
   );
 }
+function Proofs() {
+  const { proofs } = useLabView();
+  if (!proofs.length) return null;
+  return (
+    <section className="lab-panel lab-proofs">
+      <SectionHead title="Daily proofs" />
+      <div className="lab-scroll">
+        <table className="lab-table">
+          <thead>
+            <tr>
+              <th scope="col">Day (UTC)</th>
+              <th scope="col">SHA-256</th>
+              <th scope="col">Transaction</th>
+            </tr>
+          </thead>
+          <tbody>
+            {proofs.map(({ day, shortHash, solscanUrl }) => (
+              <tr key={day}>
+                <td>
+                  <time dateTime={day}>{day}</time>
+                </td>
+                <td>
+                  <code>{shortHash}</code>
+                </td>
+                <td>
+                  {solscanUrl ? (
+                    <a href={solscanUrl} className="lab-text-link">
+                      View on Solscan
+                    </a>
+                  ) : (
+                    "pending"
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 function EquityChart({ bookId }: { bookId?: BookId }) {
-  const points = equityPoints(bookId);
+  const { books, positions, asOf, status } = useLabView();
+  const sample = status === "sample";
+  const points = equityPoints(bookId, books, positions, asOf ?? undefined);
   const min = Math.min(...points.map((p) => p.value)) - 30;
   const max = Math.max(...points.map((p) => p.value)) + 30;
   const start = Date.parse(points[0].at),
-    end = Date.parse(DEMO_AT);
+    end = Date.parse(points[points.length - 1].at);
+  const ticks = sample
+    ? [1, 3, 5, 7].map((day) => ({
+        at: `2026-12-0${day}T00:00:00Z`,
+        label: `Dec 0${day}`,
+      }))
+    : (end - start < 3 * 86_400_000 ? [0, 1] : [0, 1 / 3, 2 / 3, 1]).map(
+        (fraction) => {
+          const at = new Date(start + fraction * (end - start)).toISOString();
+          return {
+            at,
+            label:
+              end - start < 86_400_000
+                ? utcTime.format(new Date(at))
+                : utcDay.format(new Date(at)),
+          };
+        },
+      );
   const x = (at: string) =>
     72 + ((Date.parse(at) - start) / (end - start)) * 650;
   const y = (value: number) => 20 + ((max - value) / (max - min)) * 170;
@@ -415,7 +594,7 @@ function EquityChart({ bookId }: { bookId?: BookId }) {
       <svg
         viewBox="0 0 750 240"
         role="img"
-        aria-label="Sample paper equity at closed fills and the final open-position mark. Full values follow in an expandable table."
+        aria-label="Paper equity at closed fills and the final open-position mark. Full values follow in an expandable table."
       >
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
@@ -459,14 +638,9 @@ function EquityChart({ bookId }: { bookId?: BookId }) {
             <title>{`${timestamp(p.at)} UTC: ${usd(p.value)}`}</title>
           </circle>
         ))}
-        {[1, 3, 5, 7].map((day) => (
-          <text
-            key={day}
-            x={x(`2026-12-0${day}T00:00:00Z`)}
-            y="228"
-            textAnchor="middle"
-          >
-            Dec {String(day).padStart(2, "0")}
+        {ticks.map(({ at, label }) => (
+          <text key={at} x={x(at)} y="228" textAnchor="middle">
+            {label}
           </text>
         ))}
       </svg>
@@ -474,7 +648,7 @@ function EquityChart({ bookId }: { bookId?: BookId }) {
         <summary>View equity data</summary>
         <div className="lab-scroll">
           <table className="lab-table">
-            <caption className="lab-sr-only">Sample equity points</caption>
+            <caption className="lab-sr-only">Paper equity points</caption>
             <thead>
               <tr>
                 <th scope="col">Time (UTC)</th>
@@ -496,7 +670,8 @@ function EquityChart({ bookId }: { bookId?: BookId }) {
   );
 }
 function BookCard({ book }: { book: Book }) {
-  const s = scorecard(book.id);
+  const { books, positions } = useLabView();
+  const s = scorecard(book.id, books, positions);
   return (
     <article className={`lab-book-card book-${book.id}`}>
       <div className="lab-book-top">
@@ -516,7 +691,7 @@ function BookCard({ book }: { book: Book }) {
           <Change value={s.net} />
         </strong>
         <small>
-          <Change value={(s.net / s.pot) * 100} percent /> of starting capital
+          <Change value={returnPct(s.net, s.pot)} percent /> of starting capital
         </small>
       </div>
       <dl className="lab-book-stats">
@@ -542,13 +717,21 @@ function BookCard({ book }: { book: Book }) {
   );
 }
 function Books() {
+  const { books, positions, status, asOf } = useLabView();
+  const sample = status === "sample";
+  const stats = books.map((b) => ({
+    id: b.id,
+    ...scorecard(b.id, books, positions),
+  }));
   return (
     <>
       <div className="lab-info-strip">
         <BooksIcon size={20} aria-hidden />
         <span>
-          <strong>Fixed recipes. A shared benchmark.</strong> All books start
-          with $5,000 in this sample. Rules are read-only in the paper preview.
+          <strong>Fixed recipes. A shared benchmark.</strong>{" "}
+          {sample
+            ? "All books start with $5,000 in this sample. Rules are read-only in the paper preview."
+            : "Paper rules and risk settings are read-only."}
         </span>
       </div>
       <div className="lab-book-grid">
@@ -578,27 +761,30 @@ function Books() {
               {[
                 {
                   label: "Paper equity",
-                  values: books.map((b) => usd(scorecard(b.id).equity)),
+                  values: stats.map((b) => usd(b.equity)),
                 },
                 {
                   label: "Realized PnL",
-                  values: books.map((b) => (
-                    <Change key={b.id} value={scorecard(b.id).realized} />
+                  values: stats.map((b) => (
+                    <Change key={b.id} value={b.realized} />
                   )),
                 },
                 {
                   label: "Unrealized PnL¹",
-                  values: books.map((b) => (
-                    <Change key={b.id} value={scorecard(b.id).unrealized} />
+                  values: stats.map((b) => (
+                    <Change key={b.id} value={b.unrealized} />
                   )),
                 },
                 {
                   label: "Sampled max drawdown",
-                  values: books.map((b) => `−${drawdown(b.id).toFixed(2)}%`),
+                  values: books.map(
+                    (b) =>
+                      `−${drawdown(b.id, books, positions, asOf ?? undefined).toFixed(2)}%`,
+                  ),
                 },
                 {
                   label: "Modeled fees",
-                  values: books.map((b) => usd(scorecard(b.id).fees)),
+                  values: stats.map((b) => usd(b.fees)),
                 },
                 {
                   label: "Initial stop",
@@ -611,11 +797,11 @@ function Books() {
                 },
                 {
                   label: "Regime filter",
-                  values: [
-                    "Risk on only",
-                    "Risk on only",
-                    "Bypassed (control)",
-                  ],
+                  values: books.map((b) =>
+                    (b.recipe ?? b.id) === "trending-control"
+                      ? "Bypassed (control)"
+                      : "Risk on only",
+                  ),
                 },
               ].map((row) => (
                 <tr key={row.label}>
@@ -630,17 +816,21 @@ function Books() {
         </div>
         <p className="lab-panel-note">
           ¹ Open marks subtract entry fees only; exit costs are not yet
-          incurred. Price impact is embedded in fixture fill prices. Drawdown
-          uses sparse sample equity points, not a continuous mark-to-market
-          series.
+          incurred.{" "}
+          {sample
+            ? "Price impact is embedded in fixture fill prices. Drawdown uses sparse sample equity points, not a continuous mark-to-market series."
+            : "Fill prices include modeled impact. Drawdown uses recorded fills and the latest open-position marks."}
         </p>
       </section>
     </>
   );
 }
 function BookDetail({ book }: { book: Book }) {
-  const s = scorecard(book.id),
-    benchmark = scorecard("trending-control");
+  const { books, positions, status } = useLabView();
+  const sample = status === "sample";
+  const { impactCapPct }: LabBook = book;
+  const s = scorecard(book.id, books, positions);
+  const benchmark = scorecard("trending-control", books, positions);
   return (
     <>
       <Link className="lab-back" href="/books">
@@ -652,17 +842,28 @@ function BookDetail({ book }: { book: Book }) {
         <section className="lab-panel">
           <SectionHead
             title="Book equity"
-            note="01–07 Dec 2026 · sample fills and final mark"
+            note={
+              sample
+                ? "01–07 Dec 2026 · sample fills and final mark"
+                : "Closed fills and latest open-position marks"
+            }
             action={<Badge>Paper</Badge>}
           />
           <EquityChart bookId={book.id} />
           <div className="lab-chart-foot">
             <span>
-              Net return <Change value={(s.net / s.pot) * 100} percent />
+              Net return <Change value={returnPct(s.net, s.pot)} percent />
             </span>
             <span>
               Trending Control{" "}
-              <Change value={(benchmark.net / benchmark.pot) * 100} percent />
+              {benchmark.pot ? (
+                <Change
+                  value={returnPct(benchmark.net, benchmark.pot)}
+                  percent
+                />
+              ) : (
+                "—"
+              )}
             </span>
           </div>
         </section>
@@ -674,7 +875,11 @@ function BookDetail({ book }: { book: Book }) {
           <p>{book.exit}</p>
           <div className="lab-inline-note">
             <FlaskIcon size={18} aria-hidden />
-            <span>Sample results do not establish a strategy’s edge.</span>
+            <span>
+              {sample
+                ? "Sample results do not establish a strategy’s edge."
+                : "Results reflect simulated fills and fees."}
+            </span>
           </div>
         </section>
       </div>
@@ -697,7 +902,11 @@ function BookDetail({ book }: { book: Book }) {
           <Metric
             label="Open slots"
             value={`${s.open.length} / ${book.maxSlots}`}
-            note="1% entry price-impact cap"
+            note={
+              sample
+                ? "1% entry price-impact cap"
+                : `${impactCapPct}% entry price-impact cap`
+            }
           />
           <Metric
             label="Daily loss brake"
@@ -745,6 +954,7 @@ function BookSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { books } = useLabView();
   return (
     <label className="lab-select-label">
       Book
@@ -780,6 +990,7 @@ function Search({
   );
 }
 function Positions() {
+  const { books, positions, tokens, status: sourceStatus } = useLabView();
   const { params, set, reset } = useFilters();
   const status = params.get("status") === "closed" ? "closed" : "open";
   const book = books.some((b) => b.id === params.get("book"))
@@ -790,7 +1001,7 @@ function Positions() {
     (p) =>
       Boolean(p.closedAt) === (status === "closed") &&
       (book === "all" || p.bookId === book) &&
-      `${p.symbol} ${tokens.find((t) => t.symbol === p.symbol)?.name}`
+      `${p.symbol} ${p.tokenName ?? tokens.find((t) => t.symbol === p.symbol)?.name ?? ""}`
         .toLowerCase()
         .includes(q.toLowerCase()),
   );
@@ -847,8 +1058,10 @@ function Positions() {
       <div className="lab-info-strip">
         <WarningCircleIcon size={20} aria-hidden />
         <span>
-          These positions are fixtures. No Jupiter quotes, wallet signatures, or
-          on-chain fills are involved. Open PnL excludes future exit fees.
+          {sourceStatus === "sample"
+            ? "These positions are fixtures. No Jupiter quotes, wallet signatures, or on-chain fills are involved."
+            : "Paper fills use Jupiter quotes to model price impact and fees."}{" "}
+          Open PnL excludes future exit fees.
         </span>
       </div>
     </>
@@ -861,6 +1074,7 @@ function PositionTable({
   rows: Position[];
   compactView?: boolean;
 }) {
+  const { books, status } = useLabView();
   return (
     <div className="lab-scroll">
       <table className="lab-table lab-positions-table">
@@ -882,130 +1096,164 @@ function PositionTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((p) => (
-            <tr key={p.id}>
-              <td>
-                <TokenName symbol={p.symbol} />
-                <Link className="lab-row-book" href={`/books/${p.bookId}`}>
-                  {bookFor(p.bookId).name}
-                </Link>
-              </td>
-              <td className="lab-numeric">
-                {price(p.entry)}
-                <small>→ {price(p.mark)}</small>
-              </td>
-              <td className="lab-numeric">
-                {usd(p.cost)}
-                <small>
-                  {(p.cost / p.entry).toLocaleString("en-US", {
-                    maximumFractionDigits: 2,
-                  })}{" "}
-                  {p.symbol}
-                </small>
-              </td>
-              <td className="lab-numeric">
-                <Change value={netPnl(p)} />
-                <small>
-                  <Change value={(netPnl(p) / p.cost) * 100} percent />
-                </small>
-              </td>
-              <td>
-                {compactView ? (
-                  <span className="lab-numeric">{price(stopPrice(p))}</span>
-                ) : (
-                  <>
-                    <Badge tone={p.closedAt ? "neutral" : "positive"}>
-                      {p.closedAt ? "Closed" : "Open"}
-                    </Badge>
-                    <small>
-                      {p.exitReason || `Stop ${price(stopPrice(p))}`}
-                    </small>
-                  </>
-                )}
-              </td>
-              <td>
-                <details className="lab-position-detail">
-                  <summary aria-label={`Inspect ${p.id} ${p.symbol}`}>
-                    Inspect <ArrowUpRightIcon size={15} aria-hidden />
-                  </summary>
-                  <div className="lab-fill-detail">
-                    <strong>{p.id} · Paper fill</strong>
-                    <dl>
-                      <div>
-                        <dt>Opened (UTC)</dt>
-                        <dd>{timestamp(p.openedAt)}</dd>
-                      </div>
-                      <div>
-                        <dt>
-                          {p.closedAt ? "Closed (UTC)" : "Time limit (UTC)"}
-                        </dt>
-                        <dd>{timestamp(p.closedAt || closesAt(p))}</dd>
-                      </div>
-                      <div>
-                        <dt>Initial stop</dt>
-                        <dd>{price(stopPrice(p))}</dd>
-                      </div>
-                      <div>
-                        <dt>Trailing rule</dt>
-                        <dd>{bookFor(p.bookId).trail}</dd>
-                      </div>
-                      <div>
-                        <dt>Highest price</dt>
-                        <dd>{price(p.high)}</dd>
-                      </div>
-                      <div>
-                        <dt>Modeled entry impact</dt>
-                        <dd>{p.impact.toFixed(2)}%</dd>
-                      </div>
-                      <div>
-                        <dt>{p.closedAt ? "Round-trip fees" : "Entry fee"}</dt>
-                        <dd>{usd(p.fees)}</dd>
-                      </div>
-                    </dl>
-                    <p>
-                      {p.closedAt
-                        ? `Exit: ${p.exitReason}.`
-                        : "Trailing threshold has not been reached."}{" "}
-                      Fixture fill price includes modeled impact. No transaction
-                      exists.
-                    </p>
-                  </div>
-                </details>
-              </td>
-            </tr>
-          ))}
+          {rows.map((p: LabPosition) => {
+            const book = books.find((b) => b.id === p.bookId);
+            const stop = p.initialStop ?? stopPrice(p, books);
+            return (
+              <tr key={p.id}>
+                <td>
+                  <TokenName symbol={p.symbol} />
+                  <Link className="lab-row-book" href={`/books/${p.bookId}`}>
+                    {book?.name ?? p.bookId}
+                  </Link>
+                </td>
+                <td className="lab-numeric">
+                  {price(p.entry)}
+                  <small>→ {price(p.mark)}</small>
+                </td>
+                <td className="lab-numeric">
+                  {usd(p.cost)}
+                  <small>
+                    {(p.quantity ?? p.cost / p.entry).toLocaleString("en-US", {
+                      maximumFractionDigits: 2,
+                    })}{" "}
+                    {p.symbol}
+                  </small>
+                </td>
+                <td className="lab-numeric">
+                  <Change value={netPnl(p)} />
+                  <small>
+                    <Change value={returnPct(netPnl(p), p.cost)} percent />
+                  </small>
+                </td>
+                <td>
+                  {compactView ? (
+                    <span className="lab-numeric">{price(stop)}</span>
+                  ) : (
+                    <>
+                      <Badge tone={p.closedAt ? "neutral" : "positive"}>
+                        {p.closedAt ? "Closed" : "Open"}
+                      </Badge>
+                      <small>{p.exitReason || `Stop ${price(stop)}`}</small>
+                    </>
+                  )}
+                </td>
+                <td>
+                  <details className="lab-position-detail">
+                    <summary aria-label={`Inspect ${p.id} ${p.symbol}`}>
+                      Inspect <ArrowUpRightIcon size={15} aria-hidden />
+                    </summary>
+                    <div className="lab-fill-detail">
+                      <strong>{p.id} · Paper fill</strong>
+                      <dl>
+                        <div>
+                          <dt>Opened (UTC)</dt>
+                          <dd>{timestamp(p.openedAt)}</dd>
+                        </div>
+                        <div>
+                          <dt>
+                            {p.closedAt ? "Closed (UTC)" : "Time limit (UTC)"}
+                          </dt>
+                          <dd>
+                            {timestamp(
+                              p.closedAt ?? p.closesBy ?? closesAt(p, books),
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Initial stop</dt>
+                          <dd>{price(stop)}</dd>
+                        </div>
+                        <div>
+                          <dt>Trailing rule</dt>
+                          <dd>{book?.trail ?? "—"}</dd>
+                        </div>
+                        <div>
+                          <dt>Highest price</dt>
+                          <dd>{price(p.high)}</dd>
+                        </div>
+                        <div>
+                          <dt>Modeled entry impact</dt>
+                          <dd>{p.impact.toFixed(2)}%</dd>
+                        </div>
+                        <div>
+                          <dt>
+                            {p.closedAt ? "Round-trip fees" : "Entry fee"}
+                          </dt>
+                          <dd>{usd(p.fees)}</dd>
+                        </div>
+                      </dl>
+                      <p>
+                        {p.closedAt
+                          ? p.exitReason && `Exit: ${p.exitReason}.`
+                          : p.trailArmed
+                            ? "Trailing stop is armed."
+                            : "Trailing threshold has not been reached."}{" "}
+                        {status === "sample"
+                          ? "Fixture fill price includes modeled impact. No transaction exists."
+                          : "Paper fill price includes modeled impact."}
+                      </p>
+                    </div>
+                  </details>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
 function Screener() {
+  const { tokens, status, screenAt } = useLabView();
+  const sample = status === "sample";
   const { params, set, reset } = useFilters();
   const result = ["passed", "rejected"].includes(params.get("result") || "")
     ? params.get("result")!
     : "all";
   const q = params.get("q") || "";
-  const selected = tokens.find((t) => t.symbol === params.get("token"));
+  const query = q.toLowerCase();
+  const selected = tokens.find((t) => tokenKey(t) === params.get("token"));
+  const passed = tokens.filter(tokenPassed).length;
+  const rejected = tokens.length - passed;
   const rows = tokens.filter(
     (t) =>
       (result === "all" ||
-        (result === "passed" ? !t.reasons.length : !!t.reasons.length)) &&
-      `${t.symbol} ${t.name}`.toLowerCase().includes(q.toLowerCase()),
+        (result === "passed" ? tokenPassed(t) : !tokenPassed(t))) &&
+      `${t.symbol} ${t.name}`.toLowerCase().includes(query),
   );
+  const rowLimit = 200;
+  const visibleRows = sample
+    ? rows
+    : rows
+        .sort(
+          (a, b) =>
+            Number(tokenPassed(b)) - Number(tokenPassed(a)) ||
+            b.liquidity - a.liquidity,
+        )
+        .slice(0, rowLimit);
   return (
     <>
       <div className="lab-screen-stats">
         <Metric
-          label="Sample universe"
-          value="8"
-          note="Fictional Solana tokens"
+          label={sample ? "Sample universe" : "Screened universe"}
+          value={tokens.length}
+          note={
+            sample
+              ? "Fictional Solana tokens"
+              : "Solana tokens in the latest screen"
+          }
         />
         <Metric
           label="Passed screen"
-          value="4"
+          value={passed}
           note="Eligible for strategy evaluation"
         />
-        <Metric label="Rejected" value="4" note="At least one failed check" />
+        <Metric
+          label="Rejected"
+          value={rejected}
+          note="At least one failed check"
+        />
         <Metric
           label="Screen thresholds"
           value="6 checks"
@@ -1025,7 +1273,13 @@ function Screener() {
                 : s === "passed"
                   ? "Passed"
                   : "Rejected"}
-              <span>{s === "all" ? 8 : 4}</span>
+              <span>
+                {s === "all"
+                  ? tokens.length
+                  : s === "passed"
+                    ? passed
+                    : rejected}
+              </span>
             </button>
           ))}
         </div>
@@ -1034,10 +1288,22 @@ function Screener() {
       <section className="lab-panel">
         <SectionHead
           title="The screened universe"
-          note={`${rows.length} matches · sample screen at 08:30 UTC`}
-          action={<Badge>Fixed sample</Badge>}
+          note={`${rows.length} matches${
+            sample
+              ? " · sample screen at 08:30 UTC"
+              : screenAt
+                ? ` · screened ${timestamp(screenAt)} UTC`
+                : ""
+          }`}
+          action={<Badge>{sample ? "Fixed sample" : "Latest screen"}</Badge>}
         />
-        {rows.length ? (
+        {rows.length > visibleRows.length && (
+          <p className="lab-panel-note">
+            Showing {visibleRows.length} of {rows.length} — search to find
+            others
+          </p>
+        )}
+        {visibleRows.length ? (
           <div className="lab-scroll">
             <table className="lab-table lab-screen-table">
               <caption className="lab-sr-only">
@@ -1055,38 +1321,43 @@ function Screener() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((t) => (
-                  <tr key={t.symbol}>
+                {visibleRows.map((t) => (
+                  <tr key={tokenKey(t)}>
                     <td>
                       <TokenName symbol={t.symbol} />
                     </td>
                     <td className="lab-numeric">
-                      {price(t.price)}
+                      {t.price > 0 ? price(t.price) : "—"}
                       <small>
-                        <Change value={t.change} percent />
+                        {Number.isFinite(t.change) ? (
+                          <Change value={t.change} percent />
+                        ) : (
+                          "—"
+                        )}
                       </small>
                     </td>
                     <td className="lab-numeric">{compact(t.liquidity)}</td>
                     <td className="lab-numeric">{compact(t.volume)}</td>
                     <td>{t.age} days</td>
                     <td>
-                      <Badge tone={t.reasons.length ? "negative" : "positive"}>
-                        {t.reasons.length ? (
+                      <Badge tone={tokenPassed(t) ? "positive" : "negative"}>
+                        {!tokenPassed(t) ? (
                           <WarningCircleIcon size={15} aria-hidden />
                         ) : (
                           <CheckCircleIcon size={15} aria-hidden />
                         )}
-                        {t.reasons.length ? "Rejected" : "Passed"}
+                        {tokenPassed(t) ? "Passed" : "Rejected"}
                       </Badge>
                       <small>
-                        {t.reasons.join(" · ") || "All 6 checks passed"}
+                        {t.reasons.join(" · ") ||
+                          (tokenPassed(t) ? "All 6 checks passed" : "—")}
                       </small>
                     </td>
                     <td>
                       <button
                         className="lab-text-button"
-                        onClick={() => set("token", t.symbol)}
-                        id={`screen-${t.symbol}`}
+                        onClick={() => set("token", tokenKey(t))}
+                        id={`screen-${tokenKey(t)}`}
                         aria-label={`View ${t.symbol} checks`}
                       >
                         View <ArrowUpRightIcon size={15} aria-hidden />
@@ -1106,7 +1377,7 @@ function Screener() {
           token={selected}
           close={() => {
             set("token", "");
-            document.getElementById(`screen-${selected.symbol}`)?.focus();
+            document.getElementById(`screen-${tokenKey(selected)}`)?.focus();
           }}
         />
       )}
@@ -1146,46 +1417,67 @@ function TokenChecks({
   token: ScreenToken;
   close: () => void;
 }) {
+  const { status } = useLabView();
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus();
   }, [t.symbol]);
+  const sample = status === "sample";
+  const authorityUnknown = t.reasons.includes("Authority status unknown");
+  const noPool = t.reasons.includes("No liquidity pool");
+  const gapKnown = !t.reasons.includes("No reference price") && !noPool;
   const checks = [
     {
       label: "Pool liquidity",
-      value: usd(t.liquidity, 0),
+      value: noPool ? "—" : usd(t.liquidity, 0),
       rule: "At least $100,000",
-      pass: t.liquidity >= 100000,
+      pass: sample
+        ? t.liquidity >= 100000
+        : !noPool && !t.reasons.includes("Low liquidity"),
     },
     {
       label: "24h volume",
-      value: usd(t.volume, 0),
+      value: noPool ? "—" : usd(t.volume, 0),
       rule: "At least $50,000",
-      pass: t.volume >= 50000,
+      pass: sample
+        ? t.volume >= 50000
+        : !noPool && !t.reasons.includes("Low volume"),
     },
     {
       label: "Pool age",
-      value: `${t.age} days`,
+      value: noPool ? "—" : `${t.age} days`,
       rule: "At least 3 days",
-      pass: t.age >= 3,
+      pass: sample
+        ? t.age >= 3
+        : !noPool && !t.reasons.includes("Pool too young"),
     },
     {
       label: "Mint authority",
-      value: t.mintRevoked ? "Revoked" : "Active",
+      value: t.mintRevoked
+        ? "Revoked"
+        : authorityUnknown
+          ? "Unknown"
+          : "Active",
       rule: "Must be revoked",
       pass: t.mintRevoked,
     },
     {
       label: "Freeze authority",
-      value: t.freezeRevoked ? "Revoked" : "Active",
+      value: t.freezeRevoked
+        ? "Revoked"
+        : authorityUnknown
+          ? "Unknown"
+          : "Active",
       rule: "Must be revoked",
       pass: t.freezeRevoked,
     },
     {
       label: "Price gap",
-      value: `${t.gap.toFixed(1)}%`,
+      value: Number.isFinite(t.gap) ? `${t.gap.toFixed(1)}%` : "—",
       rule: "No more than 2%",
-      pass: t.gap <= 2,
+      pass: sample
+        ? t.gap <= 2
+        : gapKnown && !t.reasons.includes("Price gap over 2%"),
     },
   ];
   return (
@@ -1197,7 +1489,9 @@ function TokenChecks({
     >
       <SectionHead
         title={`${t.symbol} · screening checks`}
-        note="Sample checks only. This is a fictional token."
+        note={
+          sample ? "Sample checks only. This is a fictional token." : undefined
+        }
         action={
           <button className="quiet-button" onClick={close}>
             Close checks
