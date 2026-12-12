@@ -96,6 +96,11 @@ it('CFG-004 seeds every setting and preserves an existing override', async () =>
     signal_ttl_min: 10,
     kill_switch: false,
     auto_min_sol_lamports: 10000000,
+    user_exit_step_pct: 0.5,
+    user_stop_floor_pct: 50,
+    user_stop_gap_pct: 1,
+    user_exit_gap_pct: 2,
+    user_trail_trigger_max_pct: 100,
   });
 });
 

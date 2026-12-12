@@ -109,6 +109,11 @@ Discovery excludes pools when their base mint appears in `excluded_mints`. The s
 | `signal_ttl_min` | `10` | Alert signal lifetime |
 | `kill_switch` | `false` | Blocks new entries in paper, alert and auto. Auto positions are queued for exit when the switch is turned on. |
 | `auto_min_sol_lamports` | `10000000` | 0.01 SOL kept for fees |
+| `user_exit_step_pct` | `0.5` | B21: a moved stop or trail start is a whole number of these steps from entry |
+| `user_stop_floor_pct` | `50` | B21: a moved stop sits at most this far under entry |
+| `user_stop_gap_pct` | `1` | B21: a moved stop sits at least this many points under the price now, so it can't fire at once |
+| `user_exit_gap_pct` | `2` | B21: points kept between a moved stop and an unarmed trail start; also the lowest trail start |
+| `user_trail_trigger_max_pct` | `100` | B21: the highest trail start |
 
 ### §2.5 Book params (in `books.params`, see [06 §3](06-Strategies-and-Risk.md#s3))
 <a id="s2_5"></a>

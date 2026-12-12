@@ -35,6 +35,7 @@ import { d, fmtPrice, fmtUsd } from './lib/money.js';
 import { createLimiter } from './lib/rate-limiter.js';
 import type { PositionEvents } from './positions/events.js';
 import { createPositionManager } from './positions/manager.js';
+import { createUserExits } from './positions/user-exits.js';
 import { createRegimeJob } from './regime/run.js';
 import type { EntryCheckDeps } from './risk/checks.js';
 import { createPaperAdapter } from './risk/paper-adapter.js';
@@ -95,7 +96,8 @@ export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, 
   const positions = createPositionManager({
     ...jobDeps, ...positionDeps, alertHook: signals.createSellSignal, autoHook: auto?.exitAuto,
   });
-  const app = buildServer({ deps: { db, clock }, env, walletActions: { alert, signals },
+  const exits = createUserExits({ db, clock, journal: { append } });
+  const app = buildServer({ deps: { db, clock }, env, walletActions: { alert, signals, exits },
     notifyKillSwitch: (on) => telegram.notify({ type: 'kill-switch', on }) });
   app.addHook('onClose', async () => telegram.stop());
   const proof = createProofJob({ db, rpc, clock, env, journal, broadcast, log: (message) => app.log.info(message),
