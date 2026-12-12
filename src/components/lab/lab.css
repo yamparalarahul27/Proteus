@@ -24,6 +24,10 @@
   --s2: #0d8b67;
   --s3: #8995a5;
   --radius: 12px;
+  /* DeFi Triangle's frost gradient, for the hero, the dock and the loader. */
+  --frost: linear-gradient(180deg, #000003 0%, #000036 37.9%, #143f79 81.7%, #496d93 110%);
+  --frost-deep: #000036;
+  --frost-blue: #143f79;
   --font: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
   --mono: var(--font-num), ui-monospace, "SFMono-Regular", monospace;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -79,6 +83,8 @@
 }
 
 .lt-body {
+  position: relative;
+  isolation: isolate;
   min-width: 0;
   min-height: 100dvh;
   display: flex;
@@ -86,6 +92,25 @@
   /* Room for the dock, so it never covers the footer. */
   padding-bottom: 88px;
 }
+/*
+ * DeFi Triangle's frost gradient as a backdrop: behind the top bar and the
+ * page title, ending just below it. Page sets --lt-band from the title.
+ */
+.lt-band {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: -1;
+  height: var(--lt-band, 168px);
+  background: var(--frost);
+  pointer-events: none;
+  transition: height 0.35s var(--ease);
+}
+/*
+ * The top bar sits on the band, clear. Once the page scrolls it shrinks to
+ * the logo, the guide icon and the wallet button, on frosted navy.
+ */
 .lt-top {
   position: sticky;
   top: 0;
@@ -95,37 +120,83 @@
   gap: 10px;
   height: 60px;
   padding: 0 28px;
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--line);
+  color: #fff;
+  border-bottom: 1px solid transparent;
+  transition:
+    height 0.25s var(--ease),
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+}
+.lt-top[data-compact] {
+  height: 50px;
+  background: rgba(0, 0, 40, 0.8);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+.lt-top .lt-brand {
+  color: #fff;
+}
+.lt-top .lt-brand img {
+  filter: brightness(0) invert(1);
+}
+.lt-top-brand span,
+.lt-guide-button span {
+  display: inline-block;
+  max-width: 160px;
+  overflow: hidden;
+  transition:
+    max-width 0.25s var(--ease),
+    opacity 0.2s ease;
+}
+.lt-top[data-compact] .lt-top-brand span,
+.lt-top[data-compact] .lt-guide-button span {
+  max-width: 0;
+  opacity: 0;
+}
+.lt-top[data-compact] .lt-top-brand {
+  gap: 0;
+}
+.lt-top .lt-guide-button {
+  color: rgba(255, 255, 255, 0.86);
+}
+.lt-top .lt-guide-button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.lt-top[data-compact] .lt-guide-button {
+  width: 34px;
+  padding: 0;
+  gap: 0;
+}
+.lt-top .lt-button.primary {
+  border-color: #fff;
+  background: #fff;
+  color: var(--ink);
+}
+.lt-top .lt-button.primary:hover {
+  background: #e4ecf7;
+  color: var(--ink);
+}
+.lt-top .lt-button.wallet {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.lt-top[data-compact] .lt-button {
+  height: 34px;
+}
+.lt-top :focus-visible,
+.lt-page-head :focus-visible,
+.lt-page > .lt-back:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 .lt-top-space {
   flex: 1;
 }
 .lt-top-brand {
   margin-right: 6px;
-}
-.lt-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  font-size: 12.5px;
-  font-weight: 550;
-  white-space: nowrap;
-}
-.lt-status.live {
-  color: var(--pos);
-}
-.lt-status.pending {
-  color: var(--warn);
-}
-.lt-status.offline {
-  color: var(--neg);
 }
 .lt-live-dot {
   display: inline-block;
@@ -491,6 +562,74 @@
   font-family: var(--mono);
   font-size: 12.5px;
 }
+/*
+ * Copy: a small square that turns into a green check once the value is on
+ * the clipboard, then back.
+ */
+.lt-copy {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.lt-copy:hover {
+  border-color: var(--ink-2);
+  background: var(--bg);
+  color: var(--ink);
+}
+.lt-copy.done,
+.lt-copy.done:hover {
+  border-color: var(--pos);
+  background: var(--pos);
+  color: #fff;
+}
+.lt-copy.done svg {
+  animation: lt-copy-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes lt-copy-pop {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-copy.done svg {
+    animation: none;
+  }
+}
+.lt-hash-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lt-address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lt-address code {
+  min-width: 0;
+  padding: 3px 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #f1f4f8;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .lt-hash {
   padding: 3px 8px;
   border-radius: 6px;
@@ -514,10 +653,12 @@
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 4px;
+  /* The band ends 20px below; this keeps what follows on the light page. */
+  margin-bottom: 22px;
 }
 .lt-page-head h1 {
   margin: 0;
+  color: #fff;
   font-size: 28px;
   line-height: 1.15;
   font-weight: 600;
@@ -525,7 +666,7 @@
 }
 .lt-page-head p {
   margin: 6px 0 0;
-  color: var(--muted);
+  color: rgba(214, 228, 245, 0.76);
   font-size: 14px;
   max-width: 640px;
 }
@@ -534,6 +675,25 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.lt-page-actions .lt-button:not(.primary) {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.lt-page-actions .lt-button:not(.primary):hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.lt-page-actions .lt-button.primary {
+  border-color: #fff;
+  background: #fff;
+  color: var(--ink);
+}
+.lt-page > .lt-back {
+  color: rgba(214, 228, 245, 0.8);
+}
+.lt-page > .lt-back:hover {
+  color: #fff;
 }
 .lt-panel {
   min-width: 0;
@@ -562,8 +722,25 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
-  min-height: 24px;
+  min-height: 28px;
 }
+/* A panel's link to its page, drawn as a small outline button. */
+.lt-panel-head > .lt-text-link {
+  height: 28px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.lt-panel-head > .lt-text-link:hover {
+  border-color: var(--ink-2);
+  background: var(--bg);
+}
+
 .lt .lt-panel-head h2 {
   margin: 0;
   display: flex;
@@ -940,6 +1117,12 @@ a.lt-row:hover {
   background: none;
 }
 
+.lt-spark-fluid {
+  min-width: 0;
+}
+.lt-spark-fluid > svg {
+  display: block;
+}
 .lt-spark .line {
   fill: none;
   stroke-width: 1.75;
@@ -1151,6 +1334,33 @@ a.lt-row:hover {
   border-radius: 50%;
   background: var(--surface);
 }
+/*
+ * Overview panels side by side share a row's height: the hero centres its
+ * figures above a curve on the panel's floor, and lists give each row an
+ * equal share rather than leaving a gap below.
+ */
+.lt-grid.overview > .lt-panel {
+  display: flex;
+  flex-direction: column;
+}
+.lt-grid.overview .lt-hero-body {
+  flex: 1;
+}
+.lt-hero-curve {
+  margin: 14px -20px -18px;
+  overflow: hidden;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.lt-grid.overview .lt-race,
+.lt-grid.overview .lt-screen-list {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+.lt-grid.overview .lt-race li,
+.lt-grid.overview .lt-screen-list li {
+  display: grid;
+}
 .lt-hero-body {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
@@ -1299,20 +1509,124 @@ a.lt-row:hover {
     animation: none !important;
   }
 }
-.lt-market-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 0;
-  border-top: 1px solid var(--line-2);
-  font-size: 13.5px;
+/* The two rules that decide the market, each with its own small chart. */
+.lt-market-rules {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.lt-market-row > span:first-child {
+.lt-market-rules li {
+  display: flex;
+  gap: 10px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line-2);
+}
+.lt-market-rules li > div {
+  display: grid;
   flex: 1;
+  gap: 7px;
+  min-width: 0;
+}
+.lt-rule-mark {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.lt-rule-mark.met { color: var(--pos); }
+.lt-rule-mark.unmet { color: var(--neg); }
+.lt-rule-mark.none { color: var(--line); }
+.lt-rule-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.lt-rule-head > .lt-num {
+  font-size: 13px;
+}
+.lt-market-rules small {
   color: var(--muted);
+  font-size: 12px;
 }
 .lt-market .lt-meter {
-  margin: 2px 0 6px;
+  margin: 0;
+}
+.lt-sol-gauge {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg);
+}
+.lt-sol-gauge i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.lt-sol-gauge .fill {
+  border-radius: 999px;
+  opacity: 0.35;
+}
+.lt-sol-gauge .avg {
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+.lt-sol-gauge .dot {
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.lt-sol-gauge.up .fill,
+.lt-sol-gauge.up .dot { background: var(--pos); }
+.lt-sol-gauge.down .fill,
+.lt-sol-gauge.down .dot { background: var(--neg); }
+.lt-breadth {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  height: 8px;
+}
+.lt-breadth i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lt-breadth i.up {
+  background: var(--pos);
+  box-shadow: none;
+}
+/* Over this line, the rule is met. */
+.lt-breadth .half {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+.lt-market-note {
+  margin: 0 0 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lt-market-at {
+  margin: 2px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: 12px;
 }
 .lt-race {
   list-style: none;
@@ -1321,7 +1635,7 @@ a.lt-row:hover {
 }
 .lt-race-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) 120px 92px 104px;
+  grid-template-columns: minmax(120px, 170px) minmax(100px, 1fr) 92px 104px;
   align-items: center;
   gap: 16px;
   padding: 10px 0;
@@ -1902,6 +2216,21 @@ button.lt-streak-day:hover {
   gap: 6px;
   font-size: 12.5px;
   color: var(--muted);
+}
+.lt-cli > .lt-cli-line,
+.lt-codes dd {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.lt-cli-line code,
+.lt-codes dd code {
+  flex: 1;
+  min-width: 0;
+}
+.lt-cli-line .lt-copy,
+.lt-codes dd .lt-copy {
+  margin-top: 5px;
 }
 
 /* ------------------------------------------------------------------- trade */
@@ -2639,7 +2968,7 @@ button.lt-streak-day:hover {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 10px;
   }
-  .lt-proof-row .lt-hash {
+  .lt-proof-row .lt-hash-copy {
     grid-column: 1 / -1;
     order: 3;
   }
@@ -2652,7 +2981,7 @@ button.lt-streak-day:hover {
     justify-self: start;
   }
   .lt-race-row {
-    grid-template-columns: minmax(0, 1fr) 96px 80px;
+    grid-template-columns: minmax(110px, 150px) minmax(0, 1fr) 80px;
   }
   .lt-race-slots {
     display: none;
@@ -2661,12 +2990,8 @@ button.lt-streak-day:hover {
 
 @media (max-width: 640px) {
   .lt-guide-button span,
-  .lt-button.wallet .lt-num,
-  .lt-status span {
+  .lt-button.wallet .lt-num {
     display: none;
-  }
-  .lt-status {
-    padding: 0 8px;
   }
   .lt-page-head h1 {
     font-size: 24px;
@@ -2699,7 +3024,7 @@ button.lt-streak-day:hover {
   .lt-race-row {
     grid-template-columns: minmax(0, 1fr) 80px;
   }
-  .lt-race-row .lt-spark {
+  .lt-race-row .lt-spark-fluid {
     display: none;
   }
   .lt-guide-card {
@@ -3450,6 +3775,12 @@ button.lt-streak-day:hover {
   align-items: baseline;
   gap: 4px 12px;
 }
+.lt-follow-nav {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  align-self: center;
+}
 .lt-follow-head h2 {
   margin: 0;
   font-size: 16px;
@@ -3460,10 +3791,26 @@ button.lt-streak-day:hover {
   color: var(--muted);
   font-size: 13px;
 }
+/* Three across when they fit; past that the rail slides sideways. */
 .lt-follow-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(240px, calc((100% - 20px) / 3));
   gap: 10px;
+  /* Room for the hover shadow inside the scroller. */
+  margin: -4px -4px -14px;
+  padding: 4px 4px 14px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+  scrollbar-width: none;
+}
+.lt-follow-cards::-webkit-scrollbar {
+  display: none;
+}
+.lt-follow-card {
+  scroll-snap-align: start;
 }
 .lt-follow-card {
   display: flex;
@@ -3981,11 +4328,12 @@ button.lt-streak-day:hover {
   gap: 10px;
   padding: 6px 8px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #1d2a3d 0%, #0e1a2b 100%);
+  /* A quiet take on the frost gradient: two close blues, not dark to bright. */
+  background: linear-gradient(180deg, #10284f 0%, #0c1f40 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 0 0 1px rgba(14, 26, 43, 0.9),
-    0 18px 36px -16px rgba(14, 26, 43, 0.55);
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 0 1px rgba(12, 31, 64, 0.85),
+    0 16px 32px -18px rgba(12, 31, 64, 0.5);
   translate: -50% 0;
 }
 .lt-dock-item {
@@ -4045,6 +4393,84 @@ button.lt-streak-day:hover {
   outline: 2px solid #8fb2ff;
   outline-offset: 2px;
 }
+/*
+ * The triangle loader: the logo's outline traces itself and clears, over a
+ * faint copy of the mark. With reduced motion it breathes instead.
+ */
+.lt-tri path {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lt-tri .ghost {
+  opacity: 0.14;
+}
+.lt-tri .trace {
+  stroke-dasharray: 1 1;
+  animation: lt-trace 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes lt-trace {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes lt-breathe {
+  from {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-tri .trace {
+    stroke-dasharray: none;
+    animation: lt-breathe 1.2s ease-in-out infinite alternate;
+  }
+}
+.lt-page-loader {
+  display: grid;
+  place-items: center;
+  min-height: 46vh;
+  color: var(--frost-blue);
+  /* A quick page shows nothing at all. */
+  animation: lt-fade 0.2s ease 0.15s both;
+}
+.lt-dock-tri .ghost {
+  opacity: 0.25;
+}
+
+/* The data's source as a dot at the dock's end, set off by a thin rule. */
+button.lt-dock-item {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.lt-dock-status {
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+.lt-dock-status .lt-dock-tile {
+  width: 28px;
+}
+.lt-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+.lt-dock-status.live .lt-status-dot {
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+  animation: lt-pulse 2.2s ease-out infinite;
+}
+.lt-dock-status.error .lt-status-dot {
+  background: #f87171;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.24);
+}
 .lt-dock-label {
   position: absolute;
   bottom: calc(100% + 16px);
@@ -4094,11 +4520,18 @@ button.lt-streak-day:hover {
     translate: none;
   }
   .lt-dock-tile {
-    width: 42px;
-    height: 42px;
+    width: 38px;
+    height: 40px;
   }
   .lt-dock-item[aria-current="page"] .lt-dock-tile {
-    padding: 0 13px 0 11px;
+    gap: 6px;
+    padding: 0 12px 0 10px;
+  }
+  .lt-dock-status {
+    padding-left: 4px;
+  }
+  .lt-dock-status .lt-dock-tile {
+    width: 22px;
   }
   /* No tooltips on touch: names are for screen readers, except the current page's. */
   .lt-dock-label {
@@ -4113,6 +4546,16 @@ button.lt-streak-day:hover {
 @media (max-width: 520px) {
   .lt-top-brand span {
     display: none;
+  }
+}
+/* The narrowest phones: the current page keeps its white pill, without the name. */
+@media (max-width: 359px) {
+  .lt-dock-name {
+    display: none;
+  }
+  .lt-dock-item[aria-current="page"] .lt-dock-tile {
+    width: 38px;
+    padding: 0;
   }
 }
 

@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { TelegramLogoIcon } from "@phosphor-icons/react/dist/csr/TelegramLogo";
-import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { TELEGRAM_CHANNEL, TELEGRAM_URL, buyPost, latestBuy } from "@/lib/lab/alerts";
 import { useLab } from "./context";
 import { SidePanel } from "./ui";
+import { CopyMotion } from "./motion-icons";
 
 /**
  * Setting up Telegram alerts for a strategy: join the Lab's channel, where
@@ -45,7 +45,7 @@ export function AlertsPanel({
             <TelegramLogoIcon size={17} weight="fill" aria-hidden /> Open @{TELEGRAM_CHANNEL}
           </a>
           <button type="button" className="lt-button" onClick={copy}>
-            {copied ? <CheckIcon size={16} weight="bold" aria-hidden /> : <CopyIcon size={16} aria-hidden />}
+            {copied ? <CheckIcon size={16} weight="bold" aria-hidden /> : <CopyMotion size={16} />}
             {copied ? "Copied" : "Copy link"}
           </button>
         </div>

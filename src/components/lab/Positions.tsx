@@ -13,7 +13,6 @@ import { TrafficSignalIcon } from "@phosphor-icons/react/dist/csr/TrafficSignal"
 import { ClockCountdownIcon } from "@phosphor-icons/react/dist/csr/ClockCountdown";
 import { ReceiptIcon } from "@phosphor-icons/react/dist/csr/Receipt";
 import { FlaskIcon } from "@phosphor-icons/react/dist/csr/Flask";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import {
   netPnl,
   price,
@@ -24,6 +23,7 @@ import {
 import { holding, positionLevels } from "@/lib/lab/plan";
 import { Ladder, TimeRing } from "./charts";
 import { useLab } from "./context";
+import { ArrowRightMotion } from "./motion-icons";
 import {
   Change,
   EmptyState,
@@ -224,7 +224,7 @@ export function Positions() {
             title="No open positions"
             action={
               <Link className="lt-button" href="/screener">
-                See today’s screen <ArrowRightIcon size={15} aria-hidden />
+                See today’s screen <ArrowRightMotion size={15} />
               </Link>
             }
           >

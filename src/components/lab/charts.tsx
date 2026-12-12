@@ -62,6 +62,24 @@ export function Sparkline({
   );
 }
 
+/** A sparkline as wide as its column, for rows with room to spare. */
+export function FluidSparkline({
+  points,
+  height = 38,
+  label,
+}: {
+  points: Point[];
+  height?: number;
+  label: string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>(120);
+  return (
+    <div ref={ref} className="lt-spark-fluid">
+      <Sparkline points={points} width={width} height={height} label={label} />
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ curve area */
 
 /**

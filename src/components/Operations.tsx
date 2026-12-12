@@ -1218,7 +1218,7 @@ function ReportDetail({
     const url = URL.createObjectURL(
       new Blob(
         [
-          `# ${r.title}\n\n${r.body}\n\nData by CoinGecko API — https://www.coingecko.com/en/api`,
+          `# ${r.title}\n\n${r.body}\n\nData by CoinGecko API: https://www.coingecko.com/en/api`,
         ],
         { type: "text/markdown" },
       ),

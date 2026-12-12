@@ -9,9 +9,9 @@ import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
 import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
 import { WalletIcon } from "@phosphor-icons/react/dist/csr/Wallet";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { SidePanel, type Icon } from "./ui";
+import { ArrowRightMotion } from "./motion-icons";
 
 export const GUIDE: { icon: Icon; title: string; text: string; href: string; cta: string }[] = [
   {
@@ -92,7 +92,7 @@ export function GuidePanel({
           </button>
           {step < GUIDE.length - 1 ? (
             <button type="button" className="lt-button primary" onClick={() => setStep(step + 1)}>
-              Next <ArrowRightIcon size={16} aria-hidden />
+              Next <ArrowRightMotion size={16} />
             </button>
           ) : (
             <button type="button" className="lt-button primary" onClick={onClose}>
@@ -109,7 +109,7 @@ export function GuidePanel({
         <h3>{current.title}</h3>
         <p>{current.text}</p>
         <Link className="lt-text-link" href={current.href} onClick={onClose}>
-          {current.cta} <ArrowRightIcon size={15} aria-hidden />
+          {current.cta} <ArrowRightMotion size={15} />
         </Link>
       </div>
       <ol className="lt-guide-list" aria-label="Guide steps">

@@ -36,14 +36,14 @@ export function QuoteFacts({
       <div>
         <dt>{isBuy ? "You spend" : "Position value"}</dt>
         <dd className="lt-num">
-          {prepared ? usd(Number(prepared.quote.in_usd)) : signal.notional_usd ? `≈ ${usd(Number(signal.notional_usd))}` : "—"}
+          {prepared ? usd(Number(prepared.quote.in_usd)) : signal.notional_usd ? `≈ ${usd(Number(signal.notional_usd))}` : "n/a"}
         </dd>
       </div>
       <div>
         <dt>You receive</dt>
         <dd className={`lt-num lt-receive ${receive && !receive.ok ? "lt-neg" : ""}`}>
           {!receive ? (
-            "—"
+            "n/a"
           ) : receive.ok ? (
             <>
               {receive.amount} <small>{receive.symbol}</small>
@@ -63,7 +63,7 @@ export function QuoteFacts({
           </InfoTip>
         </dt>
         <dd className={`lt-num ${isBuy && adverse !== null && regime.impactCapPct !== null && adverse > regime.impactCapPct ? "lt-neg" : ""}`}>
-          {adverse === null ? "—" : `${adverse.toFixed(2)}%`}
+          {adverse === null ? "n/a" : `${adverse.toFixed(2)}%`}
           {isBuy && regime.impactCapPct !== null && <small> buy cap {regime.impactCapPct.toFixed(2)}%</small>}
         </dd>
       </div>
@@ -72,7 +72,7 @@ export function QuoteFacts({
           Signal expires in
           <InfoTip>After this the signal can’t be signed. A quote can go stale sooner; get a new quote if the price has moved.</InfoTip>
         </dt>
-        <dd className="lt-num">{now ? (expired ? "Expired" : duration(expiresAt - now)) : "—"}</dd>
+        <dd className="lt-num">{now ? (expired ? "Expired" : duration(expiresAt - now)) : "n/a"}</dd>
       </div>
     </dl>
   );

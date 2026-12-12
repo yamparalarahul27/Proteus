@@ -22,7 +22,6 @@ import { SignatureIcon } from "@phosphor-icons/react/dist/csr/Signature";
 import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
 import { TrafficSignalIcon } from "@phosphor-icons/react/dist/csr/TrafficSignal";
 import { UserCircleIcon } from "@phosphor-icons/react/dist/csr/UserCircle";
-import { WalletIcon } from "@phosphor-icons/react/dist/csr/Wallet";
 import { wrapTab } from "@/lib/lab/focus";
 import {
   BACKDROP_COINS,
@@ -40,6 +39,7 @@ import { Waterfall } from "./charts";
 import { useLab } from "./context";
 import { CHECK_ICONS } from "./Screener";
 import { FallbackMark, type Icon } from "./ui";
+import { WalletMotion } from "./motion-icons";
 
 export type IntroChoice = "explore" | "wallet";
 
@@ -201,7 +201,7 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
           {step === last && (
             <div className="lt-intro-choices">
               <button type="button" className="lt-button large" onClick={() => onDone("wallet")}>
-                <WalletIcon size={17} aria-hidden /> {begin.wallet}
+                <WalletMotion size={17} /> {begin.wallet}
               </button>
               <button type="button" className="lt-button primary large" onClick={() => onDone("explore")}>
                 {begin.explore} <CaretRightIcon size={16} weight="bold" aria-hidden />

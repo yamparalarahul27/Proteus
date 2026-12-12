@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { SwapIcon } from "@phosphor-icons/react/dist/csr/Swap";
-import { WalletIcon } from "@phosphor-icons/react/dist/csr/Wallet";
 import { BellRingingIcon } from "@phosphor-icons/react/dist/csr/BellRinging";
 import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
 import { PenNibIcon } from "@phosphor-icons/react/dist/csr/PenNib";
@@ -12,7 +11,6 @@ import { ClockCountdownIcon } from "@phosphor-icons/react/dist/csr/ClockCountdow
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
-import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { PlugsIcon } from "@phosphor-icons/react/dist/csr/Plugs";
 import { ArrowDownLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowDownLeft";
@@ -53,6 +51,7 @@ import {
   type Tone,
 } from "./ui";
 import { useWallet } from "./wallet-context";
+import { RotateCwMotion, WalletMotion } from "./motion-icons";
 
 const POLL_MS = 15_000;
 const ACTIVE = new Set<Signal["status"]>(["pending", "prepared"]);
@@ -146,7 +145,7 @@ export function Trade() {
           <HowItWorks />
           <div className="lt-trade-cta">
             <button type="button" className="lt-button primary large" onClick={() => openWallet()}>
-              <WalletIcon size={20} aria-hidden /> Connect wallet
+              <WalletMotion size={20} /> Connect wallet
             </button>
             <ul className="lt-safety inline">
               <li><KeyIcon size={16} aria-hidden /> Keys stay in your wallet</li>
@@ -234,7 +233,7 @@ function Desk() {
       sub="Signals from the strategies you follow. Nothing trades until you sign."
       actions={
         <button type="button" className="lt-button" onClick={refresh}>
-          <ArrowClockwiseIcon size={16} aria-hidden /> Refresh
+          <RotateCwMotion size={16} /> Refresh
         </button>
       }
     >
@@ -262,7 +261,7 @@ function Desk() {
                   </span>
                   <span className="lt-countdown">
                     <ClockCountdownIcon size={15} aria-hidden />
-                    <Num>{now ? duration(Date.parse(s.expires_at) - now) : "—"}</Num>
+                    <Num>{now ? duration(Date.parse(s.expires_at) - now) : "n/a"}</Num>
                   </span>
                   <span className="lt-row-actions">
                     <button type="button" className="lt-button small ghost" onClick={() => skip(s)}>
@@ -613,7 +612,7 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
                       : "Sign and send"}
                 </button>
                 <button type="button" className="lt-button" onClick={quote} disabled={busy}>
-                  <ArrowClockwiseIcon size={16} aria-hidden /> New quote
+                  <RotateCwMotion size={16} /> New quote
                 </button>
               </>
             )}

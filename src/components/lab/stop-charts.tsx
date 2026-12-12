@@ -170,8 +170,8 @@ export function StopPriceChart(input: StopChartInput) {
         <line className="base" x1={gutter} x2={width - 8} y1={bottom + 6} y2={bottom + 6} />
         {[
           { x: x0, name: "Entry", value: fmt(entry) },
-          { x: x1, name: narrow ? "Stop hit" : "Stop triggered", value: trigger !== null ? fmt(trigger) : "—" },
-          { x: x2, name: exitName, value: exit !== null ? fmt(exit) : "—" },
+          { x: x1, name: narrow ? "Stop hit" : "Stop triggered", value: trigger !== null ? fmt(trigger) : "n/a" },
+          { x: x2, name: exitName, value: exit !== null ? fmt(exit) : "n/a" },
         ].map((l) => (
           <g key={l.name}>
             <text className="label" x={l.x} y={bottom + 23} textAnchor="middle">{l.name}</text>

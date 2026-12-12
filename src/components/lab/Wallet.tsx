@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { WalletIcon } from "@phosphor-icons/react/dist/csr/Wallet";
-import { CopySimpleIcon } from "@phosphor-icons/react/dist/csr/CopySimple";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { SignOutIcon } from "@phosphor-icons/react/dist/csr/SignOut";
 import { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
@@ -19,16 +18,17 @@ import { shortAddress } from "@/lib/lab/wallet";
 import { signalAvailability } from "@/lib/lab/watch";
 import type { BookId } from "@/lib/lab/mock-data";
 import { useLab, useShell, type FollowIntent } from "./context";
-import { EmptyState, SidePanel, Tag } from "./ui";
+import { CopyButton, EmptyState, SidePanel, Tag } from "./ui";
 import { WatchButton } from "./Watch";
 import { useWallet } from "./wallet-context";
+import { WalletMotion } from "./motion-icons";
 
 export function WalletButton({ onOpen }: { onOpen: () => void }) {
   const { account, wallet, session } = useWallet();
   if (!account)
     return (
       <button type="button" className="lt-button primary" onClick={onOpen}>
-        <WalletIcon size={18} aria-hidden />
+        <WalletMotion size={18} />
         <span>Connect wallet</span>
       </button>
     );
@@ -44,7 +44,7 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={wallet.icon} alt="" width={18} height={18} />
       ) : (
-        <WalletIcon size={18} aria-hidden />
+        <WalletMotion size={18} />
       )}
       <span className="lt-num">{shortAddress(account.address)}</span>
       {session && <i className="lt-live-dot" aria-hidden />}
@@ -155,7 +155,6 @@ export function WalletPanel({
   intent?: FollowIntent | null;
 }) {
   const w = useWallet();
-  const [copied, setCopied] = useState(false);
   return (
     <SidePanel
       open={open}
@@ -229,19 +228,7 @@ export function WalletPanel({
               <small>{w.wallet?.name}</small>
               <strong className="lt-num">{shortAddress(w.account.address)}</strong>
             </div>
-            <button
-              type="button"
-              className="lt-icon-button"
-              aria-label={copied ? "Address copied" : "Copy address"}
-              onClick={() => {
-                navigator.clipboard?.writeText(w.account!.address).then(() => {
-                  setCopied(true);
-                  window.setTimeout(() => setCopied(false), 1500);
-                });
-              }}
-            >
-              {copied ? <CheckIcon size={17} aria-hidden /> : <CopySimpleIcon size={17} aria-hidden />}
-            </button>
+            <CopyButton value={w.account.address} label="wallet address" />
           </div>
           {!w.api ? (
             <div className="lt-callout warning">

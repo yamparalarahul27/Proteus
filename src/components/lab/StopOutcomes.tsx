@@ -43,6 +43,7 @@ import {
 import { LossBar, OutcomeStrip, StopPriceChart, type StopChartInput } from "./stop-charts";
 import { EmptyState, InfoTip, Num, Panel, SidePanel, Tag, TokenName, type Tone } from "./ui";
 import { FollowButton } from "./Wallet";
+import { ArrowRightMotion, RotateCwMotion } from "./motion-icons";
 
 /** Unset → the dated sample cards; set → the backend's B20 endpoint. */
 const apiUrl = labConfig().apiUrl;
@@ -69,9 +70,9 @@ const clockText = (at: string) => utc(at, { hour: "2-digit", minute: "2-digit", 
 /** Event times to the second: a stop and its retries are seconds apart. */
 const momentText = (at: string) =>
   utc(at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-const money = (value: string | null) => (value === null ? "—" : usd(Number(value)));
+const money = (value: string | null) => (value === null ? "n/a" : usd(Number(value)));
 /** Prices exactly as the backend recorded them. */
-const priceText = (value: string | null) => (value === null ? "—" : `$${value}`);
+const priceText = (value: string | null) => (value === null ? "n/a" : `$${value}`);
 const qtyText = (value: string) => Number(value).toLocaleString("en-US", { maximumFractionDigits: 6 });
 
 /* ----------------------------------------------------------------- data */
@@ -314,7 +315,7 @@ function CardBody({
         title="Couldn’t load stop outcomes"
         action={
           <button type="button" className="lt-button small" onClick={view.retry}>
-            <ArrowClockwiseIcon size={15} aria-hidden /> Try again
+            <RotateCwMotion size={15} /> Try again
           </button>
         }
       >
@@ -329,7 +330,7 @@ function CardBody({
         title="No sample stops for this strategy"
         action={
           <Link className="lt-button small" href={`/books/${SAMPLE_STOP_BOOK}#stops`}>
-            See the Trending Control sample <ArrowRightIcon size={14} aria-hidden />
+            See the Trending Control sample <ArrowRightMotion size={14} />
           </Link>
         }
       >
@@ -408,7 +409,7 @@ function CardBody({
               {s.worst.retry_count === 1 ? "retry" : "retries"}
             </span>
           </span>
-          <ArrowRightIcon size={18} aria-hidden className="lt-stops-worst-go" />
+          <ArrowRightMotion size={18} className="lt-stops-worst-go" />
         </button>
       )}
 
@@ -447,11 +448,11 @@ function CardBody({
                   </small>
                 </span>
                 <span className={`diff lt-num ${o ? (o.within_budget ? "lt-pos" : "lt-neg") : "lt-muted none"}`}>
-                  {o ? overrunText(o) : "—"}
+                  {o ? overrunText(o) : "n/a"}
                 </span>
                 <span className="fill lt-num">
                   <em>Stop to fill</em>
-                  {o ? elapsedText(o.elapsed_ms) : state === "closing" ? "Waiting" : "—"}
+                  {o ? elapsedText(o.elapsed_ms) : state === "closing" ? "Waiting" : "n/a"}
                 </span>
                 <span className="retries lt-num">
                   <em>Retries</em>
@@ -467,7 +468,7 @@ function CardBody({
       {total > limit && (
         <div className="lt-stops-pager">
           <span className="lt-num">
-            {offset + 1}–{Math.min(offset + items.length, total)} of {total}
+            {offset + 1} to {Math.min(offset + items.length, total)} of {total}
           </span>
           <button
             type="button"
@@ -586,7 +587,7 @@ function StopCaseDetail({ stop }: { stop: StopCase }) {
             </div>
             <div>
               <dt>Planned loss</dt>
-              <dd className="lt-num">{stop.planned_loss_usd ? `−${money(stop.planned_loss_usd)}` : "—"}</dd>
+              <dd className="lt-num">{stop.planned_loss_usd ? `−${money(stop.planned_loss_usd)}` : "n/a"}</dd>
             </div>
           </dl>
         </li>

@@ -326,10 +326,12 @@ test("UX-005 keeps navigation in reach on every screen: a bottom dock of named l
   assert.match(css, /\.lt-body \{[^}]*padding-bottom: 88px/);
 });
 
-test("UX-005 says where the data comes from once: the top-bar tag waits for the banner to close", () => {
+test("UX-005 says where the data comes from once: in words in the banner, as a dot in the dock", () => {
   const shell = source("src/components/lab/LabShell.tsx");
-  assert.match(shell, /const bannerShown = errorShown \|\| noticeShown;/);
-  assert.match(shell, /\{!bannerShown && \(\s*<span className=\{`lt-status/);
+  // No text tag in the top bar any more; the dock's dot is named on hover.
+  assert.doesNotMatch(shell, /className=\{`lt-status /);
+  assert.match(shell, /className=\{`lt-dock-item lt-dock-status \$\{data\.status\}`\}/);
+  assert.match(shell, /<span className="lt-dock-label">\{status\.label\}<\/span>/);
   assert.match(shell, /\{errorShown && \(/);
   assert.match(shell, /\{noticeShown && \(/);
   // The Screener's subtitle no longer repeats the sample banner.

@@ -7,8 +7,6 @@ import { NotebookIcon } from "@phosphor-icons/react/dist/csr/Notebook";
 import { FingerprintIcon } from "@phosphor-icons/react/dist/csr/Fingerprint";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
-import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { TerminalWindowIcon } from "@phosphor-icons/react/dist/csr/TerminalWindow";
 import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank";
@@ -34,7 +32,8 @@ import {
   type Proof,
   type Verification,
 } from "@/lib/lab/proofs";
-import { EmptyState, Num, Page, Panel, SidePanel, Tag } from "./ui";
+import { CopyButton, EmptyState, Num, Page, Panel, SidePanel, Tag } from "./ui";
+import { ArrowUpRightMotion, FingerprintMotion, RotateCwMotion } from "./motion-icons";
 
 export type ProofSource =
   | { status: "sample"; proofs: Proof[] }
@@ -225,7 +224,7 @@ export function Proofs() {
             title="Proofs didn’t load"
             action={
               <button type="button" className="lt-button" onClick={retry}>
-                <ArrowClockwiseIcon size={16} aria-hidden /> Try again
+                <RotateCwMotion size={16} /> Try again
               </button>
             }
           >
@@ -252,19 +251,22 @@ export function Proofs() {
                       </small>
                     </span>
                   </span>
-                  <code className="lt-hash" title={proof.sha256}>
-                    {shortHash(proof.sha256, 16)}
-                  </code>
+                  <span className="lt-hash-copy">
+                    <code className="lt-hash" title={proof.sha256}>
+                      {shortHash(proof.sha256, 16)}
+                    </code>
+                    <CopyButton value={proof.sha256} label={`hash for ${proofDay(proof.day)}`} />
+                  </span>
                   <Tag tone={status.tone}>{status.label}</Tag>
                   {proof.explorer_url ? (
                     <a className="lt-text-link" href={proof.explorer_url} target="_blank" rel="noreferrer">
-                      Solscan <ArrowUpRightIcon size={14} aria-hidden />
+                      Solscan <ArrowUpRightMotion size={14} />
                     </a>
                   ) : (
                     <span className="lt-muted">{proof.tx_signature ? "Not confirmed" : "Not posted"}</span>
                   )}
                   <button type="button" className="lt-button small" onClick={() => verify(proof)}>
-                    <FingerprintIcon size={15} aria-hidden /> Verify
+                    <FingerprintMotion size={15} /> Verify
                   </button>
                 </li>
               );
@@ -346,22 +348,34 @@ function Verify({ proof, check, source }: { proof: Proof; check: Check; source: 
       )}
       <dl className="lt-codes">
         <dt>Published SHA-256</dt>
-        <dd><code>{proof.sha256}</code></dd>
+        <dd>
+          <code>{proof.sha256}</code>
+          <CopyButton value={proof.sha256} label="published hash" />
+        </dd>
         <dt>Recomputed in your browser</dt>
-        <dd><code>{recomputed.sha256}</code></dd>
+        <dd>
+          <code>{recomputed.sha256}</code>
+          <CopyButton value={recomputed.sha256} label="recomputed hash" />
+        </dd>
         <dt>{proof.status === "posted" ? "Memo on Solana should read" : "Memo will read"}</dt>
-        <dd><code>{expectedMemo}</code></dd>
+        <dd>
+          <code>{expectedMemo}</code>
+          <CopyButton value={expectedMemo} label="memo text" />
+        </dd>
       </dl>
       {proof.explorer_url && (
         <a className="lt-button" href={proof.explorer_url} target="_blank" rel="noreferrer">
-          Compare with the memo on Solscan <ArrowUpRightIcon size={15} aria-hidden />
+          Compare with the memo on Solscan <ArrowUpRightMotion size={15} />
         </a>
       )}
       <div className="lt-cli">
         <span>
           <TerminalWindowIcon size={16} aria-hidden /> Or check from a terminal
         </span>
-        <code>{cli}</code>
+        <span className="lt-cli-line">
+          <code>{cli}</code>
+          <CopyButton value={cli} label="command" />
+        </span>
       </div>
     </div>
   );

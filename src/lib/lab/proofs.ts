@@ -221,7 +221,7 @@ export function proofClaim(proof: Proof, verification: Verification): ProofClaim
       ? ""
       : recomputed.firstSeq === recomputed.lastSeq
         ? ` (#${recomputed.firstSeq})`
-        : ` (#${recomputed.firstSeq}–${recomputed.lastSeq})`;
+        : ` (#${recomputed.firstSeq} to #${recomputed.lastSeq})`;
   return {
     hash: matches
       ? {
@@ -300,4 +300,4 @@ export const seqRange = ({ first_seq, last_seq }: Proof) =>
     ? "No rows"
     : first_seq === last_seq
       ? `#${first_seq}`
-      : `#${first_seq}–${last_seq}`;
+      : `#${first_seq} to #${last_seq}`;

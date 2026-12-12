@@ -22,6 +22,7 @@ import { StopOutcomes } from "./StopOutcomes";
 import { Change, EmptyState, InfoTip, Num, Page, Panel, Tag } from "./ui";
 import { FollowButton } from "./Wallet";
 import { WatchButton } from "./Watch";
+import { ArrowRightMotion } from "./motion-icons";
 import { signalAvailability } from "@/lib/lab/watch";
 
 const SERIES_CLASS: Record<BookId, string> = {
@@ -93,7 +94,7 @@ function StrategyCard({ book }: { book: Book }) {
       <dl className="lt-mini">
         <div>
           <dt>Win rate</dt>
-          <dd className="lt-num">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "—"}</dd>
+          <dd className="lt-num">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "n/a"}</dd>
         </div>
         <div>
           <dt>Trades</dt>
@@ -107,7 +108,7 @@ function StrategyCard({ book }: { book: Book }) {
         </div>
       </dl>
       <Link className="lt-card-link" href={`/books/${book.id}`}>
-        Rules and trades <ArrowRightIcon size={15} aria-hidden />
+        Rules and trades <ArrowRightMotion size={15} />
       </Link>
     </article>
   );
@@ -263,7 +264,7 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
         </div>
         <div className="lt-stat">
           <span>Win rate</span>
-          <Num className="lg">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "—"}</Num>
+          <Num className="lg">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "n/a"}</Num>
           <small>
             {wins} of {s.closed.length} closed trades
           </small>
@@ -345,7 +346,7 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
           </div>
           <div>
             <span>Price impact cap</span>
-            <Num className="md">{regime.impactCapPct === null ? "—" : `${regime.impactCapPct.toFixed(2)}%`}</Num>
+            <Num className="md">{regime.impactCapPct === null ? "n/a" : `${regime.impactCapPct.toFixed(2)}%`}</Num>
             <small>applies to buys, not exits</small>
           </div>
         </div>

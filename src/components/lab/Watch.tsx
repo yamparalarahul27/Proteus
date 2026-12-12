@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { TelegramLogoIcon } from "@phosphor-icons/react/dist/csr/TelegramLogo";
+import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import type { StopScorecard } from "@lab-contract/schemas";
 import type { Book, BookId } from "@/lib/lab/mock-data";
 import { createLabApi } from "@/lib/lab/api";
@@ -31,6 +32,7 @@ import { exitChips } from "@/lib/lab/alerts";
 import { useLab, useShell } from "./context";
 import { CurveArea } from "./charts";
 import { Change, Num, Tag, duration, useHydrated, useNow, useStored, type Tone } from "./ui";
+import { ArrowRightMotion, EyeMotion, RotateCwMotion } from "./motion-icons";
 
 const apiUrl = labConfig().apiUrl;
 
@@ -110,7 +112,7 @@ export function WatchButton({
         setBusy(false);
       }}
     >
-      {on ? <CheckIcon size={15} weight="bold" aria-hidden /> : <EyeIcon size={15} aria-hidden />}
+      {on ? <CheckIcon size={15} weight="bold" aria-hidden /> : <EyeMotion size={15} />}
       {!iconOnly && (on ? "Watching" : compact ? "Watch" : "Watch on this device")}
     </button>
   );
@@ -205,7 +207,7 @@ export function WatchCard() {
             Couldn’t check {book.name} just now. What you saw at {utc(seenAt)} UTC is kept.
           </span>
           <button type="button" className="lt-button small" onClick={() => setAttempt((n) => n + 1)}>
-            <ArrowClockwiseIcon size={14} aria-hidden /> Try again
+            <RotateCwMotion size={14} /> Try again
           </button>
         </p>
       )}
@@ -227,7 +229,7 @@ export function WatchCard() {
 
       <footer className="lt-watch-actions">
         <Link className="lt-button small" href={href}>
-          Open stop outcomes <ArrowRightIcon size={14} aria-hidden />
+          Open stop outcomes <ArrowRightMotion size={14} />
         </Link>
         <button type="button" className="lt-button small" onClick={() => openAlerts(book.id)}>
           <TelegramLogoIcon size={15} weight="fill" aria-hidden /> Telegram alerts
@@ -339,17 +341,57 @@ function WatchChanges({
  * No watch yet: a small card per strategy, each to watch here or follow on
  * Telegram. Its picture is its own equity curve, so the card shows how the
  * strategy behaves: Calm Rise calm, Trending Control jumpy.
+ *
+ * The cards sit on a rail that slides sideways once they don't all fit: on
+ * a phone, or when there are more strategies. Arrows appear only then.
  */
 function StrategyCards({ books }: { books: Book[] }) {
   const { openAlerts } = useShell();
   const { scorecard, equityPoints } = useLab();
+  const rail = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ start: true, end: true });
+  useEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    const update = () =>
+      setEdge({
+        start: el.scrollLeft <= 2,
+        end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2,
+      });
+    // The observer also reports once on start, which sets the first state.
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    el.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", update);
+    };
+  }, []);
+  const slide = (dir: 1 | -1) => {
+    const el = rail.current;
+    if (!el) return;
+    const card = el.querySelector<HTMLElement>(".lt-follow-card");
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: dir * (card ? card.offsetWidth + 10 : el.clientWidth), behavior: still ? "auto" : "smooth" });
+  };
+  const sliding = !(edge.start && edge.end);
   return (
     <section className="lt-follow" aria-labelledby="lt-follow-title">
       <header className="lt-follow-head">
         <h2 id="lt-follow-title">Follow a strategy</h2>
         <p>Watch one on this device, or get its trades on Telegram.</p>
+        {sliding && (
+          <div className="lt-follow-nav">
+            <button type="button" className="lt-button small icon" aria-label="Previous strategies" disabled={edge.start} onClick={() => slide(-1)}>
+              <CaretLeftIcon size={14} weight="bold" aria-hidden />
+            </button>
+            <button type="button" className="lt-button small icon" aria-label="Next strategies" disabled={edge.end} onClick={() => slide(1)}>
+              <CaretRightIcon size={14} weight="bold" aria-hidden />
+            </button>
+          </div>
+        )}
       </header>
-      <div className="lt-follow-cards">
+      <div ref={rail} className="lt-follow-cards">
         {books.map((b) => {
           const s = scorecard(b.id);
           const change = s.pot ? (s.net / s.pot) * 100 : 0;

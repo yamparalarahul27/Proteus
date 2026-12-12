@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -16,8 +17,10 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { pct, signedUsd } from "@/lib/lab/mock-data";
 import { markLetter } from "@/lib/lab/token-mark";
+import { CopyMotion } from "./motion-icons";
 
 export type Icon = ComponentType<{
   size?: number;
@@ -70,7 +73,7 @@ export function Change({
   className?: string;
 }) {
   if (!Number.isFinite(value))
-    return <span className={`lt-num ${className}`}>—</span>;
+    return <span className={`lt-num ${className}`}>n/a</span>;
   return (
     <span
       className={`lt-num ${value < 0 ? "lt-neg" : value > 0 ? "lt-pos" : ""} ${className}`}
@@ -160,6 +163,9 @@ export function TokenName({
 /* ----------------------------------------------------------------- layout */
 
 /** Page content. Enters and leaves with a short fade when the route changes. */
+/** How far the frost band runs below a page title, in px. */
+const BAND_BELOW_TITLE = 20;
+
 export function Page({
   title,
   sub,
@@ -173,11 +179,28 @@ export function Page({
   back?: ReactNode;
   children: ReactNode;
 }) {
+  const head = useRef<HTMLElement>(null);
+  // The shell's frost band reaches just past this title, whatever its height.
+  useLayoutEffect(() => {
+    const el = head.current;
+    const body = el?.closest<HTMLElement>(".lt-body");
+    if (!el || !body) return;
+    const fit = () =>
+      body.style.setProperty(
+        "--lt-band",
+        `${Math.round(el.getBoundingClientRect().bottom - body.getBoundingClientRect().top + BAND_BELOW_TITLE)}px`,
+      );
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
   return (
     <ViewTransition enter="lt-enter" exit="lt-exit" default="none">
       <div className="lt-page">
         {back}
-        <header className="lt-page-head">
+        <header className="lt-page-head" ref={head}>
           <div>
             <h1>{title}</h1>
             {sub && <p>{sub}</p>}
@@ -187,6 +210,48 @@ export function Page({
         {children}
       </div>
     </ViewTransition>
+  );
+}
+
+/**
+ * Copies an address, hash or command. On success the button itself turns
+ * into a green check for a moment, and screen readers hear "Copied".
+ */
+export function CopyButton({
+  value,
+  label,
+  className = "",
+}: {
+  value: string;
+  /** What is copied, for the button's name: "token address", "hash". */
+  label: string;
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <button
+      type="button"
+      className={`lt-copy ${copied ? "done" : ""} ${className}`}
+      aria-label={`Copy ${label}`}
+      title={copied ? "Copied" : `Copy ${label}`}
+      onClick={() => {
+        navigator.clipboard?.writeText(value).then(
+          () => {
+            setCopied(true);
+            window.clearTimeout(timer.current);
+            timer.current = window.setTimeout(() => setCopied(false), 1600);
+          },
+          () => undefined,
+        );
+      }}
+    >
+      {copied ? <CheckIcon size={13} weight="bold" aria-hidden /> : <CopyMotion size={14} />}
+      <span className="lt-sr" aria-live="polite">
+        {copied ? "Copied" : ""}
+      </span>
+    </button>
   );
 }
 

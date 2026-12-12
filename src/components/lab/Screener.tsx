@@ -37,6 +37,7 @@ import {
   InfoTip,
   Num,
   Page,
+  CopyButton,
   Panel,
   SearchBox,
   Segmented,
@@ -326,6 +327,11 @@ function TokenDetail({ token: t, live }: { token: ScreenToken; live: boolean }) 
         <TokenName symbol={t.symbol} image={t.image} sub={sub} size={40} />
         <VerdictTag verdict={verdict} />
       </div>
+      <p className="lt-address">
+        <span>Token address</span>
+        <code title={t.mint}>{mint}</code>
+        <CopyButton value={t.mint} label={`${t.symbol} token address`} />
+      </p>
       <div className="lt-detail-pnl">
         <Num className="xl">{price(t.price)}</Num>
         <span>

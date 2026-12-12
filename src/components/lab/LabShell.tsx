@@ -1,40 +1,34 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
-import { Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { GaugeIcon } from "@phosphor-icons/react/dist/csr/Gauge";
-import { StrategyIcon } from "@phosphor-icons/react/dist/csr/Strategy";
-import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
-import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
-import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
-import { SwapIcon } from "@phosphor-icons/react/dist/csr/Swap";
-import { CompassIcon } from "@phosphor-icons/react/dist/csr/Compass";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { FlaskIcon } from "@phosphor-icons/react/dist/csr/Flask";
 import { BroadcastIcon } from "@phosphor-icons/react/dist/csr/Broadcast";
 import { WifiSlashIcon } from "@phosphor-icons/react/dist/csr/WifiSlash";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
-import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 import { labConfig, statusLine, useLabData } from "@/lib/lab/source";
 import { LabDataContext, ShellContext, type FollowIntent } from "./context";
 import { INTRO_KEY } from "@/lib/lab/intro";
 import { AlertsPanel } from "./Alerts";
 import { GuidePanel } from "./Guide";
 import { Intro, type IntroChoice } from "./Intro";
-import { EmptyState, useHydrated, useStored, writeStore } from "./ui";
+import { EmptyState, useHydrated, useStored, writeStore, type Icon } from "./ui";
+import { TriangleMark } from "./TriangleLoader";
 import { WalletButton, WalletPanel } from "./Wallet";
 import { WalletProvider } from "./wallet-context";
+import { ArrowLeftRightMotion, ArrowUpRightMotion, BadgeVerifiedMotion, CoinsMotion, CompassMotion, GaugeMotion, ShieldCheckMotion, TargetMotion } from "./motion-icons";
 import "./lab.css";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: GaugeIcon },
-  { href: "/books", label: "Strategies", icon: StrategyIcon },
-  { href: "/positions", label: "Positions", icon: CoinsIcon },
-  { href: "/screener", label: "Screener", icon: ShieldCheckIcon },
-  { href: "/proofs", label: "Proofs", icon: SealCheckIcon },
-  { href: "/trade", label: "Trade", icon: SwapIcon },
+  { href: "/", label: "Overview", icon: GaugeMotion },
+  { href: "/books", label: "Strategies", icon: TargetMotion },
+  { href: "/positions", label: "Positions", icon: CoinsMotion },
+  { href: "/screener", label: "Screener", icon: ShieldCheckMotion },
+  { href: "/proofs", label: "Proofs", icon: BadgeVerifiedMotion },
+  { href: "/trade", label: "Trade", icon: ArrowLeftRightMotion },
 ];
 const isActive = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -45,6 +39,16 @@ const utcClock = (at: string) =>
     timeZone: "UTC",
     hour12: false,
   }).format(new Date(at));
+
+/** A dock icon that traces the triangle while its page is on the way. */
+function DockIcon({ icon: NavIcon, active }: { icon: Icon; active: boolean }) {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <TriangleMark size={20} line={1.6} className="lt-dock-tri" />
+  ) : (
+    <NavIcon size={20} weight={active ? "fill" : "regular"} aria-hidden />
+  );
+}
 
 export function LabShell({ children }: { children: ReactNode }) {
   const data = useLabData();
@@ -61,9 +65,18 @@ export function LabShell({ children }: { children: ReactNode }) {
   const errorKey = data.asOf ?? "none";
   const errorShown = data.status === "error" && errorClosedFor !== errorKey;
   const noticeShown = data.status !== "error" && data.status !== "loading" && bannerClosed === null;
-  // The banner already says where the data comes from; the tag in the top
-  // bar takes over only once it is closed (and while loading, which has none).
-  const bannerShown = errorShown || noticeShown;
+
+  // Once the page scrolls, the top bar shrinks to the logo, the guide icon
+  // and the wallet button. A data attribute, so scrolling re-renders nothing.
+  const top = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = top.current;
+    if (!el) return;
+    const update = () => el.toggleAttribute("data-compact", window.scrollY > 16);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
 
   // The welcome tour opens once per device, before anything else. Until
   // hydration it is server-rendered and shown by INTRO_SCRIPT alone.
@@ -117,25 +130,13 @@ export function LabShell({ children }: { children: ReactNode }) {
             </a>
 
             <div className="lt-body">
-              <header className="lt-top">
+              {/* DeFi Triangle's frost gradient behind the bar and the page title. Its height follows the title (see Page). */}
+              <div className="lt-band" aria-hidden />
+              <header className="lt-top" ref={top}>
                 <Link className="lt-brand lt-top-brand" href="/" aria-label="Long-Tail Lab overview">
                   <Image src="/brand/tokenedge.svg" width={24} height={24} alt="" />
                   <span>Long-Tail Lab</span>
                 </Link>
-                {!bannerShown && (
-                  <span className={`lt-status ${status.tone}`} title={status.detail}>
-                    {data.status === "loading" ? (
-                      <CircleNotchIcon size={15} className="lt-spin" aria-hidden />
-                    ) : data.status === "error" ? (
-                      <WifiSlashIcon size={15} aria-hidden />
-                    ) : data.status === "live" ? (
-                      <i className="lt-live-dot" aria-hidden />
-                    ) : (
-                      <FlaskIcon size={15} aria-hidden />
-                    )}
-                    <span>{status.label}</span>
-                  </span>
-                )}
                 <span className="lt-top-space" />
                 <button
                   type="button"
@@ -144,7 +145,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                   title="Guide"
                   onClick={() => actions.openGuide()}
                 >
-                  <CompassIcon size={18} aria-hidden />
+                  <CompassMotion size={18} />
                   <span>Guide</span>
                 </button>
                 <WalletButton onOpen={() => actions.openWallet()} />
@@ -226,7 +227,7 @@ export function LabShell({ children }: { children: ReactNode }) {
               </main>
               <footer className="lt-foot">
                 <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
-                  Data by CoinGecko API <ArrowUpRightIcon size={13} aria-hidden />
+                  Data by CoinGecko API <ArrowUpRightMotion size={13} />
                 </a>
                 <span>Swaps quoted by Jupiter</span>
                 <span>Paper results are simulated, not a performance claim</span>
@@ -248,7 +249,7 @@ export function LabShell({ children }: { children: ReactNode }) {
                     aria-current={active ? "page" : undefined}
                   >
                     <span className="lt-dock-tile">
-                      <NavIcon size={20} weight={active ? "fill" : "regular"} aria-hidden />
+                      <DockIcon icon={NavIcon} active={active} />
                       {/* The current page shows its name; the link is named by aria-label. */}
                       {active && (
                         <span className="lt-dock-name" aria-hidden>
@@ -260,6 +261,22 @@ export function LabShell({ children }: { children: ReactNode }) {
                   </Link>
                 );
               })}
+              {/* Where the data comes from: a dot, named on hover; it opens the guide. */}
+              <button
+                type="button"
+                className={`lt-dock-item lt-dock-status ${data.status}`}
+                aria-label={`${status.label}${status.detail ? `, ${status.detail}` : ""}. Open the guide`}
+                onClick={() => actions.openGuide()}
+              >
+                <span className="lt-dock-tile">
+                  {data.status === "loading" ? (
+                    <CircleNotchIcon size={14} className="lt-spin" aria-hidden />
+                  ) : (
+                    <i className="lt-status-dot" aria-hidden />
+                  )}
+                </span>
+                <span className="lt-dock-label">{status.label}</span>
+              </button>
             </nav>
           </div>
           <GuidePanel

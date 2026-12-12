@@ -8,28 +8,86 @@ import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
 import { CoinsIcon } from "@phosphor-icons/react/dist/csr/Coins";
 import { SealCheckIcon } from "@phosphor-icons/react/dist/csr/SealCheck";
 import { CompassIcon } from "@phosphor-icons/react/dist/csr/Compass";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 import { PowerIcon } from "@phosphor-icons/react/dist/csr/Power";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
+import { MinusCircleIcon } from "@phosphor-icons/react/dist/csr/MinusCircle";
 import { usd } from "@/lib/lab/mock-data";
 import { costBridge, impactCost } from "@/lib/lab/plan";
 import { proofDay, proofSummary, shortHash } from "@/lib/lab/proofs";
-import { Meter, Slots, Sparkline, Waterfall } from "./charts";
+import { CurveArea, FluidSparkline, Meter, Slots, Waterfall } from "./charts";
 import { useLab, useShell } from "./context";
 import { GUIDE } from "./Guide";
 import { PositionRow } from "./Positions";
 import { ProofStreak, useProofs } from "./Proofs";
 import { CheckDots } from "./Screener";
 import { WatchCard } from "./Watch";
-import { Change, EmptyState, Num, Page, Panel, Tag, TokenMark, useHydrated, useStored } from "./ui";
+import { Change, CopyButton, EmptyState, Num, Page, Panel, Tag, TokenMark, useHydrated, useStored } from "./ui";
+import { ArrowRightMotion, ArrowUpRightMotion } from "./motion-icons";
 
 const utcRange = (start: string, end: string) => {
   const f = (at: string) =>
     new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" }).format(new Date(at));
-  return `${f(start)} – ${f(end)}`;
+  return `${f(start)} to ${f(end)}`;
 };
+
+/** "07 Dec, 08:30", in UTC. */
+const utcStamp = (at: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "UTC",
+  }).format(new Date(at));
+
+/** Whether one market rule holds: met, not met, or no reading. */
+function RuleMark({ ok }: { ok: boolean | null }) {
+  if (ok === null) return <MinusCircleIcon className="lt-rule-mark none" size={18} weight="fill" aria-label="No reading" />;
+  return ok ? (
+    <CheckCircleIcon className="lt-rule-mark met" size={18} weight="fill" aria-label="Met" />
+  ) : (
+    <XCircleIcon className="lt-rule-mark unmet" size={18} weight="fill" aria-label="Not met" />
+  );
+}
+
+/**
+ * SOL against its 3-day average: the average is the centre tick, the dot is
+ * the price, and the bar between them is the gap. The scale widens to keep
+ * the dot inside.
+ */
+function SolGauge({ gap }: { gap: number }) {
+  const span = Math.max(5, Math.ceil(Math.abs(gap) * 1.25));
+  const at = 50 + (gap / span) * 50;
+  return (
+    <span className={`lt-sol-gauge ${gap >= 0 ? "up" : "down"}`} aria-hidden>
+      <i className="fill" style={{ left: `${Math.min(50, at)}%`, width: `${Math.abs(at - 50)}%` }} />
+      <i className="avg" />
+      <i className="dot" style={{ left: `${at}%` }} />
+    </span>
+  );
+}
+
+/**
+ * Eligible tokens up over 24 hours, one segment each, with a mark at half.
+ * Too many to draw one by one becomes a plain meter.
+ */
+function BreadthBar({ up, count, pct }: { up: number | null; count: number | null; pct: number }) {
+  if (up === null || count === null || count < 1 || count > 30) {
+    return <Meter value={pct} max={100} tone={pct > 50 ? "positive" : "warning"} label="Share of eligible tokens up in 24 hours" />;
+  }
+  return (
+    <span className="lt-breadth" aria-hidden>
+      {Array.from({ length: count }, (_, i) => (
+        <i key={i} className={i < up ? "up" : ""} />
+      ))}
+      <b className="half" />
+    </span>
+  );
+}
 
 export function Overview() {
   const lab = useLab();
@@ -50,6 +108,8 @@ export function Overview() {
     .sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt));
   const on = r.state === "RISK_ON";
   const solGap = r.solPrice !== null && r.sol3dAvg ? (r.solPrice / r.sol3dAvg - 1) * 100 : null;
+  const solOk = r.solPrice !== null && r.sol3dAvg !== null ? r.solPrice > r.sol3dAvg : null;
+  const breadthOk = r.breadthPct !== null ? r.breadthPct > 50 : null;
 
   return (
     <Page
@@ -106,7 +166,7 @@ export function Overview() {
               <dl className="lt-mini">
                 <div>
                   <dt>Win rate</dt>
-                  <dd className="lt-num">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "—"}</dd>
+                  <dd className="lt-num">{s.closed.length ? `${s.winRate.toFixed(0)}%` : "n/a"}</dd>
                 </div>
                 <div>
                   <dt>Closed</dt>
@@ -125,6 +185,13 @@ export function Overview() {
                 { label: "Fees", value: bridge.costs[0] },
                 { label: "Price impact", value: bridge.costs[1] },
               ]}
+            />
+          </div>
+          <div className="lt-hero-curve">
+            <CurveArea
+              points={equityPoints()}
+              height={84}
+              label={`Equity across all strategies, ${s.net >= 0 ? "up" : "down"} ${usd(Math.abs(s.net))} after costs`}
             />
           </div>
         </Panel>
@@ -146,16 +213,43 @@ export function Overview() {
               <span>{on ? "Strategies can buy" : r.state ? "Strategies are waiting" : "Treated as risk off"}</span>
             </div>
           </div>
-          <div className="lt-market-row">
-            <span>SOL vs 3-day average</span>
-            <Num>{r.solPrice === null ? "—" : usd(r.solPrice)}</Num>
-            {solGap !== null && <Change value={solGap} percent />}
-          </div>
-          <div className="lt-market-row">
-            <span>Eligible tokens up today</span>
-            <Num>{r.breadthPct === null ? "—" : `${Math.round(r.breadthPct)}%`}</Num>
-          </div>
-          {r.breadthPct !== null && <Meter value={r.breadthPct} max={100} tone={on ? "positive" : "warning"} label="Share of eligible tokens up in 24 hours" />}
+          <ul className="lt-market-rules" aria-label="What decides it">
+            <li>
+              <RuleMark ok={solOk} />
+              <div>
+                <span className="lt-rule-head">
+                  <span>SOL above its 3-day average</span>
+                  {solGap !== null && <Change value={solGap} percent />}
+                </span>
+                {solGap !== null && <SolGauge gap={solGap} />}
+                <small>
+                  {r.solPrice === null ? "No price yet" : `${usd(r.solPrice)} now`}
+                  {r.sol3dAvg !== null && ` · average ${usd(r.sol3dAvg)}`}
+                </small>
+              </div>
+            </li>
+            <li>
+              <RuleMark ok={breadthOk} />
+              <div>
+                <span className="lt-rule-head">
+                  <span>More than half of eligible tokens up</span>
+                  {r.breadthUp !== null && r.breadthCount !== null && (
+                    <Num>
+                      {r.breadthUp} of {r.breadthCount}
+                    </Num>
+                  )}
+                </span>
+                {r.breadthPct !== null && <BreadthBar up={r.breadthUp} count={r.breadthCount} pct={r.breadthPct} />}
+                <small>{r.breadthPct === null ? "No reading yet" : `${Math.round(r.breadthPct)}% up over 24 hours`}</small>
+              </div>
+            </li>
+          </ul>
+          {r.state === "RISK_OFF" && solOk && breadthOk && (
+            <p className="lt-market-note">
+              It also needs enough eligible tokens to judge, and {r.breadthCount === 1 ? "there is 1" : `there are ${r.breadthCount ?? 0}`}.
+            </p>
+          )}
+          {r.at && <p className="lt-market-at">Last reading {utcStamp(r.at)} UTC · every 15 minutes</p>}
           {r.killSwitch && (
             <p className="lt-callout negative">
               <PowerIcon size={17} aria-hidden />
@@ -170,7 +264,7 @@ export function Overview() {
           icon={StrategyIcon}
           action={
             <Link className="lt-text-link" href="/books">
-              Compare <ArrowRightIcon size={14} aria-hidden />
+              Compare <ArrowRightMotion size={14} />
             </Link>
           }
         >
@@ -184,7 +278,7 @@ export function Overview() {
                       <strong>{b.name}</strong>
                       <small>{b.kind}</small>
                     </span>
-                    <Sparkline points={equityPoints(b.id)} label={`${b.name} equity`} />
+                    <FluidSparkline points={equityPoints(b.id)} label={`${b.name} equity`} />
                     <span className="lt-race-net">
                       <Change value={(bs.net / bs.pot) * 100} percent />
                       <small>
@@ -207,7 +301,7 @@ export function Overview() {
           icon={ShieldCheckIcon}
           action={
             <Link className="lt-text-link" href="/screener">
-              Screener <ArrowRightIcon size={14} aria-hidden />
+              Screener <ArrowRightMotion size={14} />
             </Link>
           }
         >
@@ -239,7 +333,7 @@ export function Overview() {
           icon={CoinsIcon}
           action={
             <Link className="lt-text-link" href="/positions">
-              All positions <ArrowRightIcon size={14} aria-hidden />
+              All positions <ArrowRightMotion size={14} />
             </Link>
           }
         >
@@ -263,7 +357,7 @@ export function Overview() {
           icon={SealCheckIcon}
           action={
             <Link className="lt-text-link" href="/proofs">
-              Verify <ArrowRightIcon size={14} aria-hidden />
+              Verify <ArrowRightMotion size={14} />
             </Link>
           }
         >
@@ -284,10 +378,11 @@ export function Overview() {
               {source.proofs[0] && (
                 <p className="lt-proof-latest">
                   <span>{proofDay(source.proofs[0].day)}</span>
-                  <code>{shortHash(source.proofs[0].sha256, 14)}</code>
+                  <code title={source.proofs[0].sha256}>{shortHash(source.proofs[0].sha256, 14)}</code>
+                  <CopyButton value={source.proofs[0].sha256} label="day's hash" />
                   {source.proofs[0].explorer_url && (
                     <a href={source.proofs[0].explorer_url} target="_blank" rel="noreferrer" aria-label="View on Solscan">
-                      <ArrowUpRightIcon size={14} aria-hidden />
+                      <ArrowUpRightMotion size={14} />
                     </a>
                   )}
                 </p>
