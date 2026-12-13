@@ -5,6 +5,9 @@ import type { append } from '../journal/journal.js';
 import { d } from '../lib/money.js';
 import type { EntryMode } from './limits.js';
 
+// The UTC date windows below start at midnight.
+export const brakeResetTime = '00:00 UTC';
+
 export interface PositionScope {
   bookId: string;
   mode: EntryMode;

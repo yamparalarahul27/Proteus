@@ -128,15 +128,15 @@ it('TG-009 publishes committed paper and auto fills, brakes, kill toggles and pr
   });
   telegramFetch.mockImplementation(async (_, request) => {
     const { text } = JSON.parse(String(request?.body)) as { text: string };
-    const mode = text.endsWith('[auto]') ? 'auto' : 'paper';
-    const kind = text.includes(' BUY ') ? 'ENTRY_FILLED' : text.includes(' SELL ') ? 'EXIT_FILLED'
-      : text.includes('loss brake') ? 'LOSS_BRAKE_TRIPPED' : text.startsWith('🛑') ? 'KILL_SWITCH' : 'PROOF_POSTED';
-    const limit = text.match(/limit \$(\d+)\.00$/)?.[1];
+    const mode = text.endsWith(' · auto') ? 'auto' : 'paper';
+    const kind = text.includes(' · bought ') ? 'ENTRY_FILLED' : text.includes(' · sold ') ? 'EXIT_FILLED'
+      : text.startsWith('⛔') ? 'LOSS_BRAKE_TRIPPED' : text.includes('Kill switch ') ? 'KILL_SWITCH' : 'PROOF_POSTED';
+    const limit = text.match(/limit \$(\d+)\.00\./)?.[1];
     const { rowCount } = await db.query(`SELECT seq FROM journal WHERE kind = $1 AND private_wallet IS NULL
       AND CASE WHEN $1 IN ('ENTRY_FILLED', 'EXIT_FILLED') THEN payload->>'mode' = $2 AND book_id = $3
                WHEN $1 = 'KILL_SWITCH' THEN payload->>'on' = $4
                WHEN $1 = 'LOSS_BRAKE_TRIPPED' THEN payload->>'limit_usd' = $5 ELSE true END`,
-    [kind, mode, book, String(text.endsWith('ON')), limit]);
+    [kind, mode, book, String(text.startsWith('🛑')), limit]);
     observed.push({ text, committed: Boolean(rowCount) });
     if (observed.length === 1) return firstReply;
     return Response.json({ ok: true });
@@ -173,16 +173,33 @@ it('TG-009 publishes committed paper and auto fills, brakes, kill toggles and pr
   expect(observed.every(({ committed }) => committed)).toBe(true);
   const texts = observed.map(({ text }) => text);
   expect(texts).toEqual(expect.arrayContaining([
-    expect.stringMatching(/Trending Control<\/b> BUY BONK .*\[paper\]$/),
-    expect.stringMatching(/Trending Control<\/b> BUY BONK .*\[auto\]$/),
-    expect.stringMatching(/Trending Control<\/b> SELL BONK · TIME .*\[paper\]$/),
-    expect.stringMatching(/Trending Control<\/b> SELL BONK · KILL .*\[auto\]$/),
-    '🛑 Kill switch ON', '🛑 Kill switch OFF',
-    '⛔ <b>Trending Control</b> daily loss brake: $-200.00 today, limit $150.00',
-    '⛔ <b>Trending Control</b> daily loss brake: $-200.00 today, limit $6.00',
-    expect.stringMatching(/^🧾 Proof for 2026-12-10: [a-f0-9]{12} · https:\/\/solscan.io\/tx\//u),
+    expect.stringMatching(/Trending Control<\/b> · bought BONK · .* · paper$/),
+    expect.stringMatching(/Trending Control<\/b> · bought BONK · .* · auto$/),
+    expect.stringMatching(/Trending Control<\/b> · sold BONK · time limit · .* · held 0m · paper$/),
+    expect.stringMatching(/Trending Control<\/b> · sold BONK · kill switch · .* · held 0m · auto$/),
+    '🛑 Kill switch ON — no new entries', '✅ Kill switch OFF',
+    '⛔ <b>Trending Control</b> paused: −$200.00 today, limit $150.00. No new entries until 00:00 UTC.',
+    '⛔ <b>Trending Control</b> paused: −$200.00 today, limit $6.00. No new entries until 00:00 UTC.',
+    expect.stringMatching(/^🧾 Daily proof · 2026-12-10 \(UTC\) · hash [a-f0-9]{12} · <a href="https:\/\/solscan.io\/tx\/[^"<>]+">View on Solscan<\/a>$/u),
   ]));
   expect(texts.join('\n')).not.toContain(burner.wallet);
+});
+
+it('TG-010 sends kill-switch messages only for committed changes, including concurrent requests', async () => {
+  const notices = () => telegramFetch.mock.calls.map(([, request]) => {
+    const { text } = JSON.parse(String(request?.body)) as { text: string };
+    return text.match(/Kill switch (ON|OFF)/)?.[1];
+  });
+  expect((await admin('kill-switch', { on: false })).statusCode).toBe(200);
+  const responses = await Promise.all([admin('kill-switch', { on: true }), admin('kill-switch', { on: true })]);
+  expect(responses.map(({ statusCode }) => statusCode)).toEqual([200, 200]);
+  expect((await admin('kill-switch', { on: true })).statusCode).toBe(200);
+  await vi.waitFor(() => expect(notices().at(-1)).toBe('ON'));
+  expect((await admin('kill-switch', { on: false })).statusCode).toBe(200);
+  await vi.waitFor(() => expect(notices().at(-1)).toBe('OFF'));
+  expect(notices()).toEqual(['ON', 'OFF']);
+  const { rows } = await db.query("SELECT payload->'on' AS on FROM journal WHERE kind = 'KILL_SWITCH' ORDER BY seq");
+  expect(rows.map((row) => row.on)).toEqual([false, true, true, true, false]);
 });
 
 it.each([

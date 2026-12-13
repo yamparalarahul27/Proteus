@@ -198,7 +198,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 
 ## §16 Telegram — B16
 <a id="s16"></a>
-- TG-001 (U): each template renders exactly as in [03 §4.4](03-Contracts.md#s4_4)
+- TG-001 (U): each template renders exactly as in [03 §4.4](03-Contracts.md#s4_4), including plain-decimal prices, signed gains and losses, elapsed holding time, and escaped text and link attributes
 - TG-002 (U): the limiter allows 20/min, queues the rest, caps the queue at 200 and drops the oldest
 - TG-003 (U): a send failure never throws to the caller
 - TG-004 (U): disabled (no token) means a no-op notifier
@@ -207,6 +207,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - TG-007 (U): HTTP 429 waits for `parameters.retry_after` before retrying or sending any later message
 - TG-008 (U): shutdown immediately aborts an in-flight send and discards queued messages even if the transport never settles
 - TG-009 (I): paper and auto fills (including reconciliation), brakes, kill toggles and proofs reach the fake Telegram transport after commit, and a stuck send leaves trading free to finish
+- TG-010 (I): each committed kill-switch change sends one notice, including concurrent requests for the same value. Unchanged requests still journal and send no notice.
 
 ## §17 Frontend integration — B19 (Rahul's Next.js app; `node --test`, as the repo already uses)
 <a id="s17"></a>

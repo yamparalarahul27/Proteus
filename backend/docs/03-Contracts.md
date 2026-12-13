@@ -274,18 +274,23 @@ Constants: `USDC_MINT = EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (6 decimal
 
 `POST https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/sendMessage` with `{ chat_id: TELEGRAM_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true }`.
 
-- The channel is public. It carries paper and auto fills and daily loss brakes, admin kill-switch changes, and posted proofs. Alert signals, fills, exits and brakes stay private. Messages omit wallet addresses in every mode.
+- The channel is public. It carries paper and auto fills and daily loss brakes, admin kill-switch changes, and posted proofs. A repeated admin request for the current switch value produces no Telegram notice. Alert signals, fills, exits and brakes stay private. Messages omit wallet addresses in every mode.
 - Producers enqueue after the database commits. A background worker attempts at most 20 sends in any rolling minute. On HTTP 429 it waits for Telegram's `parameters.retry_after` before the next attempt. If the queue reaches 200 waiting messages, drop the oldest to make room and log the drop count. [Telegram Bot API response parameters](https://core.telegram.org/bots/api#responseparameters)
 - The notifier runs when both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set. It logs sanitized failures, including removal of the bot URL and token, and never writes to the database or waits for Telegram on the trading path. Shutdown aborts delivery and discards unsent messages.
 
 Message templates (exact):
 
 ```text
-🟢 <b>{book}</b> BUY {symbol} · ${cost} at {price} · stop {stop} · impact {impact}%  [{mode}]
-🔴 <b>{book}</b> SELL {symbol} · {reason} · PnL ${pnl} ({pnl_pct}%)  [{mode}]
-⛔ <b>{book}</b> daily loss brake: ${realized} today, limit ${limit}
-🛑 Kill switch {ON|OFF}
-🧾 Proof for {day}: {sha256_short} · https://solscan.io/tx/{sig}
+🟢 <b>{book}</b> · bought {symbol} · ${cost} at {price} · stop {stop} ({stop_pct}) · cost {adverse_impact}% · {mode}
+{pnl_icon} <b>{book}</b> · sold {symbol} · {reason_label} · {signed_usd} ({signed_pct}) · held {duration} · {mode}
+⛔ <b>{book}</b> paused: {signed_realized} today, limit ${limit}. No new entries until {reset}.
+🛑 Kill switch ON — no new entries
+✅ Kill switch OFF
+🧾 Daily proof · {day} (UTC) · hash {sha256_short} · <a href="https://solscan.io/tx/{sig}">View on Solscan</a>
 ```
 
-`{book}` is the display name. `{sha256_short}` is the first 12 hex characters of the digest. `{day}` is the date of the proof in UTC.
+`{book}` is the display name. Prices round to four significant digits and render as plain decimals. A zero-width space breaks unusually long runs of digits. The stop percentage is the change from entry to stop, rounded to a whole percent. Adverse impact is `max(0, −impactPct)` with two decimal places.
+
+Sell messages use 📈 for nonnegative PnL and 📉 for losses. USD PnL uses a leading sign, comma grouping and two decimal places. PnL percentage uses a leading sign and one decimal place. Holding time uses elapsed whole minutes, hours, or days and hours. Exit labels are `stop-loss` (STOP), `trailing stop` (TRAIL), `time limit` (TIME), `kill switch` (KILL), and `closed by hand` (MANUAL).
+
+The daily loss brake resets at `00:00 UTC`, the start of the next UTC calendar day. `{sha256_short}` is the first 12 hex characters of the proof digest. `{day}` is the proof's UTC date.

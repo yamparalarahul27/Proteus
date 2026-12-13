@@ -7,7 +7,8 @@ const start = new Date('2026-12-10T16:45:17Z');
 const fakeToken = '12345:fake-telegram-test-value';
 const trade = { book: 'Calm & <Rise>', symbol: `A"B'C`, mode: 'paper' } as const;
 const buy = { type: 'buy', ...trade, cost: '25.00', price: '0.0012', stop: '0.00108', impact: '-0.12' } as const;
-const sell = { type: 'sell', ...trade, reason: 'STOP', pnl: '-2.50', pnlPct: '-10.00' } as const;
+const sell = { type: 'sell', ...trade, reason: 'STOP', pnl: '-2.50', pnlPct: '-10.00',
+  openedAt: new Date('2026-12-10T16:00:00Z'), closedAt: start } as const;
 const brake = { type: 'brake', book: trade.book, mode: 'auto', realized: '-6.00', limit: '5.00' } as const;
 const kill = { type: 'kill-switch', on: true } as const;
 const ok = () => Response.json({ ok: true, result: { message_id: 1 } });
@@ -28,18 +29,38 @@ function fixture({ TELEGRAM_BOT_TOKEN = fakeToken, TELEGRAM_CHAT_ID = '@test-cha
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-it('TG-001 renders the exact public templates and escapes every substituted value', () => {
-  expect(buyMessage(buy)).toBe('🟢 <b>Calm &amp; &lt;Rise&gt;</b> BUY A&quot;B&#39;C · $25.00 at 0.0012 · stop 0.00108 · impact -0.12%  [paper]');
-  expect(sellMessage(sell)).toBe('🔴 <b>Calm &amp; &lt;Rise&gt;</b> SELL A&quot;B&#39;C · STOP · PnL $-2.50 (-10.00%)  [paper]');
-  expect(brakeMessage(brake)).toBe('⛔ <b>Calm &amp; &lt;Rise&gt;</b> daily loss brake: $-6.00 today, limit $5.00');
-  expect(killSwitchMessage(kill)).toBe('🛑 Kill switch ON');
-  expect(killSwitchMessage({ on: false })).toBe('🛑 Kill switch OFF');
-  expect(proofMessage({ day: '2026-12-09', sha256: '0123456789abcdef'.repeat(4), sig: 'Sol&Sig' }))
-    .toBe('🧾 Proof for 2026-12-09: 0123456789ab · https://solscan.io/tx/Sol&amp;Sig');
-  expect(sellMessage({ ...sell, pnl: '<pnl>', pnlPct: '<pct>', reason: '<reason>' }))
-    .toContain('· &lt;reason&gt; · PnL $&lt;pnl&gt; (&lt;pct&gt;%)');
-  expect(buyMessage({ ...buy, cost: '<cost>', price: '<price>', stop: '<stop>', impact: '<impact>' }))
-    .toContain('$&lt;cost&gt; at &lt;price&gt; · stop &lt;stop&gt; · impact &lt;impact&gt;%');
+it('TG-001 renders the exact public templates and escapes dynamic text and link attributes', () => {
+  expect(buyMessage(buy)).toBe('🟢 <b>Calm &amp; &lt;Rise&gt;</b> · bought A&quot;B&#39;C · $25.00 at 0.0012 · stop 0.00108 (−10%) · cost 0.12% · paper');
+  expect(sellMessage(sell)).toBe('📉 <b>Calm &amp; &lt;Rise&gt;</b> · sold A&quot;B&#39;C · stop-loss · −$2.50 (−10.0%) · held 45m · paper');
+  expect(brakeMessage(brake)).toBe('⛔ <b>Calm &amp; &lt;Rise&gt;</b> paused: −$6.00 today, limit $5.00. No new entries until 00:00 UTC.');
+  expect(killSwitchMessage(kill)).toBe('🛑 Kill switch ON — no new entries');
+  expect(killSwitchMessage({ on: false })).toBe('✅ Kill switch OFF');
+  expect(proofMessage({ day: '2026-12-09', sha256: '0123456789abcdef'.repeat(4), sig: 'Sol&"Sig' }))
+    .toBe('🧾 Daily proof · 2026-12-09 (UTC) · hash 0123456789ab · <a href="https://solscan.io/tx/Sol&amp;&quot;Sig">View on Solscan</a>');
+});
+
+it('TG-001 rounds raw prices to four significant digits and displays only adverse impact', () => {
+  expect(buyMessage({ ...buy, price: '0.01140999', stop: '0.01027051', impact: '-0.125' }))
+    .toContain('at 0.01141 · stop 0.01027 (−10%) · cost 0.13%');
+  expect(buyMessage({ ...buy, price: '1.90745e-6', stop: '1.8004e-6', impact: '0.14' }))
+    .toContain('at 0.000001907 · stop 0.0000018 (−6%) · cost 0.00%');
+  expect(buyMessage({ ...buy, price: '1.000049999', stop: '0.895', impact: '0' }))
+    .toContain('at 1 · stop 0.895 (−11%) · cost 0.00%');
+  const message = buyMessage({ ...buy, price: '1.23456e-14', stop: '1e-14' });
+  expect(message.replaceAll('\u200b', '')).toContain('at 0.00000000000001235 · stop 0.00000000000001');
+  expect(message).not.toMatch(/\d{10}/);
+});
+
+it.each([
+  { reason: 'TRAIL', pnl: '3566.625', pnlPct: '12.349', hours: 22, expected: 'trailing stop · +$3,566.63 (+12.3%) · held 22h' },
+  { reason: 'TIME', pnl: '-66.665', pnlPct: '-2.95', hours: 76, expected: 'time limit · −$66.67 (−3.0%) · held 3d 4h' },
+  { reason: 'KILL', pnl: '0', pnlPct: '0', hours: 24, expected: 'kill switch · +$0.00 (+0.0%) · held 1d' },
+  { reason: 'MANUAL', pnl: '1', pnlPct: '2', hours: 0, expected: 'closed by hand · +$1.00 (+2.0%) · held 0m' },
+] as const)('TG-001 formats a $reason sell with signed money and elapsed time', ({ reason, pnl, pnlPct, hours, expected }) => {
+  const closedAt = new Date(sell.openedAt.getTime() + hours * 3_600_000);
+  const icon = reason === 'TIME' ? '📉' : '📈';
+  expect(sellMessage({ ...sell, reason, pnl, pnlPct, closedAt }))
+    .toBe(`${icon} <b>Calm &amp; &lt;Rise&gt;</b> · sold A&quot;B&#39;C · ${expected} · paper`);
 });
 
 it('TG-002 enqueues immediately, keeps the newest 200 and sends at most 20 in a rolling minute', async () => {
@@ -61,7 +82,7 @@ it('TG-002 enqueues immediately, keeps the newest 200 and sends at most 20 in a 
   expect(fetch).toHaveBeenCalledTimes(20);
   await advance(1);
   expect(fetch).toHaveBeenCalledTimes(40);
-  expect(body(39).text).toContain('BUY TOKEN-42 ');
+  expect(body(39).text).toContain('bought TOKEN-42 ');
   stop();
 });
 
@@ -74,7 +95,7 @@ it('TG-003 logs a send failure and continues with the next message', async () =>
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(log).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(log.mock.calls)).toContain('Telegram');
-  expect(body(1).text).toBe('🛑 Kill switch ON');
+  expect(body(1).text).toBe('🛑 Kill switch ON — no new entries');
   stop();
 });
 

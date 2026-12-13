@@ -13,6 +13,8 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. PR 27 is merged, and B19 (`feat/lab-live-data`) is in review with Rahul. B18 final handoff follows in the run order.
 
+**B16 Telegram polish (2026-12-13)** — Done. The public buy, sell, brake, proof and kill-switch notices use the revised copy. Only committed kill-switch changes enqueue notices. Next in the run order is B18 final handoff after the completed B17 deployment work.
+
 **B20 scorecard handoff** — Code complete, awaiting review. Branch `feat/stop-scorecard-api` adds `GET /api/books/:id/stop-scorecard` (STOPCARD-003), the pure `paper-fixed-stop-v1` grader (STOPCARD-002) and the public filter on `GET /api/positions/:id` events (STOPCARD-004). The response matches the shared contract unchanged. The dashboard panel (STOPCARD-005, on `main`) calls the route in live mode and shows its error state until a backend with the route is deployed.
 - [x] STOPCARD-002–004 pass in CI (unit 271, integration 150, zero skips).
 - [ ] Repo owner reviews `feat/stop-scorecard-api` and opens its PR.
@@ -57,13 +59,14 @@ The living status of the backend. Every agent reads this first and updates it la
 | B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
 | B14 Auth + alert mode | done | 2026-12-12 | SIG-001, AUTH-002, ALERT-008 (7 unit), AUTH-001/003/004 and ALERT-001–009 (25 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. 2026-12-12 follow-up: prepared quotes state their output units (ALERT-008) and a prepared signal can be skipped (ALERT-009). No migration. |
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
-| B16 Telegram | done | 2026-12-10 | TG-001–008 (8 unit), TG-009 (1 integration) | Public-only, post-commit delivery and green gates |
+| B16 Telegram | done | 2026-12-13 | TG-001–008 (13 unit), TG-009–010 (2 integration) | Public copy polished, post-commit switch notices only for changes, and green gates |
 | B18 Final handoff | not started | | | |
 | B21 Move alert exits | in progress | 2026-12-12 | EXITS-B2, EXITS-B5 (10 unit) | Route, settings, contract and docs done. EXITS-B1–B5 integration (5) written, to run in CI. |
 | B20 Fixed-stop scorecard | in progress | 2026-12-12 | STOPCARD-001–005 | Contract, samples, inventory and dashboard panel on `main`. Reader, grader and public detail filter (STOPCARD-002–004: 21 unit, 8 integration) on `feat/stop-scorecard-api`, awaiting review. The deployed inventory is still open. |
 
 ## Completed goals
 
+- 2026-12-13 — B16 follow-up polished public Telegram messages and suppressed duplicate kill-switch notices.
 - 2026-12-10 — B17 added the production Docker image, Compose stack, Caddy TLS and admin isolation, and the VM cutover and backups runbook.
 - 2026-12-10 — B16 added asynchronous public Telegram messages for paper and auto buys, sells and brakes, admin kill toggles, and proofs.
 - 2026-12-10 — B15 added burner execution, public journal and proof coverage, and an admin switch that pauses new entries across all modes.
@@ -113,6 +116,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Decisions not covered by the docs
 
+- B16 serializes the admin kill-switch read and write with the existing settings row lock. Repeated requests retain their journal row and apply the existing auto-position handling when ON.
 - B21 moves are percent points from `entry_price`, the unit the dashboard drags in. "At least 1 point under the price now" compares the stop's move with the price's move from entry. `trail_trigger_pct: null` keeps the stored trail start, so a stop-only move never touches it. An armed or absent trail accepts only `null`.
 - B21 answers another wallet's position, or a paper or auto one, with 403, as signal actions do, and a closing or closed one with the new 409 `POSITION_NOT_OPEN`. A price older than `stale_after_sec` gives 503 `UPSTREAM_UNAVAILABLE`: the backend fails closed rather than check a stop against an old price.
 - B21 takes the same row lock as the position check (`SELECT … FOR UPDATE`), so a move and a tick never interleave. The route lives with the wallet actions, which hold the pool. After the commit it publishes `position.updated` to the wallet channel, best effort, like the manager. The fixed-stop scorecard grades public paper positions only, so a moved alert stop never reaches it.
@@ -171,6 +175,13 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-13 · Codex · B16 public Telegram polish
+
+- **Changed** `src/telegram/{display,messages}.ts`, `src/main.ts`, `src/risk/brake.ts`, `src/config/settings.ts`, and `src/api/routes/admin.ts`.
+- **Tests** Updated TG-001–003 and TG-009 expectations in `test/unit/telegram.test.ts` and `test/integration/auto.test.ts`. Added five TG-001 formatting cases and TG-010 for repeat and concurrent switch requests. All 13 Telegram unit cases and both Telegram integration cases passed.
+- **Gates** Docker PostgreSQL healthy. Lint, typecheck, 291 unit tests, 160 integration tests, build, and zero skips passed.
+- **Docs** Updated `03-Contracts.md` §4.4, `07-TDD.md` and this file.
 
 ### 2026-12-12 · Claude (Code) · B21 move an alert position's exits
 
@@ -235,15 +246,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Backend lint, typecheck, 237 unit tests, 138 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, 8 tests, and build passed. The root tests needed loopback permission and the build retained existing Turbopack warnings.
 - **Docs** Updated `03-Contracts.md` §4.4, `05-Lifecycle.md`, `07-TDD.md` and the B16 prompt. The live channel check requires the owner's bot and channel configuration.
 
-### 2026-12-10 · Codex · B15 auto mode and kill switch
-
-- **Changed** `migrations/006_auto_execution.sql`, auto and alert execution and reconciliation, Solana RPC and signing helpers, book and position jobs, the entry commit guards, and `src/api/routes/admin.ts`.
-- **Tests** AUTO-001 (1 unit), AUTO-002–007 and KILL-001–002 (15 integration) passed with generated keys and fakes. Updated ALERT-004/005 coverage for actual fill privacy and blockhash-based reconciliation.
-- **Gates** Backend lint, typecheck, 229 unit tests, 137 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, all 8 tests and build passed. The localhost test passed after sandbox escalation, and the build retained its existing Turbopack warnings.
-- **Docs** Updated `02-Data-Models.md`, `03-Contracts.md`, `04-Config.md`, `CONFIG.md`, `05-Lifecycle.md`, and `07-TDD.md`. B16 is next.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B15 added auto execution, recovery and the journaled admin kill switch. AUTO-001–007 and KILL-001–002 passed with 229 unit and 137 integration tests and green root checks.
 - 2026-12-10 · Codex · B14 added wallet sign-in, wallet-scoped routes and WebSocket, and signed alert execution. SIG-001, AUTH-001–004 and ALERT-001–007 passed with 228 unit and 122 integration tests and green root checks.
 - 2026-12-10 · Codex · B13 verified proofs against public Solana RPC (`verify:proof` compares the Memo, journal and API proof). PROOF-005–006 passed with 225 unit and 101 integration tests.
 - 2026-12-10 · Codex · B13 backfilled missed daily proofs from the earliest journal day within the retry window. PROOF-004 and PROOF-005 passed with 217 unit and 101 integration tests.
