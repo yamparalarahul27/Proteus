@@ -96,9 +96,10 @@ export async function setSetting<K extends keyof Settings>(db: Queryable, key: K
 }
 
 // Run inside the entry transaction so an admin write cannot overtake a new entry's commit.
-export async function lockKillSwitch(tx: PoolClient): Promise<boolean> {
+export async function lockKillSwitch(tx: PoolClient, mode: 'share' | 'update' = 'share'): Promise<boolean> {
+  const lock = mode === 'update' ? 'NO KEY UPDATE' : 'SHARE';
   const { rows: [row] } = await tx.query<{ value: unknown }>(
-    "SELECT value FROM settings WHERE key = 'kill_switch' FOR SHARE",
+    `SELECT value FROM settings WHERE key = 'kill_switch' FOR ${lock}`,
   );
   if (typeof row?.value !== 'boolean') throw new ConfigError('Invalid or missing kill_switch setting');
   return row.value;

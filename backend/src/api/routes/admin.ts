@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { setSetting } from '../../config/settings.js';
+import { lockKillSwitch, setSetting } from '../../config/settings.js';
 import { withTransaction } from '../../db/pool.js';
 import { createPositionsRepo } from '../../db/repos/positions.js';
 import { append } from '../../journal/journal.js';
@@ -39,20 +39,22 @@ export function registerAdminRoutes(
 
   app.post('/admin/kill-switch', { onRequest }, async (request) => {
     const { on } = body(killSwitchBody, request.body);
-    await withTransaction(db, async (tx) => {
+    const changed = await withTransaction(db, async (tx) => {
       const at = clock.now();
+      const previous = await lockKillSwitch(tx, 'update');
       await setSetting(tx, 'kill_switch', on, at);
       await append(tx, { at, kind: 'KILL_SWITCH', payload: { on, by: 'admin' } });
-      if (!on) return;
-
-      await tx.query(`
-        UPDATE signals SET kill_requested = true
-        WHERE mode = 'auto' AND side = 'buy' AND status = 'submitted' AND NOT kill_requested
-      `);
-      const closing = await createPositionsRepo(tx).killOpenAutoPositions();
-      for (const position of closing) await appendExitTriggered(tx, { append }, position, at);
+      if (on) {
+        await tx.query(`
+          UPDATE signals SET kill_requested = true
+          WHERE mode = 'auto' AND side = 'buy' AND status = 'submitted' AND NOT kill_requested
+        `);
+        const closing = await createPositionsRepo(tx).killOpenAutoPositions();
+        for (const position of closing) await appendExitTriggered(tx, { append }, position, at);
+      }
+      return previous !== on;
     });
-    notifyKillSwitch?.(on);
+    if (changed) notifyKillSwitch?.(on);
     return { on };
   });
 

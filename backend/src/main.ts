@@ -31,7 +31,7 @@ import { createProofJob, type ProofRpc } from './journal/proof.js';
 import { systemClock, type Clock } from './lib/clock.js';
 import { ConfigError } from './lib/errors.js';
 import { getJson, postJson } from './lib/http.js';
-import { d, fmtPrice, fmtUsd } from './lib/money.js';
+import { d } from './lib/money.js';
 import { createLimiter } from './lib/rate-limiter.js';
 import type { PositionEvents } from './positions/events.js';
 import { createPositionManager } from './positions/manager.js';
@@ -61,15 +61,16 @@ export async function buildBackend({ db, clock, cg, discoveryCg = cg, jup, rpc, 
   const settings = () => getSettings(db);
   const timing = await settings();
   const telegram = createNotifier({ env, http: telegramHttp, clock, log: (fields, message) => { app.log.warn(fields, message); } });
-  const notifyPosition: PositionEvents['notify'] = telegram.enabled ? ({ type, book, symbol, data, impactPct }) => {
+  const notifyPosition: PositionEvents['notify'] = telegram.enabled ? ({ type, at, book, symbol, data, impactPct }) => {
     const { mode } = data;
     if (type === 'position.opened' && impactPct !== undefined) {
-      telegram.notify({ type: 'buy', mode, book, symbol, cost: fmtUsd(data.entry_cost_usd),
-        price: fmtPrice(data.entry_price), stop: fmtPrice(data.stop_price), impact: fmtPrice(impactPct) });
+      telegram.notify({ type: 'buy', mode, book, symbol, cost: data.entry_cost_usd,
+        price: data.entry_price, stop: data.stop_price, impact: impactPct });
     } else if (type === 'position.closed' && data.pnl_usd !== null && data.exit_reason) {
       const cost = d(data.entry_cost_usd);
       const pnlPct = cost.gt(0) ? d(data.pnl_usd).div(cost).times(100) : d(0);
-      telegram.notify({ type: 'sell', mode, book, symbol, reason: data.exit_reason, pnl: fmtUsd(data.pnl_usd), pnlPct: fmtUsd(pnlPct) });
+      telegram.notify({ type: 'sell', mode, book, symbol, reason: data.exit_reason, pnl: data.pnl_usd, pnlPct,
+        openedAt: data.opened_at, closedAt: data.closed_at ?? new Date(at) });
     }
   } : undefined;
   const journal = { append };
