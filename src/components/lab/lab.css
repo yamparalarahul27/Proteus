@@ -904,6 +904,14 @@ body:has(.lt.has-notice) agentation-toolbar {
 .lt-panel.flush-body > .lt-empty {
   padding-bottom: 28px;
 }
+/* The screener's pager sits under its rows; a page turn lands the list's top
+   below the sticky 60px top bar. */
+.lt-panel.flush > .lt-rows-pager {
+  padding: 12px 16px;
+}
+.lt-screen-table {
+  scroll-margin-top: 76px;
+}
 /* When the title and its action don't fit side by side, the action drops
    below rather than squeezing the title onto several lines. */
 .lt-panel-head {
@@ -2197,17 +2205,21 @@ button.lt-streak-day:hover {
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 16px;
 }
+/* Counts share one column as wide as the widest, so a live screen's 13,558
+   and its 28 line up and never run into their labels. */
 .lt-funnel {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(52px, max-content) minmax(0, 1fr);
+  gap: 8px 12px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .lt-funnel li {
   position: relative;
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: subgrid;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
@@ -2236,14 +2248,16 @@ button.lt-streak-day:hover {
 .lt-funnel li:nth-child(3) .lt-funnel-bar { background: #a9e0c7; animation-delay: 0.24s; }
 .lt-blockers {
   display: grid;
-  gap: 4px;
+  grid-template-columns: 18px minmax(96px, 130px) minmax(0, 1fr) minmax(22px, max-content);
+  gap: 4px 10px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .lt-blockers li {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 18px minmax(96px, 130px) minmax(0, 1fr) 22px;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: 10px;
   padding: 6px 0;
@@ -2251,6 +2265,9 @@ button.lt-streak-day:hover {
 }
 .lt-blockers li > svg {
   color: var(--neg);
+}
+.lt-blockers li > :last-child {
+  justify-self: end;
 }
 .lt-blocker-bar {
   height: 8px;

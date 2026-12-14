@@ -269,6 +269,25 @@ export function findToken<T extends { mint: string; symbol: string }>(
   return bySymbol.length === 1 ? bySymbol[0] : null;
 }
 
+/** Rows the screener draws at a time: a live screen holds thousands of tokens. */
+export const SCREEN_PAGE = 50;
+
+/** The screener's rows for a result and a search, tokens that passed first. */
+export function screenRows<T extends { symbol: string; name: string; passed: boolean }>(
+  tokens: readonly T[],
+  result: "all" | "passed" | "rejected",
+  q: string,
+): T[] {
+  const needle = q.toLowerCase();
+  return tokens
+    .filter(
+      (t) =>
+        (result === "all" || (result === "passed") === t.passed) &&
+        `${t.symbol} ${t.name}`.toLowerCase().includes(needle),
+    )
+    .sort((a, b) => Number(b.passed) - Number(a.passed));
+}
+
 /** Mints held in an open position. */
 export const heldMints = (positions: readonly Position[]) =>
   new Set(positions.filter((p) => !p.closedAt).map((p) => p.mint));

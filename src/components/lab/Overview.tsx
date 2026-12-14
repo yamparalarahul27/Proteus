@@ -301,7 +301,7 @@ export function Overview() {
           <div className="lt-screen-mini">
             <div>
               <Num className="xl">{passed.length}</Num>
-              <span>of {tokens.length} trending tokens passed the screen</span>
+              <span>of {tokens.length.toLocaleString("en-US")} trending tokens passed the screen</span>
             </div>
             <Meter value={passed.length} max={Math.max(tokens.length, 1)} tone="positive" label="Share of tokens that passed" />
           </div>
