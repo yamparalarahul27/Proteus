@@ -230,6 +230,32 @@ export const tokens: ScreenToken[] = [
     reasons: ["Price gap over 2%"],
   },
 ];
+
+/**
+ * Thirty daily closes for a sample token, ending at its price on the demo day:
+ * a seeded walk, the same every time, rising to its price if it is up on the
+ * day and falling to it if not. Fictional, like the token, and shown labelled.
+ */
+export function sampleCloses(t: ScreenToken, days = 30, end = DEMO_AT): { at: string; value: number }[] {
+  let seed = [...t.mint].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const drift = t.change >= 0 ? 0.32 : -0.24;
+  const last = Date.parse(end);
+  let wobble = 0;
+  return Array.from({ length: days }, (_, i) => {
+    const before = days - 1 - i;
+    wobble = before === 0 ? 0 : wobble * 0.6 + (random() - 0.5) * 0.08;
+    return {
+      at: new Date(last - before * 86_400_000).toISOString(),
+      value: t.price * (1 - (drift * before) / (days - 1)) * (1 + wobble),
+    };
+  });
+}
 export type Position = {
   id: string;
   bookId: BookId;

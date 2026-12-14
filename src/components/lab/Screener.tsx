@@ -8,27 +8,20 @@ import {
   SCREEN_PAGE,
   blockers,
   checkResults,
-  checkText,
   findToken,
   heldMints,
   screenRows,
   screenVerdict,
   type BlockerKey,
-  type CheckKey,
   type ScreenVerdict,
 } from "@/lib/lab/plan";
+import { useTokenDetail } from "@/lib/lab/token-detail";
+import { CHECK_ICONS } from "./check-icons";
 import { useLab } from "./context";
+import { CheckFacts, CoinGeckoCredit, PoolFacts, tokenExtra } from "./TokenFacts";
 import { Change, CopyButton, EmptyState, type Icon, InfoTip, Num, Page, Panel, SearchBox, Segmented, SidePanel, Solana, Tag, TokenName, useQueryState } from "./ui";
-import { ArrowLeftIcon, ArrowRightIcon, BinocularsIcon, CaretRightIcon, ChartBarIcon, CheckIcon, DotsThreeCircleIcon, DropIcon, FunnelIcon, KeyIcon, PlantIcon, ProhibitIcon, QuestionIcon, ScalesIcon, ShieldCheckIcon, ShieldWarningIcon, SnowflakeIcon, XIcon } from "./icons";
+import { ArrowLeftIcon, ArrowRightIcon, BinocularsIcon, CaretRightIcon, CheckIcon, DotsThreeCircleIcon, FunnelIcon, ProhibitIcon, QuestionIcon, ShieldCheckIcon, ShieldWarningIcon, XIcon } from "./icons";
 
-export const CHECK_ICONS: Record<CheckKey, Icon> = {
-  liquidity: DropIcon,
-  volume: ChartBarIcon,
-  age: PlantIcon,
-  mint: KeyIcon,
-  freeze: SnowflakeIcon,
-  price: ScalesIcon,
-};
 const BLOCKER_ICONS: Record<BlockerKey, Icon> = {
   ...CHECK_ICONS,
   excluded: ProhibitIcon,
@@ -322,7 +315,9 @@ const CALLOUT_ICON: Record<ScreenVerdict["kind"], Icon> = {
 };
 
 function TokenDetail({ token: t, live }: { token: ScreenToken; live: boolean }) {
-  const results = checkResults(t);
+  // Any row, passed or rejected, loads its detail when the panel opens.
+  const detail = useTokenDetail(t.mint);
+  const extra = tokenExtra(detail);
   const verdict = screenVerdict(t);
   const CalloutIcon = CALLOUT_ICON[verdict.kind];
   // Live tokens show their mint first, so two tokens with one symbol stay
@@ -363,37 +358,13 @@ function TokenDetail({ token: t, live }: { token: ScreenToken; live: boolean }) 
           ))}
         </ul>
       )}
-      <ul className="lt-check-list">
-        {SCREEN_CHECKS.map((c) => {
-          const CIcon = CHECK_ICONS[c.key];
-          const r = results[c.key];
-          return (
-            <li key={c.key} className={r === null ? "unknown" : r ? "pass" : "fail"}>
-              <span className="lt-check-icon">
-                <CIcon size={18} aria-hidden />
-              </span>
-              <span>
-                <strong>{c.label}</strong>
-                <small>{c.rule}</small>
-              </span>
-              <span className="lt-num">{checkText(t, c.key)}</span>
-              <span className="lt-check-state" aria-label={r === null ? "Not checked" : r ? "Passed" : "Failed"}>
-                {r === null ? (
-                  <QuestionIcon size={16} weight="bold" aria-hidden />
-                ) : r ? (
-                  <CheckIcon size={16} weight="bold" aria-hidden />
-                ) : (
-                  <XIcon size={16} weight="bold" aria-hidden />
-                )}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <CheckFacts token={t} extra={extra} />
+      <PoolFacts mint={t.mint} symbol={t.symbol} detail={detail} />
       <p className="lt-note">
         <InfoTip>Mint authority lets someone create more tokens. Freeze authority lets someone lock holders’ tokens. Both should be revoked.</InfoTip>
         A pass means the token is eligible, not that it is safe or easy to sell.
       </p>
+      {live && <CoinGeckoCredit />}
     </div>
   );
 }

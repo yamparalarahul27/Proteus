@@ -1,9 +1,10 @@
-/* Proteus. One stylesheet, scoped to .lt and its side panels. */
+/* Proteus. One stylesheet, scoped to .lt, its side panels and its floating tips. */
 
 .lt,
 .lt-sheet-root,
 .lt-intro,
-.lt-paper-prompt-root {
+.lt-paper-prompt-root,
+.lt-float-root {
   --ink: #0e1a2b;
   --ink-2: #33445a;
   --muted: #5f7084;
@@ -59,6 +60,8 @@
 
 .lt {
   min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
 }
 .lt-skip {
@@ -102,12 +105,10 @@
 .lt-body {
   position: relative;
   isolation: isolate;
+  flex: 1 0 auto;
   min-width: 0;
-  min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  /* Room for the dock, so it never covers the footer. */
-  padding-bottom: 88px;
 }
 /*
  * The purple band as a backdrop: behind the top bar and the page title,
@@ -315,9 +316,6 @@
 .lt.has-notice {
   --notice-h: 40px;
 }
-.lt.has-notice .lt-body {
-  padding-bottom: calc(88px + var(--notice-h));
-}
 .lt-banner.lt-notice {
   position: fixed;
   right: 0;
@@ -376,9 +374,80 @@ body:has(.lt.has-notice) agentation-toolbar {
   max-width: 1320px;
   width: 100%;
   margin: 0 auto;
-  padding: 16px 28px 28px;
+  /* The notice strip, when shown, sits over the page's last 40px. */
+  padding: 12px 28px calc(16px + var(--notice-h) + env(safe-area-inset-bottom));
   font-size: 12px;
   color: var(--muted);
+  justify-content: center;
+  text-align: center;
+}
+.lt-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lt-foot-mark {
+  flex: none;
+  border-radius: 50%;
+}
+.lt-foot time {
+  font-variant-numeric: tabular-nums;
+}
+.lt-foot-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lt-foot-age[data-stale] {
+  color: var(--warn);
+}
+.lt-foot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.lt-foot > span > svg {
+  flex: none;
+}
+.lt-foot-short {
+  display: none;
+}
+/* Phones: the footer in logos and icons. CoinGecko's attribution keeps its
+   words; the rest show a mark and a time, and keep their words for screen readers. */
+@media (max-width: 760px) {
+  .lt-foot {
+    gap: 8px 14px;
+  }
+  .lt-foot-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .lt-foot-short {
+    display: inline;
+  }
+  .lt-foot-sep {
+    display: none;
+  }
+}
+.lt-smooth-width {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+  transition: width 0.4s var(--ease);
+}
+.lt-smooth-width > span {
+  display: inline-block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-smooth-width {
+    transition: none;
+  }
 }
 .lt-foot a {
   display: inline-flex;
@@ -971,6 +1040,9 @@ body:has(.lt.has-notice) agentation-toolbar {
 .span-2 {
   grid-column: span 2;
 }
+.lt-grid > .span-all {
+  grid-column: 1 / -1;
+}
 .lt-stat-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -1161,22 +1233,538 @@ a.lt-row:hover {
 .lt-proof-day svg.warning { color: var(--warn); }
 .lt-proof-day svg.negative { color: var(--neg); }
 .lt-signal-row {
-  grid-template-columns: 70px minmax(150px, 1fr) minmax(120px, 1fr) 90px auto;
+  grid-template-columns: 78px minmax(130px, 1fr) minmax(164px, 1fr) 124px auto;
+}
+/* Where the desk is wide, a sixth column after the token: its price, and under
+   it the 30-day move in its colour, led by the filled arrow badge. */
+.lt-signal-row:has(> .lt-signal-market) {
+  grid-template-columns: 78px minmax(170px, 1.2fr) minmax(170px, 1fr) minmax(170px, 1fr) 124px auto;
+}
+.lt-num-cell small.lt-signal-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pos);
+  font-weight: 500;
+}
+.lt-num-cell small.lt-signal-move.down {
+  color: var(--neg);
+}
+.lt-signal-move .lt-num {
+  color: inherit;
+  font-weight: 600;
+}
+.lt-signal-move .lt-trade-arrow {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+}
+/* A buy's checks in a tile, then the amount: the tile opens the review. A
+   white tile with no border and room around the circles for the hover fill,
+   each check a filled green circle. */
+.lt-signal-what {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.lt-checks-square {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 16px);
+  place-content: center;
+  place-items: center;
+  gap: 5px 4px;
+  flex: none;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease);
+}
+.lt-checks-square:hover {
+  background: color-mix(in srgb, var(--pos) 8%, #fff);
+}
+.lt-checks-square:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.lt-checks-square[aria-expanded="true"] {
+  background: var(--pos-soft);
+}
+/* Each check a filled green circle with a white icon; they pop in one after another. */
+.lt-checks-square > i {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pos);
+  color: #fff;
+  animation: lt-check-pop 0.32s var(--ease) both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+@keyframes lt-check-pop {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-checks-square > i {
+    animation: none;
+  }
+}
+/* Why the strategy bought and what passed, in a white tip above the tile,
+   placed against the window so the panel can't clip it. */
+.lt-checks-tip {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  gap: 3px;
+  width: 250px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(20, 16, 40, 0.12);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  transform: translate(-50%, calc(-100% - 8px));
+  pointer-events: none;
+  animation: lt-fade 0.15s ease both;
+}
+.lt-checks-tip strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* Each waiting signal is its own bordered card. */
+.lt-panel.flush-body > .lt-rows.lt-signal-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-bottom: 18px;
+}
+.lt-rows.lt-signal-list > li.lt-signal-row {
+  position: relative;
+  isolation: isolate;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), background-color 0.4s var(--ease);
+}
+/* A signal is a ticket: its side is the stub, torn off along a dashed line
+   beside the row's first line, edge to edge, with a half circle cut from each
+   edge where the line meets it. Placed in that grid area (both lines named: an
+   auto end would mean the row's padding edge), the tear follows the line's
+   height, its top and bottom reaching past the row's padding and border. The
+   line and the notches take the row's own border colour, so they follow its
+   hover and review states; the notches show the panel's white through them. */
+.lt-ticket-tear {
+  position: absolute;
+  grid-row: 1 / 2;
+  grid-column: 1 / 2;
+  top: -13px;
+  bottom: -13px;
+  left: 88px;
+  width: 0;
+  border-left: 1.5px dashed;
+  border-color: inherit;
+  pointer-events: none;
+}
+.lt-ticket-tear::before,
+.lt-ticket-tear::after {
+  content: "";
+  position: absolute;
+  left: -8.75px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid;
+  border-color: inherit;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.lt-ticket-tear::before {
+  top: -8px;
+  clip-path: inset(50% 0 0 0);
+}
+.lt-ticket-tear::after {
+  bottom: -8px;
+  clip-path: inset(0 0 50% 0);
+}
+/* With the review open below, the tear stops at the review's divider, so only
+   the top notch is cut. */
+.lt-signal-row:has(> .lt-signal-review) > .lt-ticket-tear {
+  bottom: -14px;
+}
+.lt-signal-row:has(> .lt-signal-review) > .lt-ticket-tear::after {
+  display: none;
+}
+/* A little room after the tear before the token. */
+.lt-signal-row > .lt-token {
+  margin-left: 8px;
+}
+.lt-rows.lt-signal-list > li.lt-signal-row:hover {
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  box-shadow: 0 4px 14px rgba(91, 43, 214, 0.07);
+}
+.lt-rows.lt-signal-list > li.lt-signal-row.is-reviewing {
+  border-color: var(--brand);
+}
+
+/* On desktop a signal's review opens inside its row: the quote and actions on
+   the left, the token beside them. The row's gap sits inside it (cancelled by
+   the negative margin, given back by the review's), so it grows from nothing;
+   its two parts rise in as it does. */
+.lt-signal-review {
+  grid-column: 1 / -1;
+  display: grid;
+  margin-top: -14px;
+  cursor: auto;
+}
+.lt-signal-review > .lt-review {
+  margin-top: 14px;
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--line-2);
+}
+.lt-signal-review .lt-review-main,
+.lt-signal-review .lt-token-facts {
+  animation: lt-review-part-in 0.5s var(--ease) both;
+}
+.lt-signal-review .lt-token-facts {
+  animation-delay: 0.08s;
+}
+@keyframes lt-review-part-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-signal-review .lt-review-main,
+  .lt-signal-review .lt-token-facts {
+    animation: none;
+  }
+}
+/* The row's buttons, longer now they open the review in place: Review's
+   chevron turns up as it becomes Close. */
+.lt-signal-row .lt-row-actions .lt-button {
+  min-width: 96px;
+  justify-content: center;
+}
+.lt-signal-row .lt-row-actions .lt-caret {
+  transition: rotate 0.25s var(--ease);
+}
+.lt-signal-row .lt-row-actions [aria-expanded="true"] .lt-caret {
+  rotate: 180deg;
+}
+.lt-review.inline {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.lt-review-main {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+/* Open in its row there's no sheet to point to, so the light is soft: a faint
+   tint, a half-strength border and a halo that breathes, until the pointer or
+   focus reaches the row. Seen, it settles to a plain card. */
+.lt-rows.lt-signal-list > li.lt-signal-row.is-reviewing:has(> .lt-signal-review) {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--line));
+  background: color-mix(in srgb, var(--brand) 3%, #fff);
+}
+.lt-signal-row.is-reviewing:has(> .lt-signal-review)::after {
+  box-shadow: 0 0 0 3px rgba(91, 43, 214, 0.1);
+  transition: opacity 0.4s var(--ease);
+  animation: lt-reviewing-soft 2.4s ease-in-out infinite;
+}
+@keyframes lt-reviewing-soft {
+  50% {
+    box-shadow: 0 0 0 3px rgba(91, 43, 214, 0.03);
+  }
+}
+.lt-rows.lt-signal-list > li.lt-signal-row.is-reviewing.is-seen {
+  border-color: var(--line);
+  background: var(--surface);
+}
+.lt-signal-row.is-reviewing.is-seen::after {
+  opacity: 0;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-signal-row.is-reviewing:has(> .lt-signal-review)::after {
+    animation: none;
+  }
+}
+@media (max-width: 1180px) {
+  .lt-review.inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* In the row there's room across, so the six checks sit in two columns and
+   the About card isn't twice the quote's height. */
+.lt-review.inline .lt-check-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+}
+.lt-review.inline .lt-token-facts .lt-check-list li:nth-child(2) {
+  border-top: 0;
+}
+
+/* Recent signals: a horizontal strip of slim cards, newest first. Each is two
+   lines: the side, the trade and its status; then the strategy and the time. */
+.lt-recent-strip {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 6px;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.lt-recent-card {
+  --side: var(--pos);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 5px 4px 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  scroll-snap-align: start;
+}
+.lt-recent-card.sell {
+  --side: var(--warn);
+}
+.lt-recent-card > .lt-side-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.lt-recent-card > strong {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Which way a signal trades: an arrow in a tinted chip, then the side and
+   whether it opens or closes a position. */
+.lt-side {
+  --side: var(--pos);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.lt-side.sell {
+  --side: var(--warn);
+}
+.lt-side-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--side) 14%, #fff);
+  color: var(--side);
+}
+.lt-side-icon svg {
+  transition: translate 0.25s var(--ease);
+}
+.lt-signal-row:hover .lt-side.buy .lt-side-icon svg {
+  translate: 2px -2px;
+}
+.lt-signal-row:hover .lt-side.sell .lt-side-icon svg {
+  translate: 2px 2px;
+}
+.lt-side-text {
+  display: grid;
+  gap: 1px;
+}
+.lt-side-text strong {
+  font-size: 14px;
+}
+.lt-side-text small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-side-icon svg {
+    transition: none;
+  }
+  .lt-signal-row:hover .lt-side:is(.buy, .sell) .lt-side-icon svg {
+    translate: none;
+  }
+}
+.lt-signal-row .lt-token small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lt-signal-row .lt-token .swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* The six checks a buy passed, each a green icon; hovering or focusing one
+   says what it checks. Labels show where there's room. */
+.lt-passed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-passed li {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px 4px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pos) 11%, #fff);
+  color: var(--pos);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: help;
+  outline: none;
+  transition: background 0.15s var(--ease);
+}
+.lt-passed li:is(:hover, :focus) {
+  background: color-mix(in srgb, var(--pos) 20%, #fff);
+}
+.lt-passed li:focus-visible {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.lt-passed-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 70;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 210px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(91, 43, 214, 0.18), 0 0 0 1px rgba(91, 43, 214, 0.14);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+  translate: -50% 4px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s var(--ease), translate 0.15s var(--ease), visibility 0.15s;
+}
+.lt-passed-tip strong {
+  color: var(--brand);
+  font-size: 12.5px;
+}
+/* The outer checks open inward, so the tip stays on screen. */
+.lt-passed li:first-child .lt-passed-tip,
+.lt-passed li:nth-child(2) .lt-passed-tip {
+  left: 0;
+  translate: 0 4px;
+}
+.lt-passed li:nth-last-child(-n + 2) .lt-passed-tip {
+  left: auto;
+  right: 0;
+  translate: 0 4px;
+}
+.lt-passed li:is(:hover, :focus) .lt-passed-tip {
+  opacity: 1;
+  visibility: visible;
+  translate: -50% 0;
+}
+.lt-passed li:is(:first-child, :nth-child(2), :nth-last-child(-n + 2)):is(:hover, :focus) .lt-passed-tip {
+  translate: 0 0;
 }
 .lt-mine-row {
   grid-template-columns: minmax(150px, 1.3fr) repeat(3, minmax(80px, 1fr)) auto;
+}
+/* The signal whose review is open: lit in violet, its ring pulsing on its
+   own layer so the row's rise-in isn't replayed. */
+.lt-signal-row.is-reviewing {
+  position: relative;
+  background: var(--brand-soft);
+}
+.lt-signal-row.is-reviewing::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px var(--brand);
+  pointer-events: none;
+  animation: lt-reviewing 1.6s ease-in-out infinite;
+}
+@keyframes lt-reviewing {
+  50% {
+    box-shadow: 0 0 0 2px rgba(91, 43, 214, 0.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-signal-row.is-reviewing::after {
+    animation: none;
+  }
 }
 .lt-row-actions {
   display: flex;
   gap: 6px;
   justify-content: flex-end;
 }
+/* A signal's time left: a ring that fills as the window runs out, amber
+   near the end, the time beside it. */
 .lt-countdown {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--warn);
+  color: var(--ink);
   font-size: 13px;
+}
+.lt-countdown .lt-ring {
+  gap: 9px;
+  color: inherit;
+}
+.lt-countdown .lt-ring svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.lt-countdown .lt-ring .fill {
+  transition: stroke-dasharray 1s linear;
+}
+.lt-countdown-text {
+  display: grid;
+  gap: 1px;
+}
+.lt-countdown-text .lt-num {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lt-countdown-text small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.lt-countdown.late {
+  color: var(--warn);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-countdown .lt-ring .fill {
+    transition: none;
+  }
 }
 .lt-legend {
   display: flex;
@@ -1375,6 +1963,116 @@ a.lt-row:hover {
     opacity: 0;
     scale: 1.9;
   }
+}
+/* Less motion: the dot holds still (a looping pulse cut to 1ms would flicker). */
+@media (prefers-reduced-motion: reduce) {
+  .lt-spark.live .halo {
+    animation: none;
+  }
+}
+
+/* A token's price chart: a violet line over a soft wash, hairline price lines
+   with their prices on the right, the days below, and a crosshair with the
+   day's close. The move's green or red stays in the figures above it. */
+.lt-price-chart {
+  position: relative;
+  min-width: 0;
+}
+.lt-price-chart svg {
+  display: block;
+  overflow: visible;
+  border-radius: 6px;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.lt-price-chart svg:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 4px;
+}
+.lt-price-chart .grid {
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+.lt-price-chart text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.lt-price-chart stop {
+  stop-color: var(--brand);
+}
+.lt-price-chart .area {
+  animation: lt-price-wash 0.9s var(--ease) both;
+}
+/* The line draws in once, left to right. */
+.lt-price-chart .line {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: lt-price-draw 0.9s var(--ease) both;
+}
+.lt-price-chart .halo {
+  fill: var(--brand);
+  opacity: 0.14;
+}
+.lt-price-chart .end,
+.lt-price-chart .cross circle {
+  fill: var(--brand);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.lt-price-chart .cross line {
+  stroke: color-mix(in srgb, var(--ink) 28%, transparent);
+  stroke-width: 1;
+}
+@keyframes lt-price-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes lt-price-wash {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-price-chart .line,
+  .lt-price-chart .area {
+    animation: none;
+  }
+}
+.lt-price-tip {
+  position: absolute;
+  display: grid;
+  gap: 1px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 8px 18px -10px rgb(20 30 60 / 0.3);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lt-price-tip strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.lt-price-tip small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+/* The day's close, read out when the chart has focus. */
+.lt-price-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .lt-waterfall {
@@ -2322,7 +3020,7 @@ button.lt-streak-day:hover {
 }
 .lt-check-list li {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto 26px;
+  grid-template-columns: 36px minmax(0, 1fr) 26px;
   align-items: center;
   gap: 12px;
   padding: 10px 0;
@@ -2330,10 +3028,57 @@ button.lt-streak-day:hover {
 }
 .lt-check-list li > span:nth-child(2) {
   display: grid;
+  gap: 1px;
+  min-width: 0;
 }
+/* The value against the limit: "$3.57M · needs ≥ $100K". */
 .lt-check-list small {
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lt-token-facts .lt-check-list li:first-child {
+  border-top: 0;
+}
+/* How far a figure is past its limit: filled on a log scale (it grows in), the
+   limit a tick a third of the way along. */
+.lt-check-bar {
+  position: relative;
+  height: 5px;
+  margin: 6px 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.lt-check-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--reach);
+  border-radius: inherit;
+  background: var(--brand);
+  transform-origin: left;
+  animation: lt-check-bar-in 0.8s var(--ease) both;
+}
+.lt-check-list .fail .lt-check-bar > i { background: var(--neg); }
+.lt-check-list .unknown .lt-check-bar > i { background: var(--faint); }
+.lt-check-bar::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 33.33%;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+@keyframes lt-check-bar-in {
+  from {
+    scale: 0 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-check-bar > i {
+    animation: none;
+  }
 }
 .lt-check-icon,
 .lt-check-state {
@@ -2341,16 +3086,20 @@ button.lt-streak-day:hover {
   place-items: center;
   border-radius: 10px;
 }
+/* The tile stands the height of its check: name, value and bar. */
 .lt-check-icon {
   width: 36px;
-  height: 36px;
+  min-height: 44px;
+  align-self: stretch;
 }
 .lt-check-state {
   width: 26px;
   height: 26px;
   border-radius: 50%;
 }
-.lt-check-list .pass .lt-check-icon { background: var(--pos-soft); color: var(--pos); }
+/* A pass isn't all green: a soft violet tile and a violet bar, and the round
+   tick the one green mark. */
+.lt-check-list .pass .lt-check-icon { background: color-mix(in srgb, var(--brand) 8%, #fff); color: var(--brand); }
 .lt-check-list .fail .lt-check-icon { background: var(--neg-soft); color: var(--neg); }
 .lt-check-list .unknown .lt-check-icon { background: #eff2f6; color: var(--faint); }
 .lt-check-list .pass .lt-check-state { background: var(--pos); color: #fff; }
@@ -2583,6 +3332,49 @@ button.lt-streak-day:hover {
   border-top: 0;
   padding-top: 0;
 }
+/* Each strategy you can follow: its icon in its own colour, then its name and
+   what it does, beside the switch. */
+.lt-follow-list .lt-follow-book {
+  --tone: var(--s1);
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.lt-follow-book.s2 { --tone: var(--s2); }
+.lt-follow-book.s3 { --tone: var(--s3); }
+.lt-follow-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--tone) 12%, #fff);
+  color: var(--tone);
+}
+.lt-follow-book > span:last-child {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  min-width: 0;
+}
+.lt-follow-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.lt-follow-book > span:last-child small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
 .lt-follow-list li > span,
 .lt-recent li > span {
   display: grid;
@@ -2597,34 +3389,128 @@ button.lt-streak-day:hover {
   display: grid;
   gap: 18px;
 }
+/* A signal's quote as a swap: what goes in, an arrow, what comes out, each on
+   a white tile over a soft violet card; then price impact as a bar against the
+   buy cap, and the time left as a ring. */
 .lt-quote {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--line);
-  overflow: hidden;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 7%, #fff), #fff 60%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 14%, var(--line));
 }
-.lt-quote > div {
-  padding: 12px 14px;
-  background: var(--surface);
+.lt-quote dl {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
 }
 .lt-quote dt {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   font-size: 12px;
   color: var(--muted);
 }
 .lt-quote dd {
-  margin: 4px 0 0;
+  min-width: 0;
+  margin: 0;
   font-size: 18px;
 }
 .lt-quote dd small {
   font-size: 12px;
   color: var(--muted);
+}
+.lt-quote-swap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+}
+.lt-quote-swap > dl {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-2), 0 2px 8px rgba(91, 43, 214, 0.05);
+}
+.lt-quote-swap dd {
+  font-size: 20px;
+}
+.lt-quote-arrow {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.lt-quote-usd {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--pos-soft);
+  color: var(--pos);
+  font-size: 12px;
+  font-weight: 700;
+}
+.lt-quote-gauges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 22px;
+  padding: 0 4px;
+}
+.lt-quote-gauges dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 16px;
+}
+/* Filled to the impact; the cap a tick at 80%. Red past the cap. */
+.lt-quote-bar {
+  position: relative;
+  flex: 1 0 100%;
+  height: 6px;
+  margin: 3px 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.lt-quote-bar .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--brand);
+  transition: width 0.5s var(--ease);
+}
+.lt-quote-bar.over .fill {
+  background: var(--neg);
+}
+.lt-quote-bar .cap {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+.lt-quote-gauges .lt-ring {
+  gap: 9px;
+}
+/* A phone's tiles are narrow: a smaller figure keeps "≈ $500.00" on one line. */
+@media (max-width: 480px) {
+  .lt-quote-swap > dl {
+    padding: 10px 12px;
+  }
+  .lt-quote-swap dd {
+    font-size: 17px;
+  }
 }
 .lt-review-actions {
   display: flex;
@@ -2644,7 +3530,7 @@ button.lt-streak-day:hover {
   margin: 0 0 18px;
   padding: 0;
 }
-.lt-wallet-list button {
+.lt-wallet-list :is(button, a) {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2657,7 +3543,7 @@ button.lt-streak-day:hover {
   font-weight: 550;
   text-align: left;
 }
-.lt-wallet-list button:hover {
+.lt-wallet-list :is(button, a):hover {
   border-color: var(--brand);
   background: var(--brand-soft);
 }
@@ -2880,6 +3766,13 @@ button.lt-streak-day:hover {
   transform: translateX(-50%);
   box-shadow: 0 8px 24px rgba(14, 26, 43, 0.2);
   animation: lt-fade 0.12s ease both;
+}
+/* A floating tip is placed against the window, so a box that scrolls or clips
+   can't cut it off. */
+.lt-tip-body.floating {
+  position: fixed;
+  bottom: auto;
+  transform: translate(-50%, calc(-100% - 6px));
 }
 .lt-empty {
   display: grid;
@@ -3437,6 +4330,9 @@ button.lt-streak-day:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: dense;
   }
+  .lt-grid.desk > .lt-follow-panel {
+    grid-column: 1 / -1;
+  }
   /* With two columns the proofs panel would sit alone at half width on the
      last row, so it takes the whole row. */
   .lt-grid.overview > .lt-sealed {
@@ -3488,7 +4384,7 @@ button.lt-streak-day:hover {
     padding: 18px 16px 28px;
   }
   .lt-foot {
-    padding: 14px 16px 24px;
+    padding-inline: 16px;
   }
   .lt-grid.overview,
   .lt-grid.desk,
@@ -3565,9 +4461,31 @@ button.lt-streak-day:hover {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 8px;
   }
-  .lt-signal-row > .lt-tag {
+  .lt-signal-row > .lt-side {
     justify-self: start;
   }
+  /* The token and its side, then the amount and checks beside the timer,
+     then Skip and Review across the width. */
+  .lt-signal-row {
+    grid-template-areas:
+      "token side"
+      "what time"
+      "acts acts";
+  }
+  .lt-signal-row > .lt-side {
+    grid-area: side;
+    justify-self: end;
+  }
+  .lt-signal-row > .lt-ticket-tear {
+    display: none;
+  }
+  .lt-signal-row > .lt-token {
+    margin-left: 0;
+  }
+  .lt-signal-row > .lt-token { grid-area: token; }
+  .lt-signal-row > .lt-signal-what { grid-area: what; }
+  .lt-signal-row > :is(.lt-countdown, .lt-signal-state) { grid-area: time; }
+  .lt-signal-row > .lt-row-actions { grid-area: acts; }
   .lt-race-row {
     grid-template-columns: minmax(110px, 150px) minmax(0, 1fr) 80px;
   }
@@ -4846,11 +5764,13 @@ button.lt-streak-day:hover {
  * and its name appears above it. On a phone it becomes a full-width tab bar
  * with the names always shown.
  */
+/* Sticky, not fixed: it floats at the bottom of the screen while there's more page,
+   then comes to rest in its place, with the footer under it. */
 .lt-dock {
-  position: fixed;
-  left: 50%;
+  position: sticky;
   bottom: calc(16px + var(--notice-h) + env(safe-area-inset-bottom));
   z-index: 60;
+  align-self: center;
   display: flex;
   align-items: flex-end;
   gap: 10px;
@@ -4862,7 +5782,6 @@ button.lt-streak-day:hover {
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 0 0 1px rgba(38, 16, 106, 0.85),
     0 16px 32px -18px rgba(38, 16, 106, 0.5);
-  translate: -50% 0;
 }
 .lt-dock-item {
   position: relative;
@@ -5039,11 +5958,8 @@ button.lt-dock-item {
 }
 
 @media (max-width: 760px) {
-  .lt-body {
-    padding-bottom: 84px;
-  }
-  .lt.has-notice .lt-body {
-    padding-bottom: calc(84px + var(--notice-h));
+  .lt-foot {
+    padding-bottom: calc(14px + var(--notice-h) + env(safe-area-inset-bottom));
   }
   .lt-notice-full {
     display: none;
@@ -5055,12 +5971,11 @@ button.lt-dock-item {
      sit 5px in on every side, so both ends are concentric with the dock;
      the icons between share what is left evenly. */
   .lt-dock {
-    left: 16px;
-    right: 16px;
+    align-self: stretch;
+    margin-inline: 16px;
     bottom: calc(10px + var(--notice-h) + env(safe-area-inset-bottom));
     gap: 0;
     padding: 5px;
-    translate: none;
   }
   .lt-dock-item {
     flex: 1 1 0;
@@ -6666,8 +7581,11 @@ html[data-lt-intro="open"] .lt-intro {
   background: color-mix(in srgb, var(--brand) 45%, #fff);
   color: #fff;
 }
+/* The current step fills the height beside the step list, its action at the foot. */
 .lt-paper-now {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
   gap: 8px;
   min-width: 0;
   padding: 16px;
@@ -6689,7 +7607,8 @@ html[data-lt-intro="open"] .lt-intro {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: auto;
+  padding-top: 4px;
 }
 .lt-paper-wait {
   display: inline-flex;
@@ -6699,47 +7618,352 @@ html[data-lt-intro="open"] .lt-intro {
   font-size: 13.5px;
   font-weight: 550;
 }
+/* Waiting for the first buy: coins slide across the card and through a lens
+   that shows each one larger, as the strategy checks it against its rules.
+   The strip holds the loop twice and moves by one loop, so it has no seam. */
+.lt-paper-scan {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+/* While the scan runs it sits in the found card's frame, over an unseen copy
+   of the card that's coming, so the setup keeps one height from the scan to
+   the signal. */
+.lt-paper-found-slot {
+  flex: 1 1 100%;
+  display: grid;
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.lt-paper-found-slot > * {
+  grid-area: 1 / 1;
+}
+.lt-paper-found.ghost {
+  visibility: hidden;
+}
+.lt-paper-found-slot > .lt-paper-scan {
+  align-self: center;
+  padding: 0 16px;
+}
+.lt-paper-scan-track {
+  --coin: 44px;
+  --space: 18px;
+  --lens: 66px;
+  --track: 80px;
+  position: relative;
+  height: var(--track);
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 16px;
+  background: var(--brand-soft);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+.lt-paper-scan-row {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: flex;
+  width: max-content;
+  translate: 0 -50%;
+  animation: lt-paper-scan 16s linear infinite;
+}
+.lt-paper-coin {
+  flex: none;
+  width: var(--coin);
+  height: var(--coin);
+  margin-right: var(--space);
+  font-size: 19px;
+  opacity: 0.6;
+}
+@keyframes lt-paper-scan {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.lt-paper-scan-lens {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--lens);
+  height: var(--lens);
+  translate: -50% -50%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff;
+  outline: 2px solid var(--brand);
+  box-shadow: 0 0 0 5px rgba(91, 43, 214, 0.14);
+  animation: lt-paper-lens 1.6s var(--ease) infinite;
+}
+/* Inside the lens, the same strip, lined up with the one outside and scaled
+   about the lens centre: the coin under the lens shows larger, at full strength. */
+.lt-paper-scan-zoom {
+  position: absolute;
+  top: calc(var(--lens) / 2 - var(--track) / 2);
+  left: calc(var(--lens) / 2 - 50cqi);
+  width: 100cqi;
+  height: var(--track);
+  transform: scale(1.3);
+}
+.lt-paper-scan-zoom .lt-paper-coin {
+  opacity: 1;
+}
+@keyframes lt-paper-lens {
+  50% {
+    box-shadow: 0 0 0 10px rgba(91, 43, 214, 0.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-paper-scan-row,
+  .lt-paper-scan-lens {
+    animation: none;
+  }
+}
+
+/* What the backend knows about a signal's token, beside the review: a plain
+   white card ringed in the checks' colour (green, amber if one didn't pass),
+   its price chart on a tile, then each check. */
+.lt-token-facts {
+  --tone: var(--pos);
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 16%, var(--line));
+}
+.lt-token-facts.warn {
+  --tone: var(--warn);
+}
+.lt-token-facts > header {
+  display: grid;
+  gap: 2px;
+}
+.lt-token-facts > header strong {
+  font-size: 15px;
+}
+.lt-token-facts > header small,
+.lt-token-pool-facts small {
+  color: var(--muted);
+  font-size: 12px;
+}
+/* The main pool: its facts on one row, the chart across, then the link. A soft
+   card on a white panel, a ringed tile in the About card. */
+.lt-token-pool {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.lt-token-facts .lt-token-pool {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.lt-token-pool-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-token-pool-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+.lt-token-pool-facts > span {
+  display: grid;
+  gap: 2px;
+}
+.lt-token-pool-facts strong,
+.lt-token-pool-facts .lt-num {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lt-token-pool > .lt-text-link {
+  justify-self: start;
+}
+.lt-token-pool-wait,
+.lt-token-credit {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* The first signal's token, as a plain white card: the coin, its name and
+   strategy, the amount and how long it stays open, then why it passed. */
+.lt-paper-found {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "coin name facts"
+    "why why why"
+    "checks checks checks";
+  align-items: center;
+  gap: 12px 14px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.lt-paper-found > .lt-mark {
+  grid-area: coin;
+  animation: lt-paper-found-in 0.6s var(--ease) both;
+}
+@keyframes lt-paper-found-in {
+  from {
+    scale: 1.3;
+    opacity: 0.4;
+  }
+}
+.lt-paper-found-name {
+  grid-area: name;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lt-paper-found-name strong {
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+.lt-paper-found-name small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+/* The amount and time left, together on a soft chip. */
+.lt-paper-found-facts {
+  grid-area: facts;
+  display: flex;
+  gap: 22px;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.lt-paper-found-facts div {
+  display: grid;
+  gap: 2px;
+}
+.lt-paper-found-facts dt {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.lt-paper-found-facts dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lt-paper-found-why {
+  grid-area: why;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--pos);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.lt-paper-found > .lt-passed {
+  grid-area: checks;
+  margin-top: -4px;
+}
+.lt-paper-found .lt-countdown .lt-ring svg {
+  width: 22px;
+  height: 22px;
+}
+.lt-paper-found .lt-countdown-text .lt-num {
+  font-size: 15px;
+}
+.lt-paper-found-why > svg {
+  flex: none;
+  margin-top: 1px;
+}
+@media (max-width: 760px) {
+  .lt-paper-found {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "coin name"
+      "facts facts"
+      "why why"
+      "checks checks";
+  }
+}
+
+/* The Follow step: each strategy as a small card in its own colour, its
+   mosaic fading out of the corner, with its own Follow button at the foot. */
 .lt-paper-books {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
   width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.lt-paper-books button {
+.lt-paper-book {
+  --tone: var(--s1);
+  position: relative;
+  isolation: isolate;
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  height: 100%;
-  padding: 11px 12px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--brand-soft);
-  color: var(--ink);
-  text-align: left;
-  transition: background-color 0.2s var(--ease), transform 0.2s var(--ease);
-}
-.lt-paper-books button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--brand) 16%, #fff);
-  transform: translateY(-1px);
-}
-.lt-paper-books button > svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--brand);
-}
-.lt-paper-books span {
-  display: grid;
-  gap: 2px;
+  flex-direction: column;
+  gap: 12px;
   min-width: 0;
+  padding: 14px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 6%, #fff);
 }
-.lt-paper-books small {
+.lt-paper-book.s2 { --tone: var(--s2); }
+.lt-paper-book.s3 { --tone: var(--s3); }
+.lt-paper-book > .lt-mosaic {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  color: var(--tone);
+  pointer-events: none;
+}
+.lt-paper-book header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lt-paper-book header strong {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.lt-paper-book p {
+  margin: -6px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lt-paper-book-record {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lt-paper-book-record > span {
+  display: grid;
+  gap: 1px;
+}
+.lt-paper-book-record small {
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 11.5px;
+}
+.lt-paper-book > .lt-button {
+  width: 100%;
+  margin-top: auto;
 }
 
 /* The fast-forward: a simulated price drawing itself against the exits. */
@@ -6933,7 +8157,7 @@ html[data-lt-intro="open"] .lt-intro {
   margin-top: 4px;
 }
 
-/* The paper wallet in the wallet list, and the note when no wallet of the person's own was found. */
+/* The paper wallet in the wallet list. */
 .lt-wallet-list button.paper {
   border-color: transparent;
   background: var(--brand-soft);
@@ -6950,17 +8174,116 @@ html[data-lt-intro="open"] .lt-intro {
   font-size: 12px;
   font-weight: 400;
 }
+
+/* The wallet panel before connecting: the paper wallet to try first, the
+   visitor's own wallet, then what keeps it safe, at the panel's foot. */
+.lt-sheet-body:has(> .lt-wallet-connect) {
+  display: flex;
+  flex-direction: column;
+}
+.lt-wallet-connect {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.lt-wallet-section {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.lt-wallet-connect .lt-wallet-list {
+  margin: 0;
+}
 .lt-wallet-none {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.lt-wallet-none-note {
   display: flex;
   gap: 8px;
-  margin: -8px 0 18px;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.5;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
 }
-.lt-wallet-none > svg {
+.lt-wallet-none-note > svg {
   flex: none;
   margin-top: 2px;
+  color: var(--brand);
+}
+.lt-wallet-install .lt-wallet-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+/* A wallet logo that can't load: its initial on its colour. */
+.lt-wallet-initial {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--select-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+/* Reload is its own step, after installing. */
+.lt-wallet-reload {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lt-wallet-safe {
+  margin-top: auto;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--pos-soft);
+  color: var(--ink-2);
+}
+.lt-wallet-safe h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pos);
+}
+.lt-wallet-safe ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lt-wallet-safe li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lt-wallet-safe-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--pos);
 }
 
 @media (max-width: 760px) {

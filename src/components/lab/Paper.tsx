@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Position, Signal } from "@lab-contract/api";
-import { books as sampleBooks } from "@/lib/lab/mock-data";
+import { books as sampleBooks, tokens as sampleTokens, usd as dollars, type BookId } from "@/lib/lab/mock-data";
+import { tokenImage } from "@/lib/lab/api";
 import { exitPlan } from "@/lib/lab/plan";
 import { movePct } from "@/lib/lab/exits";
 import {
@@ -19,6 +20,7 @@ import {
   resetPaper,
   setPaperSetup,
   subscribePaper,
+  upcomingPaperBuy,
   visibleSignals,
   type PaperState,
 } from "@/lib/lab/paper";
@@ -29,9 +31,11 @@ import {
   subscribePaperRequest,
   type PaperRequest,
 } from "@/lib/lab/paper-wallet";
-import { Waterfall } from "./charts";
-import { useShell } from "./context";
-import { CornerMosaic, IconSwap, SidePanel, Solana, useNow, useSheetHold, useSheetSlot } from "./ui";
+import { Sparkline, Waterfall } from "./charts";
+import { useLab, useShell } from "./context";
+import { PassedChecks, SignalTimer } from "./SignalParts";
+import { ExitPlan, SERIES_CLASS, SERIES_SEED } from "./Strategies";
+import { Change, CornerMosaic, FallbackMark, IconSwap, SidePanel, Solana, Tag, TokenMark, useNow, useSheetHold, useSheetSlot } from "./ui";
 import { useWallet } from "./wallet-context";
 import {
   ArrowRightIcon,
@@ -41,9 +45,9 @@ import {
   CompassIcon,
   NotebookIcon,
   PenNibIcon,
+  PlusIcon,
   ShieldCheckIcon,
-  SignInIcon,
-  StrategyIcon,
+  SignatureIcon,
   SwapIcon,
   WalletIcon,
   XIcon,
@@ -103,7 +107,7 @@ export function PaperPromise({ open, onClose, onStart }: { open: boolean; onClos
           <button type="button" className="lt-button primary large" onClick={onStart}>
             Start paper setup <ArrowRightIcon size={17} aria-hidden />
           </button>
-          <button type="button" className="lt-button ghost" onClick={onClose}>
+          <button type="button" className="lt-button ghost large" onClick={onClose}>
             Just look around
           </button>
         </div>
@@ -352,42 +356,36 @@ export function PaperSetup({
           {current === 1 && (
             <Now title="Sign in" text="Your wallet signs a short message to prove the address is yours. No transaction, no fee.">
               <button type="button" className="lt-button primary" onClick={() => w.signIn()} disabled={w.busy === "signing-in"}>
-                <SignInIcon size={17} aria-hidden />
+                <SignatureIcon size={17} aria-hidden />
                 {w.busy === "signing-in" ? "Approve in your wallet…" : "Sign in with wallet"}
               </button>
             </Now>
           )}
           {current === 2 && (
             <Now title="Follow a strategy" text="Pick the rules you trust. When it wants to trade, the signal comes to you.">
-              <ul className="lt-paper-books">
-                {sampleBooks.map((b) => (
-                  <li key={b.id}>
-                    <button type="button" onClick={() => w.setFollowing(b.id, true)} disabled={w.following === null}>
-                      <StrategyIcon size={18} weight="duotone" aria-hidden />
-                      <span>
-                        <strong>{b.name}</strong>
-                        <small>{b.exit}</small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <PickStrategy />
             </Now>
           )}
           {current === 3 &&
             (() => {
               const buy = waiting("buy");
+              const upcoming = w.following?.[0] ? upcomingPaperBuy(w.following[0], now) : null;
               return buy ? (
                 <Now title={`Your first signal: buy ${buy.token.symbol}`} text="Review it, get the quote, then sign. The paper wallet shows what you’re approving.">
+                  <FoundToken signal={buy} now={now} />
                   <button type="button" className="lt-button primary" onClick={() => onReview?.(buy)}>
                     <PenNibIcon size={17} aria-hidden /> Review the signal
                   </button>
                 </Now>
               ) : (
-                <Now title="Waiting for a signal" text="The strategy you follow sends its buy in a few seconds. It shows on the desk below too.">
-                  <span className="lt-paper-wait">
-                    <CircleNotchIcon size={16} className="lt-spin" aria-hidden /> Listening…
-                  </span>
+                <Now title="Waiting for a signal" text="Your strategy sends its buy in a few seconds. It shows on the desk below too.">
+                  <div className="lt-paper-found-slot">
+                    {upcoming && <FoundToken signal={upcoming} now={now} ghost />}
+                    <Analysing />
+                  </div>
+                  <button type="button" className="lt-button primary" disabled>
+                    <PenNibIcon size={17} aria-hidden /> Review the signal
+                  </button>
                 </Now>
               );
             })()}
@@ -420,6 +418,139 @@ export function PaperSetup({
   function waitingFor(p: Position) {
     return open().find((x) => x.side === "sell" && x.position_id === p.id) ?? null;
   }
+}
+
+/**
+ * The Follow step: each strategy as a card in its own colour, with what it
+ * looks for, the Lab's paper record so far, its exits on one scale, and its
+ * own button to follow it.
+ */
+function PickStrategy() {
+  const w = useWallet();
+  const { scorecard, equityPoints, status } = useLab();
+  const [picking, setPicking] = useState<BookId | null>(null);
+  return (
+    <ul className="lt-paper-books">
+      {sampleBooks.map((b) => {
+        const s = scorecard(b.id);
+        return (
+          <li key={b.id} className={`lt-paper-book ${SERIES_CLASS[b.id]}`}>
+            <CornerMosaic seed={SERIES_SEED[b.id]} cols={14} rows={8} />
+            <header>
+              <strong>{b.name}</strong>
+              <Tag tone={b.id === "trending-control" ? "neutral" : "brand"}>{b.kind}</Tag>
+            </header>
+            <p>{b.description}</p>
+            <div className="lt-paper-book-record">
+              <span>
+                <Change value={s.pot ? (s.net / s.pot) * 100 : 0} percent />
+                <small>Lab paper record, after costs</small>
+              </span>
+              <Sparkline
+                points={equityPoints(b.id)}
+                width={96}
+                height={28}
+                label={`${b.name}: the Lab's paper equity`}
+                live={status === "live"}
+              />
+            </div>
+            <ExitPlan book={b} />
+            <button
+              type="button"
+              className="lt-button"
+              onClick={async () => {
+                setPicking(b.id);
+                await w.setFollowing(b.id, true);
+                setPicking(null);
+              }}
+              disabled={w.following === null || picking !== null}
+            >
+              {picking === b.id ? (
+                <>
+                  <CircleNotchIcon size={16} className="lt-spin" aria-hidden /> Following…
+                </>
+              ) : (
+                <>
+                  <PlusIcon size={16} aria-hidden /> Follow {b.name}
+                </>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The sample tokens, each once: never live ones, whose names the Lab doesn't vet. */
+const COINS = [...new Set(sampleTokens.map((t) => t.symbol))];
+/** One loop of the strip: the coins three times over, wider than any card. */
+const LOOP = [...COINS, ...COINS, ...COINS];
+
+/**
+ * While the strategy looks for its first buy: coins slide across the card and
+ * through a lens that shows each one larger, as if it were checked against the
+ * rules, until one passes and the signal comes. The strip holds the loop twice
+ * and moves by one loop, so it never shows a seam.
+ */
+function Analysing() {
+  const strip = (
+    <span className="lt-paper-scan-row">
+      {[...LOOP, ...LOOP].map((symbol, i) => (
+        <FallbackMark key={i} symbol={symbol} className="lt-mark lt-paper-coin" />
+      ))}
+    </span>
+  );
+  return (
+    <div className="lt-paper-scan" role="status">
+      <div className="lt-paper-scan-track" aria-hidden>
+        {strip}
+        <span className="lt-paper-scan-lens">
+          <span className="lt-paper-scan-zoom">{strip}</span>
+        </span>
+      </div>
+      <span className="lt-paper-wait">Analysing tokens…</span>
+    </div>
+  );
+}
+
+/**
+ * The token the strategy found, as a card: what its row on the desk shows. The
+ * coin settles from the lens's size, as if it just came out of the scan. While
+ * the scan runs, an unseen copy of the card that's coming holds its place, so
+ * the setup keeps its height when the signal arrives.
+ */
+function FoundToken({ signal, now, ghost = false }: { signal: Signal; now: number; ghost?: boolean }) {
+  const name = sampleTokens.find((t) => t.symbol === signal.token.symbol)?.name;
+  const book = sampleBooks.find((b) => b.id === signal.book_id);
+  return (
+    <div className={`lt-paper-found${ghost ? " ghost" : ""}`} aria-hidden={ghost || undefined} inert={ghost}>
+      <TokenMark symbol={signal.token.symbol} image={tokenImage(signal.token.image_url)} size={48} />
+      <div className="lt-paper-found-name">
+        <strong>{signal.token.symbol}</strong>
+        <small>
+          {name ? `${name} · ` : ""}from {book?.name ?? signal.book_id}
+        </small>
+      </div>
+      <dl className="lt-paper-found-facts">
+        <div>
+          <dt>Buy</dt>
+          <dd className="lt-num">{signal.notional_usd ? dollars(Number(signal.notional_usd)) : "Whole position"}</dd>
+        </div>
+        <div>
+          <dt>Open for</dt>
+          <dd>
+            <SignalTimer signal={signal} now={now} note={null} />
+          </dd>
+        </div>
+      </dl>
+      <p className="lt-paper-found-why">
+        <ShieldCheckIcon size={15} weight="fill" aria-hidden />
+        <span>{signal.reason}</span>
+      </p>
+      <PassedChecks />
+    </div>
+  );
 }
 
 function Now({ title, text, children }: { title: string; text: string; children: ReactNode }) {

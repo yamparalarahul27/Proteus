@@ -250,6 +250,20 @@ export function mapRegime(
   };
 }
 
+/** When an outside source last answered the backend, and whether the backend counts it stale. */
+export type SourceTime = { lastOkAt: string | null; stale: boolean };
+export type LabSources = { coingecko: SourceTime; jupiter: SourceTime; rpc: SourceTime };
+
+/** Each source's last answer. Its error text is for the backend's operators, so it stays out. */
+export function mapSources(health: ApiHealth): LabSources {
+  const time = ({ last_ok_at, stale }: ApiHealth["sources"]["rpc"]): SourceTime => ({ lastOkAt: last_ok_at, stale });
+  return {
+    coingecko: time(health.sources.coingecko),
+    jupiter: time(health.sources.jupiter),
+    rpc: time(health.sources.rpc),
+  };
+}
+
 export class LabApiError extends Error {
   constructor(
     readonly path: string,

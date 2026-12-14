@@ -63,3 +63,14 @@ export function quoteReceive(signal: Pick<Signal, "side" | "token">, prepared: P
   if (!sameDecimal(units, out_ui_amount)) return { ok: false, reason: MISMATCH };
   return { ok: true, amount: groupDecimal(units), symbol: out_symbol };
 }
+
+/**
+ * Price impact as a bar: how full it is, and where the buy cap sits. With a
+ * cap the bar runs to a quarter past it, so the cap is a fixed tick at 80%. An
+ * exit has no cap: its bar runs to 1%, or a quarter past a larger impact.
+ */
+export function impactBar(adverse: number | null, cap: number | null): { at: number; cap: number | null } {
+  const max = cap !== null ? cap * 1.25 : Math.max(1, (adverse ?? 0) * 1.25);
+  const at = adverse === null || max <= 0 ? 0 : Math.min(adverse / max, 1);
+  return { at, cap: cap !== null ? 0.8 : null };
+}

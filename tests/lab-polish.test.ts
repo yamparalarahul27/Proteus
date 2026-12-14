@@ -230,8 +230,8 @@ test("no hourglass: time limits use the timer, pending days a clock, empty days 
 });
 
 test("phone dock: on the page gutter, both ends concentric, icons sharing the rest evenly", () => {
-  const phone = css.slice(css.indexOf("@media (max-width: 760px) {\n  .lt-body {\n    padding-bottom: 84px;"));
-  assert.match(phone, /\.lt-dock \{\s*left: 16px;\s*right: 16px;[^}]*gap: 0;\s*padding: 5px;/);
+  const phone = css.slice(css.indexOf("@media (max-width: 760px) {\n  .lt-foot {\n    padding-bottom:"));
+  assert.match(phone, /\.lt-dock \{\s*align-self: stretch;\s*margin-inline: 16px;[^}]*gap: 0;\s*padding: 5px;/);
   assert.match(phone, /\.lt-dock-item \{\s*flex: 1 1 0;\s*min-width: 0;/);
   assert.match(phone, /\.lt-dock-item\[aria-current="page"\],\s*\.lt-dock-status \{\s*flex: none;/);
   assert.match(phone, /\.lt-dock-status \.lt-dock-tile \{\s*width: 40px;\s*\}/);
@@ -383,7 +383,7 @@ test("data notice: a strip along the bottom edge, under the dock, not a banner a
   assert.match(css, /\.lt\.has-notice \{\s*--notice-h: 40px;/);
   assert.match(css, /\.lt-dock \{[^}]*bottom: calc\(16px \+ var\(--notice-h\) \+ env\(safe-area-inset-bottom\)\);/);
   assert.match(css, /\.lt-dock \{[^}]*bottom: calc\(10px \+ var\(--notice-h\) \+ env\(safe-area-inset-bottom\)\);/);
-  assert.match(css, /\.lt\.has-notice \.lt-body \{\s*padding-bottom: calc\(88px \+ var\(--notice-h\)\);/);
+  assert.match(css, /\.lt-foot \{[^}]*padding: 12px 28px calc\(16px \+ var\(--notice-h\) \+ env\(safe-area-inset-bottom\)\);/);
   // Phones get the short line, so the strip stays one row.
   assert.match(shell, /<span className="lt-notice-short">Fictional fills\.<\/span>/);
   assert.match(shell, /<span className="lt-notice-short">Nothing is sent\.<\/span>/);

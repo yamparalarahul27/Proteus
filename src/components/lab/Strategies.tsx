@@ -7,18 +7,24 @@ import { LineChart, Meter, Slots, Sparkline, type Series } from "./charts";
 import { useLab } from "./context";
 import { PositionRow } from "./Positions";
 import { StopOutcomes } from "./StopOutcomes";
-import { Change, CornerMosaic, EmptyState, InfoTip, Num, Page, Panel, Tag } from "./ui";
+import { Change, CornerMosaic, EmptyState, type Icon, InfoTip, Num, Page, Panel, Tag } from "./ui";
 import { FollowButton } from "./Wallet";
 import { WatchButton } from "./Watch";
 import { signalAvailability } from "@/lib/lab/watch";
-import { ArrowLeftIcon, ArrowRightIcon, ChartLineUpIcon, ClockCountdownIcon, CoinsIcon, GaugeIcon, ScalesIcon, ShieldWarningIcon, SignInIcon, SignOutIcon, StrategyIcon, TrafficSignalIcon } from "./icons";
+import { ArrowLeftIcon, ArrowRightIcon, ChartLineUpIcon, ClockCountdownIcon, CoinsIcon, FlaskIcon, GaugeIcon, ScalesIcon, ShieldWarningIcon, SignInIcon, SignOutIcon, StrategyIcon, TrafficSignalIcon, TrendUpIcon } from "./icons";
 
-const SERIES_CLASS: Record<BookId, string> = {
+export const SERIES_CLASS: Record<BookId, string> = {
   "calm-rise": "s1",
   "steady-climber": "s2",
   "trending-control": "s3",
 };
-const SERIES_SEED: Record<BookId, number> = {
+/** Each strategy's icon: a gauge for low volatility, a rising line for momentum, a flask for the benchmark. */
+export const BOOK_ICONS: Record<BookId, Icon> = {
+  "calm-rise": GaugeIcon,
+  "steady-climber": TrendUpIcon,
+  "trending-control": FlaskIcon,
+};
+export const SERIES_SEED: Record<BookId, number> = {
   "calm-rise": 1,
   "steady-climber": 2,
   "trending-control": 3,

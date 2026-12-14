@@ -321,9 +321,9 @@ test("UX-005 keeps navigation in reach on every screen: a bottom dock of named l
   assert.match(shell, /\{active && \(\s*<span className="lt-dock-name" aria-hidden>/);
   assert.match(shell, /className="lt-button ghost lt-guide-button"\s+aria-label="Guide"/);
   const css = source("src/components/lab/lab.css");
-  assert.match(css, /\.lt-dock \{[^}]*position: fixed/);
-  // The page leaves room for the dock, so it never covers the footer.
-  assert.match(css, /\.lt-body \{[^}]*padding-bottom: 88px/);
+  // The dock floats over the page and comes to rest above the footer, so it never covers it.
+  assert.match(css, /\.lt-dock \{[^}]*position: sticky/);
+  assert.ok(shell.indexOf('<footer className="lt-foot">') > shell.indexOf("</nav>"));
 });
 
 test("UX-005 says where the data comes from once: in words in the banner, as a dot in the dock", () => {

@@ -15,8 +15,10 @@ import {
   mapPosition,
   mapRegime,
   mapScreenRow,
+  mapSources,
   type LabApi,
   type LabRegime,
+  type LabSources,
 } from "./api";
 import {
   books as sampleBooks,
@@ -44,6 +46,8 @@ export type LabData = {
   screenAt: string | null;
   /** Token names by symbol, for positions whose token is not in the screen. */
   names: Record<string, string>;
+  /** When CoinGecko, Jupiter and the Solana RPC last answered the backend; null without one. */
+  sources: LabSources | null;
 };
 export type LabConfig = { apiUrl: string | null; wsUrl: string | null };
 
@@ -87,6 +91,7 @@ export function sampleData(): LabData {
     since: DEMO_START,
     screenAt: DEMO_AT,
     names: Object.fromEntries(sampleTokens.map((t) => [t.symbol, t.name])),
+    sources: null,
   };
 }
 
@@ -114,6 +119,7 @@ export function initialLabData(config: LabConfig): LabData {
     since: new Date(0).toISOString(),
     screenAt: null,
     names: {},
+    sources: null,
   };
 }
 
@@ -222,7 +228,19 @@ export async function loadLiveData(
     since,
     screenAt: screener.run_at,
     names,
+    sources: mapSources(health),
   };
+}
+
+/** How long ago a source last answered: "just now", "9m ago", "2h 51m ago", "3d 4h ago". */
+export function sourceAge(at: string, now: number): string {
+  const minutes = Math.floor(Math.max(0, now - Date.parse(at)) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours}h ${minutes % 60}m ago` : `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 ? `${days}d ${hours % 24}h ago` : `${days}d ago`;
 }
 
 /** WebSocket reconnect delay: 1 s, 2 s, 4 s … capped at 30 s. */

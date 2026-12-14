@@ -476,39 +476,77 @@ export function Panel({
   );
 }
 
-/** A small "i" button with a short explanation. Opens on click or focus. */
+/**
+ * Where a floating tip goes: centred over its anchor and placed against the
+ * window, so a box that scrolls or clips can't cut it off. It stays 133px
+ * (half a 250px tip and a margin) from the window's edges, and it's gone when
+ * anything scrolls, so it never floats away from its anchor.
+ */
+export function useFloat() {
+  const [at, setAt] = useState<CSSProperties | null>(null);
+  const hide = () => setAt(null);
+  const show = (el: Element) => {
+    const box = el.getBoundingClientRect();
+    setAt({ left: Math.min(Math.max(box.left + box.width / 2, 133), window.innerWidth - 133), top: box.top });
+  };
+  const shown = at !== null;
+  useEffect(() => {
+    if (!shown) return;
+    const hide = () => setAt(null);
+    window.addEventListener("scroll", hide, true);
+    return () => window.removeEventListener("scroll", hide, true);
+  }, [shown]);
+  return { at, show, hide };
+}
+
+/**
+ * Draws a floating tip on the page itself, so a row's transform or a panel's
+ * clipping can't move or cut it, inside a root that keeps the lab's styles.
+ */
+export function FloatLayer({ children }: { children: ReactNode }) {
+  return createPortal(<div className="lt-float-root">{children}</div>, document.body);
+}
+
+/**
+ * A small "i" button with a short explanation. Opens on hover or click. A
+ * floating tip is placed against the window and drawn on the page itself, for
+ * one inside a box that scrolls, clips or moves (the recent signals strip).
+ */
 export function InfoTip({
   children,
   label = "What does this mean?",
+  floating = false,
 }: {
   children: ReactNode;
   label?: string;
+  floating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const float = useFloat();
+  const shown = floating ? float.at !== null : open;
+  const show = (el: HTMLElement) => (floating ? float.show(el) : setOpen(true));
+  const hide = () => (floating ? float.hide() : setOpen(false));
   const id = useId();
+  const body = (
+    <span role="tooltip" id={id} className={`lt-tip-body${floating ? " floating" : ""}`} style={floating ? (float.at ?? undefined) : undefined}>
+      {children}
+    </span>
+  );
   return (
-    <span
-      className="lt-tip"
-      onMouseLeave={() => setOpen(false)}
-      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-    >
+    <span className="lt-tip" onMouseLeave={hide} onKeyDown={(e) => e.key === "Escape" && hide()}>
       <button
         type="button"
         className="lt-tip-button"
         aria-label={label}
-        aria-expanded={open}
-        aria-describedby={open ? id : undefined}
-        onClick={() => setOpen((v) => !v)}
-        onMouseEnter={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        aria-expanded={shown}
+        aria-describedby={shown ? id : undefined}
+        onClick={(e) => (shown ? hide() : show(e.currentTarget))}
+        onMouseEnter={(e) => show(e.currentTarget)}
+        onBlur={hide}
       >
         <InfoIcon size={15} aria-hidden />
       </button>
-      {open && (
-        <span role="tooltip" id={id} className="lt-tip-body">
-          {children}
-        </span>
-      )}
+      {shown && (floating ? <FloatLayer>{body}</FloatLayer> : body)}
     </span>
   );
 }
@@ -873,6 +911,19 @@ function subscribeClock(callback: () => void) {
   };
 }
 /** Wall-clock milliseconds, ticking each second. 0 before hydration. */
+/** Whether a media query matches, kept in step as the window changes. False on the server. */
+export function useMedia(query: string) {
+  return useSyncExternalStore(
+    (change) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", change);
+      return () => media.removeEventListener("change", change);
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
+}
+
 export function useNow() {
   return useSyncExternalStore(
     subscribeClock,
