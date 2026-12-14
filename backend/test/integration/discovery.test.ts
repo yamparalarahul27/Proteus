@@ -272,3 +272,39 @@ it('DISC-012 stores a token image URL and keeps it when a later response has non
   await run();
   expect(await images()).toEqual([{ mint: a.tokenMint, image_url: image }, { mint: b.tokenMint, image_url: newer }]);
 });
+
+it('DISC-013 fills only missing token logos from tracked-pool refreshes', async () => {
+  const { cg, clock, run } = setup();
+  const originalLogo = 'https://coin-images.coingecko.com/original.png';
+  const refreshedLogo = 'https://coin-images.coingecko.com/refreshed.png';
+  const existing = pool('existing', { tokenImageUrl: originalLogo });
+  const missing = pool('missing');
+  const unavailable = pool('unavailable');
+  cg.setTrendingPools(1, [existing, missing, unavailable]);
+  await run();
+
+  clock.advance(hour);
+  cg.setTrendingPools(1, []);
+  cg.setPoolsMulti([existing, missing, unavailable].map((record) => ({
+    ...record,
+    tokenName: 'Name from refresh',
+    tokenSymbol: 'REFRESH',
+    tokenImageUrl: record === unavailable ? null : refreshedLogo,
+  })));
+  const multi = vi.spyOn(cg, 'poolsMulti');
+  await run();
+
+  expect(multi.mock.calls).toEqual([[[existing.address, missing.address, unavailable.address]]]);
+  const { rows } = await db.query(`
+    SELECT mint, symbol, name, image_url, first_seen_at, last_seen_at FROM tokens ORDER BY mint
+  `);
+  const expected = [[existing, originalLogo], [missing, refreshedLogo], [unavailable, null]] as const;
+  expect(rows).toEqual(expected.map(([record, image_url]) => ({
+    mint: record.tokenMint,
+    symbol: record.tokenSymbol,
+    name: record.tokenName,
+    image_url,
+    first_seen_at: start,
+    last_seen_at: start,
+  })));
+});
