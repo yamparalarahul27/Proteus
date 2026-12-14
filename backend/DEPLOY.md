@@ -174,11 +174,13 @@ docker compose -f docker-compose.prod.yml build --pull backend
 docker compose -f docker-compose.prod.yml up -d --wait
 ```
 
-If the update changes `deploy/Caddyfile`, recreate Caddy to load it.
+If a release also changes `deploy/Caddyfile`, recreate Caddy to load it.
 
 ```sh
 docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate caddy
 ```
+
+Caddyfile-only change: `git pull --ff-only`, then `docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate caddy` (the backend keeps running; a plain restart keeps the old single-file mount). Check: `curl -s -H 'Accept-Encoding: gzip' -o /dev/null -w '%{size_download}\n' https://<API_DOMAIN>/api/screener` should be a small fraction of the uncompressed size.
 
 ## Daily PostgreSQL backups
 
