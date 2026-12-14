@@ -100,6 +100,20 @@ export function createMarketRepo(db: Queryable) {
       return rowCount ?? 0;
     },
 
+    async fillMissingImages(pools: readonly PoolRecord[]): Promise<void> {
+      const images = new Map<string, { mint: string; image_url: string }>();
+      for (const { tokenMint: mint, tokenImageUrl: image_url } of pools) {
+        if (image_url !== null) images.set(mint, { mint, image_url });
+      }
+      if (!images.size) return;
+
+      await db.query(`
+        UPDATE tokens SET image_url = fresh.image_url
+        FROM jsonb_to_recordset($1::jsonb) AS fresh(mint text, image_url text)
+        WHERE tokens.mint = fresh.mint AND tokens.image_url IS NULL
+      `, [JSON.stringify([...images.values()])]);
+    },
+
     async setMainPools(): Promise<void> {
       await db.query(`
         WITH best AS (

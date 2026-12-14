@@ -74,6 +74,7 @@ Every ID is one or more tests, named `'<ID> <short behavior>'`. Write each test 
 - DISC-010 (I): RPC failures are recorded when every attempted mint read fails, any success marks RPC healthy, and `AUTHORITY_CHECK` records the final counts
 - DISC-011 (I): with the default `new_pages` of 0, discovery makes no new-pools request and stores only trending tokens
 - DISC-012 (I): discovery stores a token's image URL, and a later response without one keeps the stored URL — [02 §2](02-Data-Models.md)
+- DISC-013 (I): a tracked-pool refresh fills a null token image, preserves an existing image and leaves a null image when the refresh has none. The refresh preserves the token's name, symbol and tracking timestamps.
 
 ## §6 Screen — B06
 <a id="s6"></a>

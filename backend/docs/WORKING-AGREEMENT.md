@@ -13,6 +13,12 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Next step** — B18 — secret scan (tree and history), judges' README, demo video, make the repo public after a clean scan, submit on Superteam Earn.
 
+**Token logo backfill (2026-12-14)** — Done. Discovery fills null token images
+from the existing tracked-pool response in the same market transaction.
+DISC-013 verifies that the refresh preserves existing images, token names,
+symbols and tracking timestamps. The live diagnostic is recorded in
+[CoinGecko API findings](../../docs/coingecko-api-findings.md#solana-token-logos--14-december-2026-follow-up).
+
 **B16 Telegram polish (2026-12-13)** — Done. The public buy, sell, brake, proof and kill-switch notices use the revised copy. Only committed kill-switch changes enqueue notices. Next in the run order is B18 final handoff after the completed B17 deployment work.
 
 **B20 scorecard handoff** — Code complete, awaiting review. Branch `feat/stop-scorecard-api` adds `GET /api/books/:id/stop-scorecard` (STOPCARD-003), the pure `paper-fixed-stop-v1` grader (STOPCARD-002) and the public filter on `GET /api/positions/:id` events (STOPCARD-004). The response matches the shared contract unchanged. The dashboard panel (STOPCARD-005, on `main`) calls the route in live mode and shows its error state until a backend with the route is deployed.
@@ -41,6 +47,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 | Prompt | Status | Date | Tests passing | Notes |
 |---|---|---|---|---|
+| Token logo backfill | done | 2026-12-14 | DISC-013 (1 integration) | The existing tracked-pool refresh fills null images. Backend gates passed. |
 | B00 Backend package | done | 2026-12-09 | SETUP-001 (3 unit, 1 integration) | Backend gates and root checks passed |
 | B01 Config, DB, journal | done | 2026-12-09 | CFG-001–005, DB-001–002, JRN-001–004 | 17 new tests passed, local `ltl` migrated and seeded |
 | B02 Core libs | done | 2026-12-09 | LIB-001–007 (25 unit) | All backend gates passed |
@@ -66,6 +73,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-14 — Discovery began filling null token logos from its tracked-pool refresh.
 - 2026-12-14 — B19 wired the dashboard to the live backend and Rahul verified the live pages.
 - 2026-12-13 — B16 follow-up polished public Telegram messages and suppressed duplicate kill-switch notices.
 - 2026-12-10 — B17 added the production Docker image, Compose stack, Caddy TLS and admin isolation, and the VM cutover and backups runbook.
@@ -184,6 +192,13 @@ The living status of the backend. Every agent reads this first and updates it la
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
 
+### 2026-12-14 · Codex · Token logo backfill diagnostic and fix
+
+- **Findings** Live pool, multi-token and token-info responses returned identical logos for Fartcoin, $WIF and Punch. The deployed token API returned null for Fartcoin and $WIF. The broader probe returned pool and multi-token logos for all seven additional sampled mints with null stored images. The earlier refresh wrote pool metrics only. The raw results are in `docs/coingecko-api-findings.md`.
+- **Changed** `src/db/repos/market.ts` fills null images with one set-based update. `src/data/discovery.ts` calls it after refreshing pool metrics in the existing transaction, using the same CoinGecko response.
+- **Tests** Added DISC-013 to `07-TDD.md` and `test/integration/discovery.test.ts`. It reproduced the missing logo and passed after the fix, covering all three image cases in one batch and verifying the other token fields.
+- **Gates** Backend lint, typecheck, 291 unit and 161 Docker PostgreSQL integration tests, build and zero skips passed.
+
 ### 2026-12-14 · Codex · Caddy compression and B19 closeout
 
 - **Changed** `deploy/Caddyfile` enables zstd and gzip for HTTPS. `DEPLOY.md` documents the Caddy restart and screener size check. This file records Rahul's B19 verification, the production notes and B18 as the next step.
@@ -245,15 +260,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Root lint, typecheck, tests and build passed (INT-006). Backend gates not rerun: `backend/` code and the contract are unchanged.
 - **Docs** This file only. No Docker or PostgreSQL on the machine, so live mode was checked against a stand-in that serves schema-validated fixtures over REST and `/ws`.
 
-### 2026-12-10 · Codex · B17 deployment
-
-- **Changed** `Dockerfile`, `.dockerignore`, `.gitignore`, `.env.prod.example`, `docker-compose.prod.yml`, `deploy/Caddyfile`, and `scripts/{gates,test-image}.sh`.
-- **Tests** DEP-001 passed (1), including HTTP 200, Docker health and all five SQL migrations. A throwaway Compose stack with a restrictive checkout verified local TLS, HTTP and HTTPS admin 404s, the loopback admin route, WebSocket upgrade, and a PostgreSQL dump/restore with both expected settings.
-- **Gates** Backend lint, typecheck, 237 unit tests, 138 PostgreSQL integration tests, build, zero skips and DEP-001 passed. Root lint, typecheck, 8 tests and build passed with existing Turbopack warnings.
-- **Docs** Added `DEPLOY.md` and updated `CONFIG.md`, `01-Conventions.md`, `04-Config.md` and `07-TDD.md`. The owner still runs the live VM cutover.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B17 added the production Compose stack, Caddy restrictions and deployment runbook. Local HTTPS, admin isolation, WebSocket and dump/restore passed, along with DEP-001, 237 unit and 138 integration tests, zero skips and root gates. The live VM cutover remained an owner action at that point.
 - 2026-12-10 · Codex · B16 added Telegram notices and documented the live channel check. TG-001–009 passed with 237 unit and 138 PostgreSQL integration tests, zero skips and green backend and root checks.
 - 2026-12-10 · Codex · B15 added auto execution, recovery and the journaled admin kill switch. AUTO-001–007 and KILL-001–002 passed with 229 unit and 137 integration tests and green root checks.
 - 2026-12-10 · Codex · B14 added wallet sign-in, wallet-scoped routes and WebSocket, and signed alert execution. SIG-001, AUTH-001–004 and ALERT-001–007 passed with 228 unit and 122 integration tests and green root checks.

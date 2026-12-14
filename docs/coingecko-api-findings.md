@@ -404,6 +404,38 @@ calculations. Null, missing, zero, false and `"unknown"` are different states.
 CoinGecko coin IDs, network IDs, token mints and pool addresses are also different
 identifier classes; a symbol or name is not a unique asset identifier.
 
+### Solana token logos — 14 December 2026 follow-up
+
+CoinGecko Pro returned HTTP 200 for all seven requests. The pool calls used
+`include=base_token` and the main pool in the deployed API for each mint.
+The multi-token call requested all three mints together. These are the raw
+`image_url` strings from the included base token or token attributes.
+
+| Token and tracked pool | `pools/multi/{pool}` | `tokens/multi/{addresses}` | `tokens/{address}/info` |
+| --- | --- | --- | --- |
+| Fartcoin · `Bzc9NZfMqkXR6fz1DBph7BDf9BroyEf6pnzESP7v5iiw` | `https://coin-images.coingecko.com/coins/images/50891/large/fart.jpg?1729503972` | `https://coin-images.coingecko.com/coins/images/50891/large/fart.jpg?1729503972` | `https://coin-images.coingecko.com/coins/images/50891/large/fart.jpg?1729503972` |
+| $WIF · `EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx` | `https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg?1702499428` | `https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg?1702499428` | `https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg?1702499428` |
+| Punch · `A6KHMiFzn9AM7VKBtVP4fZNY9bCo2jP63R9dphaW1vrq` | `https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738` | `https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738` | `https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738` |
+
+The deployed token API returned `null` for Fartcoin and $WIF and the URL above
+for Punch. A follow-up pool batch with the backend's `include=base_token,quote_token,dex`
+also returned logos for all three. The same batch covered seven more tokens with
+null images in the deployed screener: pippin, Ban, TROLL, KMNO, ANSEM, DOOD and Bonk.
+Both pool include variants and the multi-token endpoint returned matching logos
+for all seven. Every null-logo mint in the public open-position response was
+already in this group or was Fartcoin or $WIF.
+
+In the backend, `parsePoolList` reads the included base token's `image_url`.
+Discovery upserts token metadata only for pools observed in trending or new
+feeds. Its refresh of already tracked pools writes pool metrics and leaves
+token metadata untouched, so a logo in a refresh response can go unwritten.
+The probe found no pool placeholder or missing image that a token endpoint could
+recover. The separate CoinGecko backfill stopped at the diagnostic step.
+
+References: [multi-pool data](https://docs.coingecko.com/reference/pools-addresses),
+[multi-token data](https://docs.coingecko.com/reference/tokens-data-contract-addresses),
+[token info](https://docs.coingecko.com/reference/token-info-contract-address).
+
 ## 9. What these responses do not establish
 
 CoinGecko's verified market and wallet data does not by itself establish:

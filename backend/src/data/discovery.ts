@@ -132,6 +132,7 @@ export function createDiscovery({ db, cg, rpc, clock, getSettings, journal }: Di
         await txMarket.upsertPools(data.observed, at);
         await txMarket.clearTrendingExcept(data.trending);
         const refreshed = await txMarket.refreshPools(data.refreshes, at);
+        await txMarket.fillMissingImages(data.refreshes);
         await txMarket.setMainPools();
         await reportOk(tx, 'coingecko', at);
         await journal.append(tx, {
