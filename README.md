@@ -1,279 +1,215 @@
-# Long-Tail Lab · Paper frontend
+# Proteus — a Long-Tail Lab for Solana
 
-The default route now opens a public, interactive paper-dashboard preview in the
-existing Token Edge / Proteus visual style. All tokens, fills, prices, screening
-checks, regime values and returns on these screens are deterministic fictional
-fixtures. No API keys, login, wallet, provider requests or trading are needed.
+Test a trading strategy on long-tail Solana tokens with rug screening, real
+Jupiter quotes for trading costs, and enforced exit rules. Follow the strategy's
+public paper trades, then use your own wallet to sign small trades. Proteus hashes
+each completed UTC day's public journal and posts the hash on Solana.
 
-```bash
-npm ci
-npm run dev -- --hostname 127.0.0.1
-```
+## Live links
 
-Open http://127.0.0.1:3001.
+- [Proteus dashboard](https://proteus.defitriangle.xyz)
+- [API health](https://api.proteus.defitriangle.xyz/api/health)
+- [Telegram channel](https://t.me/longtaillab)
+- [Proofs page](https://proteus.defitriangle.xyz/proofs)
+- Demo video — VIDEO_LINK
 
-- `/`: overview, aggregate equity, strategy cards and open positions.
-- `/books`: strategy comparison; `/books/calm-rise`, `/books/steady-climber`,
-  `/books/trending-control`: recipes, risk limits, equity and positions.
-- `/positions`: open positions and closed trade history, with book/token filters
-  and expandable fill details.
-- `/screener`: eligibility filters, token search and individual screening checks.
-- `/operations`: the existing authenticated Proteus workspace, with its existing
-  configuration requirements described below. `/explorer` and reports remain available.
+## How it works
 
-Filters are URL-backed and survive reloads. The sample is frozen at 7 December
-2026, 08:30 UTC; it does not represent historical or live performance. Net PnL,
-equity and win rate derive from the same position fixtures in
-`src/lib/lab/mock-data.ts`. Open PnL subtracts entry fees, excluding future exit
-costs. Fixture fill prices include modeled impact. Equity charts show closed-fill
-points plus the final open-position mark; sampled drawdown is not continuous
-mark-to-market drawdown. Chart values are also available as a table.
+1. **Discover tokens.** Read CoinGecko's trending Solana pools. For each tracked
+   token, use the pool with the most liquidity as its main pool.
 
-Frontend components live in `src/components/lab`. Replace the fixture module with
-a typed backend adapter when the books, positions, screener and regime APIs are
-ready. Wallet signing, live execution, daily proofs, WebSocket updates and a
-strategy builder are outside this frontend PR.
+2. **Screen for rug risk.** A token needs a main pool and must be outside the
+   exclusion list. It then has to pass these six checks at the default thresholds.
 
-Validation: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+   | Check | Requirement |
+   | --- | --- |
+   | Pool liquidity | At least $100,000 |
+   | 24-hour pool volume | At least $50,000 |
+   | Pool age | At least 3 days |
+   | Mint authority | A Solana RPC read must confirm it is revoked |
+   | Freeze authority | A Solana RPC read must confirm it is revoked |
+   | Price agreement | A positive CoinGecko token price within 2% of the main pool price |
 
----
+3. **Check the market regime.** The market is risk-on when SOL is above its
+   3-day average and more than half of eligible tokens with known 24-hour
+   changes are up. That breadth check needs at least 10 such tokens. Otherwise
+   the market is risk-off.
 
-# Project Proteus
+4. **Rank candidates in three strategy books.** Calm Rise and Steady Climber
+   take new entries only when the market is risk-on. Trending Control uses the
+   same screen without the regime filter.
 
-Proteus is a Solana market-operations workspace for small teams. Monitor selected
-token pools, investigate changes from your own Claude Code or Codex, and publish
-reports after human review. Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-tail).
+   | Book | What it looks for | Stop below entry | Trail starts above entry | Trail below high | Max hold |
+   | --- | --- | --- | --- | --- | --- |
+   | Calm Rise | The calmest third by 14-day daily range, trading above their 3-day average | 8% | 15% | 12% | 7 days |
+   | Steady Climber | Up over 24 hours and 7 days, with 24-hour volume above its 7-day average | 10% | 20% | 15% | 3 days |
+   | Trending Control | The top 5 eligible tokens by trending rank | 10% | — | — | 3 days |
 
-**Intended domain:** [protesu.defitriangle.xyz](https://protesu.defitriangle.xyz).
-This repository does not establish that the domain is deployed.
+5. **Size the position and apply the daily loss brake.** Divide the trade's risk
+   budget by the stop distance as a fraction of entry. Cap the result by the
+   money left in the book's pot. Entry checks also cover data freshness,
+   available slots, duplicate holdings, and adverse quote impact. The brake
+   pauses new entries when realized losses reach the UTC day's limit.
 
-## Run locally
+6. **Price paper fills with Jupiter.** Quote USDC into the token for an entry
+   and the full token position back into USDC for an exit. Use the quoted
+   amounts and price impact, and add a modeled transaction fee to each fill.
 
-Requires **Node.js 22.17+** (including `node:sqlite`) and npm.
+7. **Enforce exit rules.** The backend checks the fixed stop, the trailing stop
+   once armed, and the hold deadline. A trigger starts a paper exit, raises a
+   sell alert, or starts an auto exit. The kill switch also queues auto exits.
 
-```bash
-npm ci
-cp .env.example .env.local
-# Fill COINGECKO_API_KEY, a unique PROTEUS_OWNER_PASSWORD (12+ characters),
-# PROTEUS_ORIGIN and a random CRON_SECRET. Never commit these values.
-npm run dev -- --hostname 127.0.0.1
-```
+8. **Write the journal.** Record book runs, risk rejections, fills, exit
+   triggers, and retries. Trading state changes and their journal entries
+   commit together.
 
-Open [127.0.0.1:3001/operations](http://127.0.0.1:3001/operations). Sign in as **Owner** with your
-configured password. The password initializes the owner only on an empty database;
-changing the environment later does not reset an existing account. Use Workspace
-→ Your account to change a password; this revokes that user's sessions. The pilot
-has no email delivery or self-service account recovery.
+9. **Post the daily proof.** After the UTC day closes, hash the public journal
+   rows and publish the digest in a Solana Memo transaction.
 
-Local storage is `.data/proteus.sqlite`, ignored by Git. It persists across restarts
-and contains private workspace context. Keep it and backups on protected, encrypted
-disk. The database is not automatically copied to a hosted deployment.
+## Modes
 
-```bash
-npm test              # Isolated rule, storage and permission tests; no paid API calls
-npm run lint
-npm run typecheck
-npm run build
-npm run start
-```
+- **Paper.** The backend simulates entries and exits. Paper activity is public
+  and included in the daily proofs.
+- **Alert.** Follow a book that has alerts enabled. Sign each buy and sell with
+  your own wallet. Your signals, positions, and journal entries are private to
+  your wallet session in Proteus. The B21 exit editor lets you move the stop and
+  the start of an unarmed trail on your own open alert position. The editor
+  requires `NEXT_PUBLIC_LAB_USER_STOPS=on` in the frontend build.
+  On the public deployment, alerts are switched off for every book, so
+  following a book with a real wallet produces no signals. To try the full
+  flow without money, use "Try it with a paper wallet" on the
+  [Trade page](https://proteus.defitriangle.xyz/trade).
+- **Auto.** A configured server burner wallet signs and executes swaps. Auto
+  activity is public and included in the proofs. This mode is for self-hosting
+  and is disabled by default.
 
-If Turbopack cannot bind its worker port in a restricted environment, use
-`npm run build -- --webpack`. Production compilation was verified with Webpack.
-
-## Working workflow
-
-1. Add a token mint, select one returned pool, and set reserve/price thresholds.
-2. Collect a baseline. Start the local runner below for background collection.
-3. Consecutive observations can open a case. Assign an owner and review saved
-   before/after evidence, source paths, HTTP status, and retrieval timestamps.
-4. Connect your assistant under **Connect AI**. It can investigate and save findings.
-5. Draft a seven-day review, edit the context, then **Approve and publish**.
-   Published reports have a public URL; drafts, case notes and member lists remain
-   private. Reports preserve their first/latest source evidence. Publication is
-   immutable: make a new report to correct a published version.
-
-The compact light UI retains the Token Edge palette, Geist Sans, Geist Mono and
-Geist Pixel Square wordmark, Phosphor icons, and a 14px minimum font size. The
-original REST/WebSocket inspector remains at `/explorer`, behind sign-in.
+The operator's kill switch blocks new entries in all three modes. It queues open
+auto positions for exit. Other exits continue under their existing rules.
 
 ## How CoinGecko API is used
 
-- Onboarding: Solana token pools and token relationships identify the token and
-  available pools. Pool selection is explicit, not inferred from the first result.
-- Collection: token market data plus the selected pool, two REST requests per check.
-  Saved metrics include reference price, pool reserve value, 24h volume and buy/sell
-  counts when populated. Nulls remain null.
-- Investigation: bounded recent pool trades and OHLCV, two calls on demand,
-  limited to once per minute per project. These are samples, not complete ledgers.
-- Inspector: existing REST payload explorer and C1/G1/G2/G3/G5 WebSocket channels.
-  Streams run only on explicit connection and have time/update limits.
-- Provider keys stay server-side. Public views and exports credit CoinGecko.
+The backend calls these endpoints under the CoinGecko Pro API base.
 
-Rules compare the **same selected pool** and adjacent successful snapshots no more
-than one hour apart. Reserve rules trigger on percentage declines; price rules on
-absolute percentage movement. At most one unresolved case per project/rule is open.
-Failed collection retains prior evidence and surfaces an error. Missing metrics do
-not become zero; stale snapshots are labeled. Provider retrieval time is not a
-promise that the upstream data is current.
+| Endpoint | What Proteus uses |
+| --- | --- |
+| `/onchain/networks/solana/trending_pools` | Discover Solana pools and retain their trending ranks. |
+| `/onchain/networks/solana/new_pools` | Optional discovery feed, disabled by default. |
+| `/onchain/networks/solana/pools/multi/{addresses}` | Refresh tracked pools' liquidity, volume, price, age, and 24-hour change. Pool calls include token metadata such as names, symbols, decimals, and logos. |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Read complete daily candles for Calm Rise and Steady Climber. |
+| `/onchain/simple/networks/solana/token_price/{mints}` | Compare token and pool prices in the screen and mark open positions. |
+| `/coins/solana/market_chart?vs_currency=usd&days=3` | Compare the latest SOL price with its 3-day average. Pool price changes supply the breadth check. |
 
-USD pool reserve changes can reflect prices and swaps as well as liquidity changes.
-Proteus does not certify withdrawals, wallet identity, market-maker obligations,
-security, or sellability. Rolling 24-hour activity windows are never added together.
-A report clearly describes observed coverage; starting today does not give a full
-week of historical monitoring.
-
-See [verified API findings](docs/coingecko-api-findings.md) and
-[MVP scope and acceptance criteria](docs/proteus-mvp.md).
+Data screens display **Data by CoinGecko API**.
 
 ## How Solana is used
 
-Projects are identified by Solana token mint and pool addresses. All collection and
-investigation endpoints use CoinGecko's `solana` network. No wallet connection,
-private wallet key, custom program or transaction signature is required. Solana RPC
-and Jupiter are deliberately deferred until transaction verification or routed
-quotes are part of the product.
+- **Swaps.** Jupiter Swap API v2 supplies orders and quotes. Alert and auto modes
+  submit signed swap transactions through Jupiter.
+- **Wallet sign-in.** Your wallet signs a one-time message to prove ownership.
+  Solana RPC also supplies mint authority data and transaction status.
+- **Public record.** Proteus posts the daily SHA-256 digest as a Solana Memo.
+  Each posted proof links to its transaction on Solscan.
 
-## Bring your own agent
+## Verify a proof yourself
 
-In **Connect AI**, create an agent key scoped to selected projects. Copy it once and
-set `PROTEUS_AGENT_TOKEN` in your terminal. The server stores only its hash; revoking
-it blocks future requests. Member credentials and provider keys are not agent keys.
+Open the [Proofs page](https://proteus.defitriangle.xyz/proofs), choose a posted
+UTC day, and open its Solscan link to see the Memo. The hash covers that completed
+day's public journal rows in sequence order. Each row is serialized as JSON
+with sorted object keys, and the rows are joined with newlines.
 
-```bash
-# Use your actual deployment origin; HTTP loopback is suitable for local testing.
-# Claude Code
-claude mcp add --transport http proteus https://YOUR_HOST/api/mcp \
-  --header "Authorization: Bearer $PROTEUS_AGENT_TOKEN"
+With backend dependencies installed, run this from `backend/`. Replace
+`<YYYY-MM-DD>` with the posted UTC date.
 
-# Codex
-codex mcp add proteus --url https://YOUR_HOST/api/mcp \
-  --bearer-token-env-var PROTEUS_AGENT_TOKEN
+```sh
+npm run verify:proof -- <YYYY-MM-DD> https://api.proteus.defitriangle.xyz
 ```
 
-| Tool                 | Function                                         |
-| -------------------- | ------------------------------------------------ |
-| `list_cases`         | Accessible projects and bounded cases            |
-| `get_case_evidence`  | Before/after observations, notes and caveats     |
-| `refresh_project`    | Rate-limited fresh snapshot; consumes credits    |
-| `get_market_context` | Bounded trades and candles for a configured pool |
-| `save_investigation` | Append an explicitly agent-authored finding      |
-| `draft_report`       | Submit a draft, never publish                    |
+The verifier fetches the public rows and recomputes their SHA-256. It checks the
+API's hash, row count, sequence range, and memo text. It then fetches the
+transaction from Solana RPC and checks that it succeeded and carries the same
+Memo. It prints `MATCH` when all checks pass.
 
-Try: “Review open Proteus cases. Inspect evidence and market context, distinguish
-observations from hypotheses, cite observation IDs and timestamps, save findings,
-and draft a weekly update for human review.”
+## What the numbers mean
 
-MCP uses the official SDK's stateless Streamable HTTP transport. An integration
-check verifies initialization, tool discovery, scoped access and revocation:
+Paper results are simulated and make no performance claim. Real Jupiter quotes
+supply fill prices and price impact. The transaction fee is modeled.
 
-```bash
-# Requires a running local app and at least one saved project.
-# Creates and revokes a temporary agent key. No CoinGecko calls are made.
-node --env-file=.env.local scripts/check-mcp.mjs
+The fixed-stop scorecard shows that some paper exits filled within seconds of the
+engine's stop trigger. On thin pools, selling the full position can cost more
+than the stop budget. A fast drop can gap through the stop before the next check.
+
+On 11 Dec 2026 at 12:07 UTC, the backend moved from a laptop to a server. Price
+checks paused briefly around the move. STONK gapped through its stop. Punch's
+trailing stop armed at the first check after the move.
+
+09 Dec 2026 was a test day with no public journal rows. See the
+[dashboard](https://proteus.defitriangle.xyz) for the current results.
+
+## Architecture
+
+The Next.js frontend runs on Vercel. The backend uses Node.js 22, TypeScript,
+Fastify, PostgreSQL, Vitest, and Zod. It runs on an AWS VM with Docker Compose
+and Caddy for HTTPS. The frontend and backend share types and validation schemas
+in `backend/src/contract`.
+
+```text
+Next.js on Vercel  ── HTTPS REST + WebSocket ──>  Caddy on AWS
+                                                    │
+                                                 Fastify ── PostgreSQL
+                                                    │
+                                          CoinGecko · Jupiter · Solana RPC
 ```
 
-A real local Codex session was also verified end to end: `list_cases` →
-`get_case_evidence` → `save_investigation` → `draft_report`. It saved an investigation
-and report with evidence references, while leaving the case open and the report
-unapproved and publicly inaccessible. This used an isolated, clearly labeled
-simulated case; it did not modify pilot data or consume CoinGecko credits.
+An earlier operations workspace lives at /operations; see [docs/proteus-workspace.md](docs/proteus-workspace.md).
 
-Reproduce it with a built app and an authenticated Codex CLI:
+## Run locally
 
-```bash
-npm run build -- --webpack
-node scripts/check-codex-workflow.mjs
+Use Node.js 22.17 or later, npm, and Docker Compose.
+
+### Backend
+
+From the repository root, install the backend dependencies and copy the template.
+
+```sh
+cd backend
+npm ci
+cp .env.example .env
 ```
 
-The test starts a separate server on port 3002, uses temporary project-scoped
-credentials, verifies stored output and the authenticated review queue, and stops
-and removes its isolated workspace afterward. It uses Codex model usage. Read the
-[recorded checks](docs/evidence/codex-workflow-local.json) and
-[generated report draft](docs/evidence/codex-report-draft.md).
+In `backend/.env`, set `COINGECKO_API_KEY`, `JUPITER_API_KEY` for the default
+Jupiter endpoint, and `SOLANA_RPC_URL`. Use `DATABASE_URL` for the local Postgres
+container and `DATABASE_URL_TEST` if you override the test database default.
+Set `WEB_ORIGIN` if your frontend runs on a different origin. Leave auto mode
+and proof posting off for a local paper run.
 
-Noninteractive Codex requires explicit approval for the two write tools. The test
-sets per-invocation `approval_mode="approve"` only for `save_investigation` and
-`draft_report`, following the [Codex MCP configuration reference](https://learn.chatgpt.com/docs/extend/mcp).
-It does not change global configuration or enable publication. Interactive users
-can approve draft-writing tool calls when prompted. Claude Code sessions remain
-unverified.
-Agents cannot change rules, manage members/keys, resolve cases, approve or publish.
-External metadata and notes are treated as untrusted content, not instructions.
-Proteus computes metrics; the customer's assistant reasons over evidence and saves
-proposals. Monitoring does not require AI. Unattended AI runners are not included.
-
-## Hosting and scheduling
-
-For an ephemeral/serverless deployment, set `DATABASE_URL` to a private managed
-Postgres connection; SQLite is refused on Vercel without Postgres. The app creates
-one `proteus_workspace` table using its server credential. Do not expose it via a
-public database API. Use TLS and encrypted storage as required by your provider.
-The Postgres adapter uses revision-based compare-and-swap to avoid lost writes.
-It still needs live validation against the chosen managed database.
-
-Set the production HTTPS `PROTEUS_ORIGIN`, owner bootstrap password, CoinGecko key,
-`DATABASE_URL`, and `CRON_SECRET` as deployment secrets. The origin must match the
-browser exactly. Production cookies are Secure and HttpOnly. Members share a single
-workspace; this is a private pilot, not multi-tenant SaaS. Each deployment needs its
-own database. Operator membership can be removed by the owner, revoking sessions.
-
-For local collection, leave the app server running and start the separate runner:
-
-```bash
-npm run monitor:watch
-# From another terminal:
-npm run monitor:stop
-# Or perform one cycle:
-npm run monitor
+```sh
+npm run db:up
+npm run gates
+npm start
 ```
 
-The runner checks immediately, then every 15 minutes from completion. It works
-without a browser or AI session, but the computer must be awake and the app server
-must remain running. It is not installed as an OS startup service. Ctrl+C or the
-stop command finishes the current request, records a stopped heartbeat, and removes
-its lock. A stale lock from a crashed process is removed on the next start attempt;
-rerun the start command after that message. Logs go to the terminal; the initial
-local pilot was started with output in `.data/monitor.log`.
+`db:up` starts Docker Postgres. The gates run lint, type checks, unit and
+integration tests, and the build. Startup runs migrations and seeds the books.
 
-The Projects and Workspace views show runner liveness, next check, last collection
-counts and failures. Heartbeats update every 30 seconds; a heartbeat older than
-90 seconds is labeled not responding. The UI refreshes visible workspace data
-once a minute, so liveness changes can take up to another minute to appear.
-Existing databases gain this optional state automatically on first heartbeat.
+### Frontend
 
-A local lock prevents duplicate processes; a database lease prevents overlapping
-collection cycles from other runners or schedulers. Temporary HTTP/server failures
-are retried within one minute; failed project checks retain previous evidence and
-are retried on the next normal cycle. Missing or invalid credentials stop the runner.
-No rapid catch-up cycles run after sleep. A shorter `--interval-seconds=N` is
-available for isolated tests; it does not bypass the provider collection cooldown.
+From the repository root, run `npm ci`. Put these local URLs in `.env.local`.
 
-For external scheduling, call `GET /api/cron` every 15 minutes with
-`Authorization: Bearer <CRON_SECRET>`. This records cycle results but does not claim
-a local runner is alive. The portable one-shot `npm run monitor` uses this endpoint.
-No external scheduler is provisioned by this repository.
+```dotenv
+NEXT_PUBLIC_LAB_API_URL=http://localhost:8080
+NEXT_PUBLIC_LAB_WS_URL=ws://localhost:8080/ws
+```
 
-Three projects × two calls × 96 checks/day ≈ **17,280 REST calls per 30 days**,
-before onboarding, investigation, retries, and inspector/stream usage.
+Run `npm run dev` and open [http://localhost:3001](http://localhost:3001).
 
-Pilot limits: three projects, ten members, ten agent keys, 5,000 shared snapshots,
-100 reports, 100 notes per case, 500 activity entries. Cases are retained; the UI
-shows the latest 200. This bounded document storage model should be replaced with
-normalized tables before expanding beyond a small pilot.
+## Hackathon work and team
 
-Commercial launch also needs an ongoing CoinGecko plan after hackathon access
-ends. Confirm rights for project-specific evidence delivered to third-party AI
-clients; this app is not an unrestricted API proxy. See
-[CoinGecko licensing guidance](https://support.coingecko.com/articles/1043089972-what-are-the-differences-between-commercial-and-custom-licenses).
+Built from 3 Dec 2026 for the Trading and financial markets track of the
+[Superteam × CoinGecko Long Tail hackathon](https://superteam.fun/earn/hackathon/long-tail).
+We built the public paper runner, the screener and strategy books, wallet-signed
+alerts, Telegram updates, the fixed-stop scorecard, and daily on-chain proofs.
 
-## What was built during Long Tail
+- **Backend** — Sid
+- **Frontend** — Rahul [@yamparalarahul27](https://github.com/yamparalarahul27)
 
-From 3 December 2026: persistent project monitoring, threshold cases, team sessions,
-project-scoped agent tools, investigation notes, report review/publication, and
-scheduler support. The earlier Token Edge UI contributes visual foundations; the
-operations workflow is new. No fabricated observations are seeded into the app.
-
-Remaining submission work: configure and verify hosting/Postgres/external scheduling, run a real
-Claude Code session, collect pilot feedback, capture two to four final
-screenshots, record the three-minute demo, and submit before **15 December 2026,
-23:59 UTC (16 December, 05:29 IST)**.
+Data by CoinGecko API. Quotes by Jupiter.
