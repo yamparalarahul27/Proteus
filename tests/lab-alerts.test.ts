@@ -10,10 +10,25 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TELEGRAM_URL, buyPost, exitChips, latestBuy } from "../src/lib/lab/alerts";
 import { books, positions } from "../src/lib/lab/mock-data";
-import { buyMessage } from "../backend/src/telegram/messages";
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 const book = (id: string) => books.find((b) => b.id === id)!;
+
+// The channel's exact buy template, from the backend contract. Read from the doc,
+// not the notifier's code: that imports backend-only packages (pg, decimal.js)
+// the app doesn't install, and the doc changes with every change to the post.
+const buyTemplate = () => {
+  const line = read("backend/docs/03-Contracts.md")
+    .split("\n")
+    .find((l) => l.startsWith("🟢 <b>{book}</b>"));
+  assert.ok(line, "backend/docs/03-Contracts.md has a buy template");
+  return line;
+};
+const fill = (template: string, values: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (_, key: string) => {
+    assert.ok(key in values, `a value for {${key}}`);
+    return values[key];
+  });
 
 test("alerts open the Lab's public Telegram channel", () => {
   assert.equal(TELEGRAM_URL, "https://t.me/longtaillab");
@@ -36,20 +51,40 @@ test("the preview uses the strategy's most recent buy", () => {
   assert.equal(latestBuy([], "calm-rise"), null);
 });
 
-test("the preview matches the backend's own buy post", () => {
+test("the preview matches the channel's buy post, as the backend contract writes it", () => {
   const post = buyPost("Calm Rise", { symbol: "ABC", cost: 25, entry: 0.0012, stop: 0.00108, impact: 0.12 });
-  const expected = buyMessage({
+  const expected = fill(buyTemplate(), {
     book: "Calm Rise",
     symbol: "ABC",
     cost: "25.00",
     price: "0.0012",
     stop: "0.00108",
-    impact: "-0.12",
+    stop_pct: "−10%",
+    adverse_impact: "0.12",
     mode: "paper",
   });
   assert.equal(`${post.lead} <b>${post.book}</b> ${post.text}`, expected);
-  // Tiny prices stay plain decimals, as the backend writes them.
-  assert.match(buyPost("X", { symbol: "T", cost: 1, entry: 1.23e-7, stop: 1e-7, impact: 0 }).text, /at 0\.000000123 · stop 0\.0000001 · impact 0%/);
+  // The backend's buyMessage wrote exactly this for the same fill on 13 Dec 2026.
+  assert.equal(expected, "🟢 <b>Calm Rise</b> · bought ABC · $25.00 at 0.0012 · stop 0.00108 (−10%) · cost 0.12% · paper");
+  assert.match(buyPost("X", { symbol: "T", cost: 1, entry: 1, stop: 0.9, impact: 0 }, "auto").text, / · auto$/);
+});
+
+test("the preview writes numbers by the contract's rules", () => {
+  const text = (p: { entry: number; stop: number; impact?: number; cost?: number }) =>
+    buyPost("X", { symbol: "T", cost: 1, impact: 0, ...p }).text;
+  // Prices round to four significant digits and stay plain decimals.
+  assert.match(text({ entry: 0.00123456, stop: 0.00111111 }), /at 0\.001235 · stop 0\.001111 \(−10%\)/);
+  assert.match(text({ entry: 1.23e-7, stop: 1e-7 }), /at 0\.000000123 · stop 0\.0000001 \(−19%\)/);
+  // A zero-width space breaks a long run of digits.
+  assert.match(text({ entry: 1.234e-12, stop: 1e-12 }), /at 0\.000000000​001234 · stop 0\.000000000​001 /);
+  // Halves round up, as the backend's decimals do: 1.0005 is just under a half as a float.
+  assert.match(text({ entry: 1.0005, stop: 0.925 }), /at 1\.001 · stop 0\.925 /);
+  assert.match(text({ entry: 1, stop: 0.925 }), /\(−8%\)/);
+  assert.match(text({ entry: 1, stop: 0.9, impact: 0.145, cost: 10.005 }), /^· bought T · \$10\.01 at .* · cost 0\.15% · paper$/);
+  // Only an adverse impact is a cost: a better fill than quoted costs nothing.
+  assert.match(text({ entry: 1, stop: 0.9, impact: -0.05 }), / · cost 0\.00% · /);
+  // A stop at entry reads as no move.
+  assert.match(text({ entry: 2, stop: 2 }), /\(\+0%\)/);
 });
 
 test("the strategy cards replace the watch strip, and every follow path reaches the alerts sheet", () => {
