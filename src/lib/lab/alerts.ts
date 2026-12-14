@@ -27,16 +27,31 @@ export function latestBuy(positions: readonly Position[], bookId: string): Posit
   return latest;
 }
 
-// The notifier's number formats (backend/src/lib/money.ts): dollars to two
-// places, prices to ten significant digits without an exponent.
-const usd = (n: number) => n.toFixed(2);
-const plain = (n: number) =>
-  n.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 10 });
+// The channel's number formats (backend/docs/03-Contracts.md, message templates).
+// Each number is formatted from its shortest decimal form, as the backend's
+// decimals are, so a half rounds up the same way.
+const decimals = (digits: Intl.NumberFormatOptions) =>
+  new Intl.NumberFormat("en-US", { useGrouping: false, roundingMode: "halfExpand", ...digits });
+const FOUR_SIGNIFICANT = decimals({ maximumSignificantDigits: 4 });
+const TWO_PLACES = decimals({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const WHOLE = decimals({ maximumFractionDigits: 0 });
+const exact = (n: number) => String(n) as `${number}`;
+
+/** A price: four significant digits, plain; a zero-width space breaks a long run of digits. */
+const price = (n: number) => FOUR_SIGNIFICANT.format(exact(n)).replace(/\d{9}(?=\d)/g, "$&​");
+const twoPlaces = (n: number) => TWO_PLACES.format(exact(n));
+
+/** The stop's move from entry, signed, to a whole percent. */
+function stopMove(entry: number, stop: number) {
+  // Twelve significant digits drop the division's float noise, so a 7.5% move stays a half.
+  const pct = Number(((stop / entry - 1) * 100).toPrecision(12));
+  return `${pct < 0 ? "−" : "+"}${WHOLE.format(exact(Math.abs(pct)))}%`;
+}
 
 /**
  * A buy as the channel writes it (backend/src/telegram/messages.ts, buyMessage),
- * split so the strategy name can be bold. The dashboard keeps price impact as
- * a cost; the post shows Jupiter's signed impact, so the sign flips back.
+ * split so the strategy name can be bold. The dashboard keeps price impact as a
+ * cost, which is what the post shows: only an adverse impact, never below zero.
  */
 export function buyPost(
   bookName: string,
@@ -46,6 +61,6 @@ export function buyPost(
   return {
     lead: "🟢",
     book: bookName,
-    text: `BUY ${p.symbol} · $${usd(p.cost)} at ${plain(p.entry)} · stop ${plain(p.stop)} · impact ${plain(-p.impact || 0)}%  [${mode}]`,
+    text: `· bought ${p.symbol} · $${twoPlaces(p.cost)} at ${price(p.entry)} · stop ${price(p.stop)} (${stopMove(p.entry, p.stop)}) · cost ${twoPlaces(Math.max(0, p.impact || 0))}% · ${mode}`,
   };
 }
