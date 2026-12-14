@@ -12,5 +12,6 @@ http://{$API_DOMAIN} {
 
 {$API_DOMAIN} {
 	import block_admin
+	encode zstd gzip
 	reverse_proxy backend:8080
 }

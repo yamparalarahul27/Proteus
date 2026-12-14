@@ -11,7 +11,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 **Status** — Done. The production Compose stack runs private PostgreSQL 16, the non-root backend, and Caddy. DEP-001 and the local Compose cutover rehearsal passed.
 
-**Next step** — The owner follows `backend/DEPLOY.md` for the VM cutover and hands Rahul the verified HTTPS URL for B19. PR 27 is merged, and B19 (`feat/lab-live-data`) is in review with Rahul. B18 final handoff follows in the run order.
+**Next step** — B18 — secret scan (tree and history), judges' README, demo video, make the repo public after a clean scan, submit on Superteam Earn.
 
 **B16 Telegram polish (2026-12-13)** — Done. The public buy, sell, brake, proof and kill-switch notices use the revised copy. Only committed kill-switch changes enqueue notices. Next in the run order is B18 final handoff after the completed B17 deployment work.
 
@@ -55,7 +55,7 @@ The living status of the backend. Every agent reads this first and updates it la
 | B11 Scorecard, API, WS, contract | done | 2026-12-10 | SCORE-001–002 (2 unit), API-001–005 and WS-001–002 (9 integration) | All 11 public routes, 24 fixtures, and backend and root checks passed |
 | B12 Scheduler, main, E2E | done | 2026-12-10 | SCHED-001–004 (7 unit), MAIN-001 (4 unit), E2E-001 (1 integration) | Merged. First live paper entries on 2026-12-10 (3 Trending Control fills, 2 `IMPACT_TOO_HIGH` rejects) |
 | B17 Deploy | done | 2026-12-10 | DEP-001 (1 Docker integration) | Local Compose HTTPS, admin block, WebSocket and PostgreSQL dump/restore passed |
-| B19 Wire the dashboard | in progress | 2026-12-12 | INT-001–009, WATCH-001–004, UX-002–006, STOPCARD-005–006 (80 root tests) | Judge review round 1 fixes are in PRs for Rahul's review. Live mode checked against a contract-fixture stand-in, not a real backend |
+| B19 Wire the dashboard | done | 2026-12-14 | INT-001–009, WATCH-001–004, UX-002–006, STOPCARD-005–006 (80 root tests) | Live pages checked against the real backend by Rahul on 2026-12-14; Rahul's B19 on main supersedes feat/lab-live-data (closed) |
 | B13 Daily proof | done | 2026-12-10 | PROOF-001–003 and PROOF-006 (12 unit), PROOF-004–005 (10 integration) | Completed UTC days, missed-proof backfill, signature recovery, verification against public Solana RPC |
 | B14 Auth + alert mode | done | 2026-12-12 | SIG-001, AUTH-002, ALERT-008 (7 unit), AUTH-001/003/004 and ALERT-001–009 (25 integration) | Auth migration is 004. Added 005 for alert persistence and privacy. 2026-12-12 follow-up: prepared quotes state their output units (ALERT-008) and a prepared signal can be skipped (ALERT-009). No migration. |
 | B15 Auto mode + kill switch | done | 2026-12-10 | AUTO-001–007 and KILL-001–002 (1 unit, 15 integration) | Shared blockhash-based reconciliation, public auto proofs, admin controls and green gates |
@@ -66,6 +66,7 @@ The living status of the backend. Every agent reads this first and updates it la
 
 ## Completed goals
 
+- 2026-12-14 — B19 wired the dashboard to the live backend and Rahul verified the live pages.
 - 2026-12-13 — B16 follow-up polished public Telegram messages and suppressed duplicate kill-switch notices.
 - 2026-12-10 — B17 added the production Docker image, Compose stack, Caddy TLS and admin isolation, and the VM cutover and backups runbook.
 - 2026-12-10 — B16 added asynchronous public Telegram messages for paper and auto buys, sells and brakes, admin kill toggles, and proofs.
@@ -112,7 +113,14 @@ The living status of the backend. Every agent reads this first and updates it la
 - [ ] B13 owner live check. Configure the existing `PROOF_WALLET_SECRET` with a funded proof wallet, run `npm --prefix backend run proof:now` for yesterday, and use the Solscan link and `verify:proof` to confirm the result.
 - B11 added `src/contract/api.ts`, `schemas.ts`, and 24 JSON fixtures for Rahul to consume in B19. The wire types match `03-Contracts.md` §1.
 - [x] Rahul merges PR 27 (`feat/long-tail-paper-dashboard`) before B19. Merged 2026-12-11.
-- [ ] B19 Rahul reviews `feat/lab-live-data`. After the B17 cutover, set `NEXT_PUBLIC_LAB_API_URL` (and `NEXT_PUBLIC_LAB_WS_URL` if the WebSocket is not at the API URL's `/ws`) on the frontend host and rebuild, since Next.js inlines them at build time. Add the frontend origin to `WEB_ORIGIN`. Then check the live pages against the real backend.
+- [x] B19 Rahul reviews `feat/lab-live-data`. After the B17 cutover, set `NEXT_PUBLIC_LAB_API_URL` (and `NEXT_PUBLIC_LAB_WS_URL` if the WebSocket is not at the API URL's `/ws`) on the frontend host and rebuild, since Next.js inlines them at build time. Add the frontend origin to `WEB_ORIGIN`. Then check the live pages against the real backend. Done 2026-12-14.
+
+## Notes
+
+- API responses are compressed by Caddy (encode zstd gzip) since 2026-12-14; /api/screener was ~3.7 MB uncompressed with ~13,700 tracked tokens.
+- Telegram channel is public: https://t.me/longtaillab.
+- Mint 7SL2VnfYsChvog5oQY9Nmtqu1wceaMiQzWoqoLQpump (symbol NIO) is in the production excluded_mints setting because its name contains a slur. Set via SQL on the VM, not in code defaults.
+- /api/health shows jupiter and rpc stale: true when idle (used only at book runs, exits and proofs). By design; it never gates entries (rule 3). The frontend should label them idle, not stale.
 
 ## Decisions not covered by the docs
 
@@ -175,6 +183,11 @@ The living status of the backend. Every agent reads this first and updates it la
 ## Session log
 
 <!-- Newest first. Keep the latest 10; fold older ones into "Older sessions". -->
+
+### 2026-12-14 · Codex · Caddy compression and B19 closeout
+
+- **Changed** `deploy/Caddyfile` enables zstd and gzip for HTTPS. `DEPLOY.md` documents the Caddy restart and screener size check. This file records Rahul's B19 verification, the production notes and B18 as the next step.
+- **Checks** Backend `npm run lint` passed. A file comparison verified the one-line addition. No tests added.
 
 ### 2026-12-13 · Codex · B16 public Telegram polish
 
@@ -239,15 +252,9 @@ The living status of the backend. Every agent reads this first and updates it la
 - **Gates** Backend lint, typecheck, 237 unit tests, 138 PostgreSQL integration tests, build, zero skips and DEP-001 passed. Root lint, typecheck, 8 tests and build passed with existing Turbopack warnings.
 - **Docs** Added `DEPLOY.md` and updated `CONFIG.md`, `01-Conventions.md`, `04-Config.md` and `07-TDD.md`. The owner still runs the live VM cutover.
 
-### 2026-12-10 · Codex · B16 Telegram
-
-- **Changed** `src/telegram/{messages,notifier}.ts`, `src/main.ts`, and the post-commit position, risk, live settlement, signal, and admin hooks.
-- **Tests** TG-001–008 passed in `test/unit/telegram.test.ts` (8). TG-009 passed in `test/integration/auto.test.ts` (1), including delivery after a reconciled sell and trading progress during a pending send.
-- **Gates** Backend lint, typecheck, 237 unit tests, 138 PostgreSQL integration tests, build, and zero skips passed. Root lint, typecheck, 8 tests, and build passed. The root tests needed loopback permission and the build retained existing Turbopack warnings.
-- **Docs** Updated `03-Contracts.md` §4.4, `05-Lifecycle.md`, `07-TDD.md` and the B16 prompt. The live channel check requires the owner's bot and channel configuration.
-
 ### Older sessions
 
+- 2026-12-10 · Codex · B16 added Telegram notices and documented the live channel check. TG-001–009 passed with 237 unit and 138 PostgreSQL integration tests, zero skips and green backend and root checks.
 - 2026-12-10 · Codex · B15 added auto execution, recovery and the journaled admin kill switch. AUTO-001–007 and KILL-001–002 passed with 229 unit and 137 integration tests and green root checks.
 - 2026-12-10 · Codex · B14 added wallet sign-in, wallet-scoped routes and WebSocket, and signed alert execution. SIG-001, AUTH-001–004 and ALERT-001–007 passed with 228 unit and 122 integration tests and green root checks.
 - 2026-12-10 · Codex · B13 verified proofs against public Solana RPC (`verify:proof` compares the Memo, journal and API proof). PROOF-005–006 passed with 225 unit and 101 integration tests.
