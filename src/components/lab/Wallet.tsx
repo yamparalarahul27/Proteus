@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { shortAddress } from "@/lib/lab/wallet";
 import { PAPER_WALLET } from "@/lib/lab/paper";
 import { signalAvailability } from "@/lib/lab/watch";
@@ -11,7 +11,7 @@ import { CopyButton, IconSwap, SidePanel, Solana, Tag } from "./ui";
 import { usePaper } from "./Paper";
 import { WatchButton } from "./Watch";
 import { useWallet } from "./wallet-context";
-import { BellRingingIcon, CheckIcon, HandTapIcon, KeyIcon, PenNibIcon, PlugsIcon, PlusIcon, SignInIcon, SignOutIcon, StrategyIcon, WalletIcon, WarningCircleIcon } from "./icons";
+import { ArrowClockwiseIcon, ArrowUpRightIcon, BellRingingIcon, CheckIcon, HandTapIcon, KeyIcon, PenNibIcon, PlugsIcon, PlusIcon, ShieldCheckIcon, SignatureIcon, SignOutIcon, StrategyIcon, WalletIcon, WarningCircleIcon } from "./icons";
 
 export function WalletButton({ onOpen }: { onOpen: () => void }) {
   const { account, wallet, session, paper } = useWallet();
@@ -42,6 +42,31 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
       {session && <i className="lt-live-dot" aria-hidden />}
     </button>
   );
+}
+
+/**
+ * Where to get a Solana wallet when this browser has none: each wallet's site,
+ * its logo (from its own site, saved with the app) and its colour for the
+ * initial shown if the logo can't load.
+ */
+const GET_WALLETS = [
+  { name: "Phantom", href: "https://phantom.com", logo: "/brand/wallets/phantom.svg", color: "#ab9ff2" },
+  { name: "Solflare", href: "https://solflare.com", logo: "/brand/wallets/solflare.svg", color: "#ffef46" },
+  { name: "Backpack", href: "https://backpack.app", logo: "/brand/wallets/backpack.svg", color: "#e33e3f" },
+];
+
+/** A wallet's logo; a tile in its colour with its initial if the logo can't load. */
+function WalletLogo({ get }: { get: (typeof GET_WALLETS)[number] }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span className="lt-wallet-initial" style={{ background: get.color }} aria-hidden>
+        {get.name[0]}
+      </span>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={get.logo} alt="" width={28} height={28} onError={() => setFailed(true)} />;
 }
 
 const SAFETY = [
@@ -169,6 +194,35 @@ export function WalletPanel({
   useEffect(() => {
     if (leaving) close();
   }, [leaving]);
+  const safeId = useId();
+  const [reloading, setReloading] = useState(false);
+  const paperWallet = w.wallets.find((x) => x.name === PAPER_WALLET);
+  const own = w.wallets.filter((x) => x.name !== PAPER_WALLET);
+  const walletRow = (wallet: (typeof w.wallets)[number]) => (
+    <li key={wallet.name}>
+      <button
+        type="button"
+        className={wallet.name === PAPER_WALLET ? "paper" : undefined}
+        onClick={() => w.connect(wallet)}
+        disabled={w.busy === "connecting"}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={wallet.icon} alt="" width={28} height={28} />
+        {wallet.name === PAPER_WALLET ? (
+          <span className="lt-wallet-name">
+            {wallet.name}
+            <small>Paper money: try every step, nothing is sent</small>
+          </span>
+        ) : (
+          <span>{wallet.name}</span>
+        )}
+        <span className="lt-wallet-go">
+          {/* The paper wallet asks in this panel itself: its row has no other window to point to. */}
+          {w.busy === "connecting" && wallet.name !== PAPER_WALLET ? "Check your wallet…" : "Connect"}
+        </span>
+      </button>
+    </li>
+  );
   return (
     <SidePanel
       open={open && !leaving}
@@ -191,64 +245,72 @@ export function WalletPanel({
         </div>
       )}
       {!w.account ? (
-        <>
-          <ul className="lt-wallet-list">
-            {w.wallets.map((wallet) => (
-              <li key={wallet.name}>
-                <button
-                  type="button"
-                  className={wallet.name === PAPER_WALLET ? "paper" : undefined}
-                  onClick={() => w.connect(wallet)}
-                  disabled={w.busy === "connecting"}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={wallet.icon} alt="" width={28} height={28} />
-                  {wallet.name === PAPER_WALLET ? (
-                    <span className="lt-wallet-name">
-                      {wallet.name}
-                      <small>Paper money: try every step, nothing is sent</small>
-                    </span>
-                  ) : (
-                    <span>{wallet.name}</span>
-                  )}
-                  <span className="lt-wallet-go">
-                    {/* The paper wallet asks in this panel itself: its row has no other window to point to. */}
-                    {w.busy === "connecting" && wallet.name !== PAPER_WALLET ? "Check your wallet…" : "Connect"}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {/* Only the paper wallet: none of the person's own was found. */}
-          {w.wallets.length === 1 && (
-            <p className="lt-wallet-none">
-              <PlugsIcon size={16} aria-hidden />
-              <span>
-                No <Solana /> wallet found in this browser. Install{" "}
-                <a href="https://phantom.com" target="_blank" rel="noreferrer">
-                  Phantom
-                </a>
-                ,{" "}
-                <a href="https://solflare.com" target="_blank" rel="noreferrer">
-                  Solflare
-                </a>{" "}
-                or{" "}
-                <a href="https://backpack.app" target="_blank" rel="noreferrer">
-                  Backpack
-                </a>
-                , then reload this page.
-              </span>
-            </p>
+        <div className="lt-wallet-connect">
+          {paperWallet && (
+            <section className="lt-wallet-group">
+              <h3 className="lt-wallet-section">Try it first</h3>
+              <ul className="lt-wallet-list">{walletRow(paperWallet)}</ul>
+            </section>
           )}
-          <ul className="lt-safety">
-            {SAFETY.map(({ icon: SafetyIcon, text }) => (
-              <li key={text}>
-                <SafetyIcon size={18} aria-hidden />
-                {text}
-              </li>
-            ))}
-          </ul>
-        </>
+          <section className="lt-wallet-group">
+            <h3 className="lt-wallet-section">Your wallet</h3>
+            {own.length > 0 ? (
+              <ul className="lt-wallet-list">{own.map(walletRow)}</ul>
+            ) : (
+              <div className="lt-wallet-none">
+                <p className="lt-wallet-none-note">
+                  <PlugsIcon size={16} aria-hidden />
+                  <span>
+                    No <Solana /> wallet in this browser. Install one to connect it here.
+                  </span>
+                </p>
+                <ul className="lt-wallet-list">
+                  {GET_WALLETS.map((get) => (
+                    <li key={get.name}>
+                      <a className="lt-wallet-install" href={get.href} target="_blank" rel="noreferrer">
+                        <WalletLogo get={get} />
+                        <span>{get.name}</span>
+                        <span className="lt-wallet-go">
+                          Install <ArrowUpRightIcon size={13} aria-hidden />
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <div className="lt-wallet-reload">
+                  <span>Installed one?</span>
+                  <button
+                    type="button"
+                    className="lt-button small"
+                    disabled={reloading}
+                    onClick={() => {
+                      setReloading(true);
+                      window.location.reload();
+                    }}
+                  >
+                    <ArrowClockwiseIcon size={15} aria-hidden className={reloading ? "lt-spin" : undefined} />
+                    {reloading ? "Reloading…" : "Reload page"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+          <section className="lt-wallet-safe" aria-labelledby={safeId}>
+            <h3 id={safeId}>
+              <ShieldCheckIcon size={18} aria-hidden /> Safe by design
+            </h3>
+            <ul>
+              {SAFETY.map(({ icon: SafetyIcon, text }) => (
+                <li key={text}>
+                  <span className="lt-wallet-safe-icon">
+                    <SafetyIcon size={16} aria-hidden />
+                  </span>
+                  {text}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
       ) : (
         <>
           <div className="lt-wallet-card">
@@ -282,7 +344,7 @@ export function WalletPanel({
             )
           ) : (
             <div className="lt-step">
-              <SignInIcon size={18} aria-hidden />
+              <SignatureIcon size={18} aria-hidden />
               <div>
                 <strong>{intent ? `Sign in to follow ${intent.bookName}` : "Sign in to trade"}</strong>
                 <span>Your wallet signs a message to prove it is yours. No transaction, no fee.</span>

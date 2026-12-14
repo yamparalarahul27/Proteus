@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
-import { books as sampleBooks, price, timestamp, usd } from "@/lib/lab/mock-data";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { books as sampleBooks, price, timestamp, usd, type BookId } from "@/lib/lab/mock-data";
 import { subscribePaper } from "@/lib/lab/paper";
 import {
   WalletApiError,
@@ -22,10 +22,13 @@ import { quoteReceive } from "@/lib/lab/quote";
 import { useLab, useShell } from "./context";
 import { PaperSetup, PaperStart, usePaper } from "./Paper";
 import { QuoteFacts } from "./QuoteFacts";
+import { ChecksSquare, SideBadge, SignalTimer } from "./SignalParts";
+import { BOOK_ICONS, SERIES_CLASS } from "./Strategies";
+import { SignalMarket, TokenFacts } from "./TokenFacts";
 import { StopLadder } from "./StopLadder";
-import { Change, duration, EmptyState, IconSwap, Num, Page, Panel, SidePanel, Solana, Tag, TokenName, type Tone, useNow } from "./ui";
+import { Change, duration, EmptyState, IconSwap, InfoTip, Num, Page, Panel, SidePanel, Solana, Tag, TokenName, type Tone, useMedia, useNow } from "./ui";
 import { useWallet } from "./wallet-context";
-import { ArrowClockwiseIcon, ArrowDownLeftIcon, ArrowLeftIcon, ArrowUpRightIcon, BellRingingIcon, CheckCircleIcon, CheckIcon, CircleNotchIcon, ClockCountdownIcon, ClockCounterClockwiseIcon, CoinsIcon, HandTapIcon, KeyIcon, NotebookIcon, PenNibIcon, PlugsIcon, ShieldCheckIcon, SignInIcon, StrategyIcon, SwapIcon, WalletIcon, WarningCircleIcon, WarningIcon } from "./icons";
+import { ArrowClockwiseIcon, ArrowDownRightIcon, ArrowLeftIcon, ArrowUpRightIcon, BellRingingIcon, CaretDownIcon, CheckCircleIcon, CheckIcon, CircleNotchIcon, ClockCounterClockwiseIcon, CoinsIcon, HandTapIcon, KeyIcon, PenNibIcon, PlugsIcon, ShieldCheckIcon, SignatureIcon, SkipForwardIcon, StrategyIcon, SwapIcon, WalletIcon, WarningCircleIcon, WarningIcon } from "./icons";
 
 const POLL_MS = 15_000;
 /** The paper desk answers on this device, so it checks often. */
@@ -41,10 +44,10 @@ const SIGNAL_STATUS: Record<Signal["status"], { label: string; tone: Tone }> = {
   rejected: { label: "Blocked by risk", tone: "negative" },
   failed: { label: "Failed", tone: "negative" },
 };
-const LIVE_MODE: Record<BookSummary["live_mode"], { label: string; tone: Tone }> = {
-  alert: { label: "Sends signals", tone: "positive" },
-  auto: { label: "Trades its own wallet", tone: "neutral" },
-  off: { label: "Paper only", tone: "neutral" },
+// A strategy you follow sends signals; one the backend runs another way says so on its row.
+const QUIET_MODE: Partial<Record<BookSummary["live_mode"], string>> = {
+  auto: "Trades its own wallet",
+  off: "Paper only",
 };
 
 const STEPS = [
@@ -172,11 +175,11 @@ export function Trade() {
         {/* The setup card's "Sign in" step is this same action. */}
         {!(w.paper && setup) && (
           <EmptyState
-            icon={SignInIcon}
+            icon={SignatureIcon}
             title="Sign in with your wallet"
             action={
               <button type="button" className="lt-button primary" onClick={() => w.signIn()} disabled={w.busy === "signing-in"}>
-                <PenNibIcon size={17} aria-hidden />
+                <SignatureIcon size={17} aria-hidden />
                 {w.busy === "signing-in" ? "Approve in your wallet…" : "Sign message"}
               </button>
             }
@@ -202,9 +205,26 @@ function Desk() {
   const { desk, refresh } = useDesk();
   const now = useNow();
   const [review, setReview] = useState<Signal | null>(null);
+  // On desktop a signal's review opens inside its row; a phone keeps the bottom sheet.
+  const inline = useMedia("(min-width: 901px)");
+  // Wide enough for a sixth column in each signal row: the token's price and chart.
+  const wide = useMedia("(min-width: 1181px)");
+  const closeReview = () => {
+    setReview(null);
+    refresh();
+  };
+  // Open in its row, a signal is lit until the pointer or focus reaches it: by then it has been seen.
+  const [seen, setSeen] = useState<string | null>(null);
+  const openReview = (s: Signal) => {
+    setSeen(null);
+    setReview(s);
+  };
+  const unseen = (id: string) => inline && review?.id === id && seen !== id;
   const [exitsOf, setExitsOf] = useState<WalletPosition | null>(null);
   const waiting = (desk.signals ?? []).filter((s) => ACTIVE.has(s.status) && (!now || Date.parse(s.expires_at) > now));
-  const recent = (desk.signals ?? []).filter((s) => !waiting.includes(s)).slice(0, 12);
+  // Signed, skipped or expired while its review is open in the row, a signal keeps its row until closed.
+  const rows = (desk.signals ?? []).filter((s) => waiting.includes(s) || (inline && s.id === review?.id));
+  const recent = (desk.signals ?? []).filter((s) => !rows.includes(s)).slice(0, 12);
   const followed = new Set(w.following ?? []);
   const bookName = (id: string) => desk.books?.find((b) => b.id === id)?.name ?? id;
   const openPositions = (desk.positions ?? []).filter((p) => p.status !== "closed");
@@ -212,6 +232,8 @@ function Desk() {
 
   async function skip(signal: Signal) {
     if (!w.api || !w.session) return;
+    // Skipped from its row while its review is open: done with it, so the review closes.
+    if (review?.id === signal.id) setReview(null);
     try {
       await w.api.skip(w.session.token, signal.id);
     } catch (e) {
@@ -230,7 +252,7 @@ function Desk() {
         </button>
       }
     >
-      {w.paper && <PaperSetup onReview={setReview} onExits={setExitsOf} />}
+      {w.paper && <PaperSetup onReview={openReview} onExits={setExitsOf} />}
       {desk.error && (
         <p className="lt-callout negative" role="alert">
           <WarningCircleIcon size={18} aria-hidden />
@@ -238,70 +260,80 @@ function Desk() {
         </p>
       )}
       <div className="lt-grid desk">
-        <Panel title="Signals waiting" icon={BellRingingIcon} className="span-2 flush-body">
+        <Panel title="Signals waiting" icon={BellRingingIcon} className="span-all flush-body">
           {desk.signals === null ? (
             <EmptyState icon={CircleNotchIcon} title="Loading signals…" />
-          ) : waiting.length ? (
-            <ul className="lt-rows">
-              {waiting.map((s) => (
-                <li key={s.id} className="lt-row lt-signal-row">
-                  <Tag tone={s.side === "buy" ? "positive" : "warning"} icon={s.side === "buy" ? ArrowDownLeftIcon : ArrowUpRightIcon}>
-                    {s.side === "buy" ? "Buy" : "Sell"}
-                  </Tag>
-                  <TokenName symbol={s.token.symbol} image={tokenImage(s.token.image_url)} sub={bookName(s.book_id)} />
-                  <span className="lt-num-cell">
-                    <Num>{s.notional_usd ? usd(Number(s.notional_usd)) : "Whole position"}</Num>
-                    <small>{s.reason}</small>
+          ) : rows.length ? (
+            <ul className="lt-rows lt-signal-list">
+              {rows.map((s) => (
+                <li
+                  key={s.id}
+                  id={`signal-${s.id}`}
+                  className={`lt-row lt-signal-row${review?.id === s.id ? " is-reviewing" : ""}${inline && review?.id === s.id && seen === s.id ? " is-seen" : ""}`}
+                  aria-current={review?.id === s.id ? "true" : undefined}
+                  onMouseMove={unseen(s.id) ? () => setSeen(s.id) : undefined}
+                  onFocus={unseen(s.id) ? () => setSeen(s.id) : undefined}
+                >
+                  <i className="lt-ticket-tear" aria-hidden />
+                  <SideBadge side={s.side} />
+                  <TokenName
+                    symbol={s.token.symbol}
+                    image={tokenImage(s.token.image_url)}
+                    size={40}
+                    sub={
+                      <>
+                        <i className={`swatch ${SERIES_CLASS[s.book_id as BookId] ?? ""}`} aria-hidden />
+                        {bookName(s.book_id)}
+                      </>
+                    }
+                  />
+                  {wide && <SignalMarket mint={s.token.mint} />}
+                  <span className="lt-signal-what">
+                    {s.side === "buy" && (
+                      <ChecksSquare
+                        reason={s.reason}
+                        open={inline ? review?.id === s.id : undefined}
+                        onOpen={() => (review?.id === s.id && inline ? closeReview() : openReview(s))}
+                      />
+                    )}
+                    <span className="lt-num-cell" title={s.reason}>
+                      <Num>{s.notional_usd ? usd(Number(s.notional_usd)) : "Whole position"}</Num>
+                      <small>{s.side === "buy" ? "to spend" : s.reason}</small>
+                    </span>
                   </span>
-                  <span className="lt-countdown">
-                    <ClockCountdownIcon size={15} aria-hidden />
-                    <Num>{now ? duration(Date.parse(s.expires_at) - now) : "n/a"}</Num>
-                  </span>
+                  {waiting.includes(s) ? (
+                    <SignalTimer signal={s} now={now} />
+                  ) : (
+                    <span className="lt-signal-state">
+                      <Tag tone={SIGNAL_STATUS[ACTIVE.has(s.status) ? "expired" : s.status].tone}>
+                        {SIGNAL_STATUS[ACTIVE.has(s.status) ? "expired" : s.status].label}
+                      </Tag>
+                    </span>
+                  )}
                   <span className="lt-row-actions">
-                    <button type="button" className="lt-button small ghost" onClick={() => skip(s)}>
-                      Skip
+                    <button type="button" className="lt-button small ghost" onClick={() => skip(s)} disabled={!waiting.includes(s)}>
+                      <SkipForwardIcon size={15} aria-hidden /> Skip
                     </button>
-                    <button type="button" className="lt-button small primary" onClick={() => setReview(s)}>
-                      Review
+                    <button
+                      type="button"
+                      className="lt-button small primary"
+                      aria-expanded={inline ? review?.id === s.id : undefined}
+                      onClick={() => (review?.id === s.id && inline ? closeReview() : openReview(s))}
+                    >
+                      {review?.id === s.id && inline ? "Close" : "Review"}
+                      {inline && <CaretDownIcon size={15} className="lt-caret" aria-hidden />}
                     </button>
                   </span>
+                  {inline && review?.id === s.id && (
+                    <RowReview>
+                      <Review signal={s} inline onDone={refresh} onBack={closeReview} />
+                    </RowReview>
+                  )}
                 </li>
               ))}
             </ul>
           ) : (
             <IdleSignals followed={followed} books={desk.books} last={desk.signals?.[0] ?? null} now={now} />
-          )}
-        </Panel>
-
-        <Panel title="Strategies you follow" icon={StrategyIcon} hint="A strategy only sends signals when the backend runs it in alert mode.">
-          {desk.books === null ? (
-            <EmptyState icon={CircleNotchIcon} title="Loading…" />
-          ) : (
-            <ul className="lt-follow-list">
-              {desk.books.map((b) => {
-                const on = followed.has(b.id);
-                const mode = LIVE_MODE[b.live_mode];
-                return (
-                  <li key={b.id}>
-                    <span>
-                      <strong>{b.name}</strong>
-                      <Tag tone={mode.tone}>{mode.label}</Tag>
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={on}
-                      aria-label={`Follow ${b.name}`}
-                      className="lt-switch"
-                      disabled={w.following === null}
-                      onClick={() => w.setFollowing(b.id, !on)}
-                    >
-                      <i />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
           )}
         </Panel>
 
@@ -349,20 +381,64 @@ function Desk() {
           )}
         </Panel>
 
-        <Panel title="Recent signals" icon={ClockCounterClockwiseIcon}>
+        <Panel title="Strategies you follow" icon={StrategyIcon} className="lt-follow-panel" hint="A strategy only sends signals when the backend runs it in alert mode.">
+          {desk.books === null ? (
+            <EmptyState icon={CircleNotchIcon} title="Loading…" />
+          ) : (
+            <ul className="lt-follow-list">
+              {desk.books.map((b) => {
+                const on = followed.has(b.id);
+                const quiet = QUIET_MODE[b.live_mode];
+                const BookIcon = BOOK_ICONS[b.id as BookId] ?? StrategyIcon;
+                return (
+                  <li key={b.id}>
+                    <span className={`lt-follow-book ${SERIES_CLASS[b.id as BookId] ?? ""}`}>
+                      <span className="lt-follow-icon" aria-hidden>
+                        <BookIcon size={18} />
+                      </span>
+                      <span>
+                        <span className="lt-follow-name">
+                          <strong>{b.name}</strong>
+                          {quiet && <Tag tone="neutral">{quiet}</Tag>}
+                        </span>
+                        <small title={b.description}>{b.description}</small>
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`Follow ${b.name}`}
+                      className="lt-switch"
+                      disabled={w.following === null}
+                      onClick={() => w.setFollowing(b.id, !on)}
+                    >
+                      <i />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Recent signals" icon={ClockCounterClockwiseIcon} className="span-all">
           {recent.length ? (
-            <ul className="lt-recent">
+            <ul className="lt-recent-strip" data-kubai-still>
               {recent.map((s) => {
                 const st = SIGNAL_STATUS[ACTIVE.has(s.status) ? "expired" : s.status];
                 return (
-                  <li key={s.id}>
-                    <span>
-                      <strong>
-                        {s.side === "buy" ? "Buy" : "Sell"} {s.token.symbol}
-                      </strong>
-                      <small className="lt-num">{timestamp(s.created_at)}</small>
+                  <li key={s.id} className={`lt-recent-card ${s.side}`}>
+                    <span className="lt-side-icon" aria-hidden>
+                      {s.side === "buy" ? <ArrowUpRightIcon size={13} weight="bold" /> : <ArrowDownRightIcon size={13} weight="bold" />}
                     </span>
+                    <strong>
+                      {s.side === "buy" ? "Buy" : "Sell"} {s.token.symbol}
+                    </strong>
                     <Tag tone={st.tone}>{st.label}</Tag>
+                    <InfoTip floating label={`More about this ${s.side} of ${s.token.symbol}`}>
+                      {bookName(s.book_id)}, <span className="lt-num">{timestamp(s.created_at)} UTC</span>
+                    </InfoTip>
                   </li>
                 );
               })}
@@ -376,26 +452,14 @@ function Desk() {
       </div>
 
       <SidePanel
-        open={!!review}
-        onClose={() => {
-          setReview(null);
-          refresh();
-        }}
+        open={!!review && !inline}
+        onClose={closeReview}
         icon={SwapIcon}
         title={review ? `${review.side === "buy" ? "Buy" : "Sell"} ${review.token.symbol}` : "Review"}
         sub={review ? bookName(review.book_id) : undefined}
         wide
       >
-        {review && (
-          <Review
-            signal={review}
-            onDone={refresh}
-            onBack={() => {
-              setReview(null);
-              refresh();
-            }}
-          />
-        )}
+        {review && <Review signal={review} onDone={refresh} onBack={closeReview} />}
       </SidePanel>
 
       <SidePanel
@@ -483,7 +547,52 @@ type Stage =
   | { name: "skipped" }
   | { name: "error"; message: string; prepared?: PreparedSignal };
 
-function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void; onBack: () => void }) {
+/**
+ * The review inside a signal's row. It brings the row into view (from the
+ * paper setup it may sit below the fold), then grows from nothing to its full
+ * height, clipped only while it grows; its parts rise in after (CSS).
+ */
+function RowReview({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.parentElement?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    if (still) return;
+    const grow = el.animate(
+      [{ height: "0px", opacity: 0 }, { height: `${el.offsetHeight}px`, opacity: 1 }],
+      { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+    el.style.overflow = "hidden";
+    const settle = () => {
+      el.style.overflow = "";
+    };
+    grow.onfinish = settle;
+    return () => {
+      grow.cancel();
+      settle();
+    };
+  }, []);
+  return (
+    <div ref={ref} className="lt-signal-review">
+      {children}
+    </div>
+  );
+}
+
+function Review({
+  signal,
+  onDone,
+  onBack,
+  inline = false,
+}: {
+  signal: Signal;
+  onDone: () => void;
+  onBack: () => void;
+  /** Inside the signal's row on desktop: the row already names the token. */
+  inline?: boolean;
+}) {
   const w = useWallet();
   const now = useNow();
   const [stage, setStage] = useState<Stage>({ name: "idle" });
@@ -541,20 +650,24 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
   const expired = now > 0 && expiresAt <= now;
 
   return (
-    <div className="lt-review">
-      <div className="lt-detail-hero">
-        <TokenName symbol={signal.token.symbol} image={tokenImage(signal.token.image_url)} sub={signal.reason} size={40} />
-        <Tag tone={signal.side === "buy" ? "positive" : "warning"}>{signal.side === "buy" ? "Buy" : "Sell"}</Tag>
-      </div>
+    <div className={`lt-review${inline ? " inline" : ""}`}>
+      {!inline && (
+        <div className="lt-detail-hero">
+          <TokenName symbol={signal.token.symbol} image={tokenImage(signal.token.image_url)} sub={signal.reason} size={40} />
+          <Tag tone={signal.side === "buy" ? "positive" : "warning"}>{signal.side === "buy" ? "Buy" : "Sell"}</Tag>
+        </div>
+      )}
 
       {stage.name === "skipped" ? (
         <EmptyState
           icon={CheckCircleIcon}
           title="Skipped"
           action={
-            <button type="button" className="lt-button" onClick={onBack}>
-              <ArrowLeftIcon size={16} aria-hidden /> Back to signals
-            </button>
+            inline ? undefined : (
+              <button type="button" className="lt-button" onClick={onBack}>
+                <ArrowLeftIcon size={16} aria-hidden /> Back to signals
+              </button>
+            )
           }
         >
           Nothing was signed. The strategy keeps running, and its next signal shows up on the desk.
@@ -566,9 +679,11 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
             tone="positive"
             title={w.paper ? "Filled on paper" : "Filled"}
             action={
-              <button type="button" className="lt-button" onClick={onBack}>
-                <ArrowLeftIcon size={16} aria-hidden /> Back to the desk
-              </button>
+              inline ? undefined : (
+                <button type="button" className="lt-button" onClick={onBack}>
+                  <ArrowLeftIcon size={16} aria-hidden /> Back to the desk
+                </button>
+              )
             }
           >
             {signal.side === "buy"
@@ -590,88 +705,99 @@ function Review({ signal, onDone, onBack }: { signal: Signal; onDone: () => void
         )
       ) : (
         <>
-          <QuoteFacts signal={signal} prepared={prepared} receive={receive} now={now} expiresAt={expiresAt} />
+          <div className="lt-review-main">
+            <QuoteFacts signal={signal} prepared={prepared} receive={receive} now={now} expiresAt={expiresAt} />
 
-          {w.paper ? (
-            <p className="lt-callout brand">
-              <NotebookIcon size={18} aria-hidden />
-              <span>
-                A paper swap: the quote and price are simulated and nothing is sent. With your own wallet this
-                step is a real swap on <Solana />, routed by Jupiter.
-              </span>
-            </p>
-          ) : (
-            <p className="lt-callout warning">
-              <WarningIcon size={18} aria-hidden />
-              <span>
-                This is a real swap on <Solana /> mainnet, routed by Jupiter, from your own wallet. Check the
-                amounts your wallet shows before you approve.
-              </span>
-            </p>
-          )}
-
-          {receive && !receive.ok && (
-            <p className="lt-callout negative" role="alert">
-              <WarningCircleIcon size={18} aria-hidden />
-              <span>{receive.reason}</span>
-            </p>
-          )}
-
-          {stage.name === "error" && (
-            <p className="lt-callout negative" role="alert">
-              <WarningCircleIcon size={18} aria-hidden />
-              <span>{stage.message}</span>
-            </p>
-          )}
-
-          <div className="lt-review-actions">
-            {!prepared ? (
-              <button
-                type="button"
-                className="lt-button primary large"
-                onClick={quote}
-                disabled={stage.name === "quoting" || busy || expired}
-              >
-                <IconSwap
-                  show={stage.name === "quoting" ? "wait" : "go"}
-                  icons={{ go: <SwapIcon size={18} />, wait: <CircleNotchIcon size={18} className="lt-spin" /> }}
-                />
-                {stage.name === "quoting" ? "Getting a quote…" : w.paper ? "Get a simulated quote" : "Get Jupiter quote"}
-              </button>
+            {w.paper ? (
+              <p className="lt-callout brand">
+                <span>
+                  A paper swap: the quote and price are simulated and nothing is sent. With your own wallet this step is a real swap on{" "}
+                  <Solana />, routed by Jupiter.
+                </span>
+              </p>
             ) : (
-              <>
+              <p className="lt-callout warning">
+                <WarningIcon size={18} aria-hidden />
+                <span>
+                  This is a real swap on <Solana /> mainnet, routed by Jupiter, from your own wallet. Check the amounts your wallet shows
+                  before you approve.
+                </span>
+              </p>
+            )}
+
+            {receive && !receive.ok && (
+              <p className="lt-callout negative" role="alert">
+                <WarningCircleIcon size={18} aria-hidden />
+                <span>{receive.reason}</span>
+              </p>
+            )}
+
+            {stage.name === "error" && (
+              <p className="lt-callout negative" role="alert">
+                <WarningCircleIcon size={18} aria-hidden />
+                <span>{stage.message}</span>
+              </p>
+            )}
+
+            <div className="lt-review-actions">
+              {!prepared ? (
                 <button
                   type="button"
                   className="lt-button primary large"
-                  onClick={() => sign(prepared)}
-                  disabled={busy || expired || !receive?.ok}
+                  onClick={quote}
+                  disabled={stage.name === "quoting" || busy || expired}
                 >
                   <IconSwap
-                    show={stage.name === "signing" || stage.name === "sending" ? "wait" : "go"}
-                    icons={{ go: <PenNibIcon size={18} />, wait: <CircleNotchIcon size={18} className="lt-spin" /> }}
+                    show={stage.name === "quoting" ? "wait" : "go"}
+                    icons={{
+                      go: <SwapIcon size={18} />,
+                      wait: <CircleNotchIcon size={18} className="lt-spin" />,
+                    }}
                   />
-                  {stage.name === "signing"
-                    ? "Approve in your wallet…"
-                    : stage.name === "sending"
-                      ? w.paper
-                        ? "Filling on paper…"
-                        : "Sending to Solana…"
-                      : "Sign and send"}
+                  {stage.name === "quoting" ? "Getting a quote…" : w.paper ? "Get a simulated quote" : "Get Jupiter quote"}
                 </button>
-                <button type="button" className="lt-button" onClick={quote} disabled={busy}>
-                  <ArrowClockwiseIcon size={16} /> New quote
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="lt-button primary large"
+                    onClick={() => sign(prepared)}
+                    disabled={busy || expired || !receive?.ok}
+                  >
+                    <IconSwap
+                      show={stage.name === "signing" || stage.name === "sending" ? "wait" : "go"}
+                      icons={{
+                        go: <PenNibIcon size={18} />,
+                        wait: <CircleNotchIcon size={18} className="lt-spin" />,
+                      }}
+                    />
+                    {stage.name === "signing"
+                      ? "Approve in your wallet…"
+                      : stage.name === "sending"
+                        ? w.paper
+                          ? "Filling on paper…"
+                          : "Sending to Solana…"
+                        : "Sign and send"}
+                  </button>
+                  <button type="button" className="lt-button" onClick={quote} disabled={busy}>
+                    <ArrowClockwiseIcon size={16} /> New quote
+                  </button>
+                </>
+              )}
+            </div>
+            {!inline && (
+              <div className="lt-review-back">
+                <button type="button" className="lt-button ghost small" onClick={onBack} disabled={busy}>
+                  <ArrowLeftIcon size={15} aria-hidden /> Back to signals
                 </button>
-              </>
+                <button type="button" className="lt-button ghost small" onClick={skipSignal} disabled={busy || expired}>
+                  {stage.name === "skipping" ? "Skipping…" : "Skip this signal"}
+                </button>
+              </div>
             )}
           </div>
-          <div className="lt-review-back">
-            <button type="button" className="lt-button ghost small" onClick={onBack} disabled={busy}>
-              <ArrowLeftIcon size={15} aria-hidden /> Back to signals
-            </button>
-            <button type="button" className="lt-button ghost small" onClick={skipSignal} disabled={busy || expired}>
-              {stage.name === "skipping" ? "Skipping…" : "Skip this signal"}
-            </button>
-          </div>
+
+          <TokenFacts mint={signal.token.mint} symbol={signal.token.symbol} />
         </>
       )}
     </div>

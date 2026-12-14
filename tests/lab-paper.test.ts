@@ -27,6 +27,7 @@ import {
   replayPath,
   replayTrail,
   advance,
+  upcomingPaperBuy,
   type PaperState,
   type PaperStore,
 } from "../src/lib/lab/paper";
@@ -292,7 +293,7 @@ test("PAPER-013 the paper wallet runs through the real screens, always labelled,
   assert.match(wallet, /<small>Paper money: try every step, nothing is sent<\/small>/);
 
   const trade = read("src/components/lab/Trade.tsx");
-  assert.match(trade, /\{w\.paper && <PaperSetup onReview=\{setReview\} onExits=\{setExitsOf\} \/>\}/);
+  assert.match(trade, /\{w\.paper && <PaperSetup onReview=\{openReview\} onExits=\{setExitsOf\} \/>\}/);
   assert.match(trade, /A paper swap: the quote and price are simulated and nothing is sent\./);
   assert.match(trade, /title=\{w\.paper \? "Filled on paper" : "Filled"\}/);
   assert.match(trade, /const editable = USER_STOPS_LIVE \|\| w\.paper;/);
@@ -320,7 +321,7 @@ test("PAPER-014 during the setup each step shows once: the card leads, the walle
   // Step 1: no second "Connect wallet" panel beside the card.
   assert.match(trade, /\{!setup && \(\s*<Panel className="lt-trade-intro">/);
   // Step 2: no second "Sign in with your wallet" block under the card.
-  assert.match(trade, /\{!\(w\.paper && setup\) && \(\s*<EmptyState\s+icon=\{SignInIcon\}/);
+  assert.match(trade, /\{!\(w\.paper && setup\) && \(\s*<EmptyState\s+icon=\{SignatureIcon\}/);
   // The card's own "Choose a wallet" opens the picker: starting the setup doesn't open it beside the card.
   const shell = read("src/components/lab/LabShell.tsx");
   const from = shell.indexOf("startPaper: () => {");
@@ -389,3 +390,188 @@ test("PAPER-016 a panel is drawn above the dock, and keeps what it showed while 
   // Focus comes back to where it was in the panel when a request leaves it.
   assert.match(ui, /if \(within\.current\?\.isConnected\) within\.current\.focus\(\);/);
 });
+
+test("PAPER-017 buttons side by side share one height, so a hover fill never shows a shorter button", () => {
+  // The setup panel: "Just look around" beside the large "Start paper setup".
+  const paper = read("src/components/lab/Paper.tsx");
+  assert.match(paper, /<button type="button" className="lt-button ghost large" onClick=\{onClose\}>\s*Just look around/);
+  // The welcome tour: "Back" beside the large "Next".
+  const intro = read("src/components/lab/Intro.tsx");
+  assert.match(intro, /<button type="button" className="lt-button ghost large" onClick=\{\(\) => go\(step - 1\)\}>/);
+});
+
+test("PAPER-018 signing in with a wallet shows a signature, not a log-in door, wherever it's offered", () => {
+  const paper = read("src/components/lab/Paper.tsx");
+  const trade = read("src/components/lab/Trade.tsx");
+  const wallet = read("src/components/lab/Wallet.tsx");
+  // The setup card's button.
+  assert.match(paper, /<SignatureIcon size=\{17\} aria-hidden \/>\s*\{w\.busy === "signing-in" \? "Approve in your wallet…" : "Sign in with wallet"\}/);
+  // The Trade page's sign-in block and its button.
+  assert.match(trade, /icon=\{SignatureIcon\}\s*title="Sign in with your wallet"[\s\S]{0,260}<SignatureIcon size=\{17\} aria-hidden \/>\s*\{w\.busy === "signing-in" \? "Approve in your wallet…" : "Sign message"\}/);
+  // The wallet panel's sign-in step.
+  assert.match(wallet, /<SignatureIcon size=\{18\} aria-hidden \/>\s*<div>\s*<strong>\{intent \? `Sign in to follow/);
+  // None of the three uses the log-in icon any more.
+  for (const source of [paper, trade, wallet]) assert.doesNotMatch(source, /SignInIcon/);
+});
+
+test("PAPER-019 an open paper wallet request lives on the page, so a code reload finds it still open, not lost", async () => {
+  const wallet = createPaperWallet();
+  const signTx = wallet.features["solana:signTransaction"] as {
+    signTransaction: (input: { account: unknown; transaction: Uint8Array }) => Promise<{ signedTransaction: Uint8Array }[]>;
+  };
+  const swap = new TextEncoder().encode(JSON.stringify({ paper: true, send: "1.00 USDC", receive: "2 MOSS" }));
+  const open = signTx.signTransaction({ account: null, transaction: swap });
+  // A reloaded copy of the module reads the same place, so its prompt shows the same request.
+  const shared = (globalThis as Record<symbol, { pending: { request: unknown } | null; listeners: Set<() => void> }>)[
+    Symbol.for("proteus.paperRequest")
+  ];
+  assert.ok(shared, "the open request is kept on globalThis");
+  assert.equal(shared.pending?.request, currentPaperRequest());
+  answerPaperRequest(true);
+  await open;
+  assert.equal(shared.pending, null);
+});
+
+test("PAPER-020 the Follow step shows each strategy as a card: its idea, the Lab's record, its exits, and a Follow button", () => {
+  const paper = read("src/components/lab/Paper.tsx");
+  const css = read("src/components/lab/lab.css");
+  assert.match(paper, /\{current === 2 && \(\s*<Now title="Follow a strategy"[^>]*>\s*<PickStrategy \/>/);
+  const pick = paper.slice(paper.indexOf("function PickStrategy()"), paper.indexOf("\n}\n", paper.indexOf("function PickStrategy()")));
+  assert.ok(pick.length > 0);
+  // In the strategy's own colour, with its mosaic and kind, like the Strategies page.
+  assert.match(pick, /<li key=\{b\.id\} className=\{`lt-paper-book \$\{SERIES_CLASS\[b\.id\]\}`\}>\s*<CornerMosaic seed=\{SERIES_SEED\[b\.id\]\}/);
+  assert.match(pick, /<Tag tone=\{b\.id === "trending-control" \? "neutral" : "brand"\}>\{b\.kind\}<\/Tag>/);
+  assert.match(pick, /<p>\{b\.description\}<\/p>/);
+  // The Lab's paper record so far: a return and a sparkline.
+  assert.match(pick, /<Change value=\{s\.pot \? \(s\.net \/ s\.pot\) \* 100 : 0\} percent \/>/);
+  assert.match(pick, /<Sparkline\s+points=\{equityPoints\(b\.id\)\}/);
+  // The exits drawn on one scale, not a sentence.
+  assert.match(pick, /<ExitPlan book=\{b\} \/>/);
+  assert.doesNotMatch(pick, /b\.exit/);
+  // Its own button, which shows it's working.
+  assert.match(pick, /setPicking\(b\.id\);\s*await w\.setFollowing\(b\.id, true\);/);
+  assert.match(pick, /disabled=\{w\.following === null \|\| picking !== null\}/);
+  assert.match(pick, /<CircleNotchIcon size=\{16\} className="lt-spin" aria-hidden \/> Following…/);
+  assert.match(pick, /<PlusIcon size=\{16\} aria-hidden \/> Follow \{b\.name\}/);
+  // A full-coloured card, its colour from the strategy; no side or top accent.
+  assert.match(css, /\.lt-paper-book \{[^}]*background: color-mix\(in srgb, var\(--tone\) 6%, #fff\);/);
+  assert.doesNotMatch(css, /\.lt-paper-book[^{]*\{[^}]*border-(left|top)/);
+  assert.doesNotMatch(css, /\.lt-paper-books button/);
+});
+
+test("PAPER-021 on live data the end dot of each strategy card's sparkline pulses, and holds still for reduced motion", () => {
+  const paper = read("src/components/lab/Paper.tsx");
+  const css = read("src/components/lab/lab.css");
+  const pick = paper.slice(paper.indexOf("function PickStrategy()"), paper.indexOf("\n}\n", paper.indexOf("function PickStrategy()")));
+  assert.match(pick, /const \{ scorecard, equityPoints, status \} = useLab\(\);/);
+  // The same rule as the Overview: only live data pulses, never the sample.
+  assert.match(pick, /<Sparkline\s+points=\{equityPoints\(b\.id\)\}[^>]*live=\{status === "live"\}/);
+  // The global rule only shortens animations; a loop that short would flicker, so the pulse stops.
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lt-spark\.live \.halo \{\s*animation: none;/);
+});
+
+test("PAPER-022 while the strategy looks for its first buy, coins slide past a magnifying lens across the card: Analysing tokens", () => {
+  const paper = read("src/components/lab/Paper.tsx");
+  const css = read("src/components/lab/lab.css");
+  // The waiting step shows the scan in place of a spinner.
+  assert.match(paper, /<Now title="Waiting for a signal"[^>]*>\s*<div className="lt-paper-found-slot">[\s\S]*?<Analysing \/>/);
+  assert.doesNotMatch(paper, /Listening…/);
+  const scan = paper.slice(paper.indexOf("function Analysing()"), paper.indexOf("\n}\n", paper.indexOf("function Analysing()")));
+  assert.ok(scan.length > 0);
+  // The sample tokens, never live ones (a live list can carry offensive names).
+  assert.match(paper, /const COINS = \[\.\.\.new Set\(sampleTokens\.map\(\(t\) => t\.symbol\)\)\];/);
+  // One loop is the coins three times over, wider than any card; the strip holds it twice, so it never shows a gap.
+  assert.match(paper, /const LOOP = \[\.\.\.COINS, \.\.\.COINS, \.\.\.COINS\];/);
+  assert.match(scan, /\[\.\.\.LOOP, \.\.\.LOOP\]\.map\(/);
+  assert.match(scan, /<div className="lt-paper-scan" role="status">/);
+  assert.match(scan, /<div className="lt-paper-scan-track" aria-hidden>\s*\{strip\}\s*<span className="lt-paper-scan-lens">\s*<span className="lt-paper-scan-zoom">\{strip\}<\/span>/);
+  assert.match(scan, /Analysing tokens…/);
+  // Across the whole card, with bigger coins.
+  assert.match(css, /\.lt-paper-scan \{[^}]*flex: 1 1 100%;/);
+  assert.match(css, /\.lt-paper-scan-track \{[^}]*--coin: 44px;[^}]*container-type: inline-size;/);
+  assert.match(css, /\.lt-paper-coin \{[^}]*width: var\(--coin\);[^}]*margin-right: var\(--space\);/);
+  // The strip moves by exactly one loop, so it has no seam.
+  assert.match(css, /\.lt-paper-scan-row \{[^}]*animation: lt-paper-scan [^;]*linear infinite;/);
+  assert.match(css, /@keyframes lt-paper-scan \{\s*to \{\s*transform: translateX\(-50%\);/);
+  // The lens shows the same strip, lined up with the one outside and scaled about its centre.
+  assert.match(css, /\.lt-paper-scan-zoom \{[^}]*left: calc\(var\(--lens\) \/ 2 - 50cqi\);[^}]*transform: scale\(1\.3\);/);
+  assert.match(css, /\.lt-paper-scan-lens \{[^}]*overflow: hidden;[^}]*animation: lt-paper-lens/);
+  // Less motion: the coins and the lens hold still.
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lt-paper-scan-row,\s*\.lt-paper-scan-lens \{\s*animation: none;/);
+});
+
+test("PAPER-023 the current step fills the height beside the step list, with its action at the foot", () => {
+  const css = read("src/components/lab/lab.css");
+  const now = css.slice(css.indexOf("\n.lt-paper-now {"), css.indexOf("}", css.indexOf("\n.lt-paper-now {")));
+  assert.match(now, /display: flex;\s*flex-direction: column;/);
+  assert.match(now, /align-self: stretch;/);
+  const actions = css.slice(css.indexOf("\n.lt-paper-now-actions {"), css.indexOf("}", css.indexOf("\n.lt-paper-now-actions {")));
+  assert.match(actions, /margin-top: auto;/);
+  // The step list keeps its own height: its rows don't spread when the card is taller.
+  assert.match(css, /\.lt-paper-setup-body \{[^}]*align-items: start;/);
+});
+
+test("PAPER-024 the first signal's token gets a card in the setup, with what the desk row shows", () => {
+  const paper = read("src/components/lab/Paper.tsx");
+  const css = read("src/components/lab/lab.css");
+  // The step shows the card, then the button that opens the same review as the row's Review.
+  assert.match(paper, /<Now title=\{`Your first signal: buy \$\{buy\.token\.symbol\}`\}[^>]*>\s*<FoundToken signal=\{buy\} now=\{now\} \/>\s*<button type="button" className="lt-button primary" onClick=\{\(\) => onReview\?\.\(buy\)\}>/);
+  const card = paper.slice(paper.indexOf("function FoundToken("), paper.indexOf("\n}\n", paper.indexOf("function FoundToken(")));
+  assert.ok(card.length > 0);
+  // The coin, its name and the strategy that sent it.
+  assert.match(card, /<TokenMark symbol=\{signal\.token\.symbol\} image=\{tokenImage\(signal\.token\.image_url\)\} size=\{48\} \/>/);
+  assert.match(card, /sampleTokens\.find\(\(t\) => t\.symbol === signal\.token\.symbol\)\?\.name/);
+  assert.match(card, /from \{book\?\.name \?\? signal\.book_id\}/);
+  // The amount, how long the signal stays open, and why it passed.
+  assert.match(card, /<dt>Buy<\/dt>\s*<dd className="lt-num">\{signal\.notional_usd \? dollars\(Number\(signal\.notional_usd\)\) : "Whole position"\}<\/dd>/);
+  assert.match(card, /<dt>Open for<\/dt>\s*<dd>\s*<SignalTimer signal=\{signal\} now=\{now\} note=\{null\} \/>/);
+  assert.match(card, /<p className="lt-paper-found-why">\s*<ShieldCheckIcon size=\{15\} weight="fill" aria-hidden \/>\s*<span>\{signal\.reason\}<\/span>/);
+  // The coin sits on the card as it is, with no box or ring around it.
+  assert.doesNotMatch(css, /\.lt-paper-found > \.lt-mark \{[^}]*box-shadow/);
+  // A plain white card: no mosaic, no colour wash. The coin settles from the lens's size, as if it just came out of the scan.
+  assert.match(card, /<div className=\{`lt-paper-found\$\{ghost \? " ghost" : ""\}`\}[^>]*>\s*<TokenMark/);
+  assert.doesNotMatch(card, /CornerMosaic/);
+  assert.match(css, /\.lt-paper-found \{[^}]*background: var\(--surface\);[^}]*box-shadow: 0 0 0 1px var\(--line\);/);
+  assert.doesNotMatch(css, /\.lt-paper-found > \.lt-mosaic/);
+  assert.doesNotMatch(css, /\.lt-paper-found[^{]*\{[^}]*linear-gradient/);
+  assert.doesNotMatch(css, /\.lt-paper-found \{[^}]*background: var\(--brand-soft\);/);
+  assert.doesNotMatch(css, /\.lt-paper-found[^{]*\{[^}]*border-(left|top)/);
+  assert.match(css, /\.lt-paper-found > \.lt-mark \{[^}]*animation: lt-paper-found-in /);
+  assert.match(css, /@keyframes lt-paper-found-in \{\s*from \{\s*scale: 1\.3;/);
+});
+
+test("PAPER-025 while a signal's review is open, its row on the desk is lit", () => {
+  const trade = read("src/components/lab/Trade.tsx");
+  const css = read("src/components/lab/lab.css");
+  assert.match(trade, /<li\s+key=\{s\.id\}\s+id=\{`signal-\$\{s\.id\}`\}\s+className=\{`lt-row lt-signal-row\$\{review\?\.id === s\.id \? " is-reviewing" : ""\}\$\{inline && review\?\.id === s\.id && seen === s\.id \? " is-seen" : ""\}`\}\s+aria-current=\{review\?\.id === s\.id \? "true" : undefined\}\s+onMouseMove=\{unseen\(s\.id\) \? \(\) => setSeen\(s\.id\) : undefined\}\s+onFocus=\{unseen\(s\.id\) \? \(\) => setSeen\(s\.id\) : undefined\}\s*>/);
+  // A violet fill and a ring that pulses, drawn on its own layer so the row's rise-in isn't replayed.
+  assert.match(css, /\.lt-signal-row\.is-reviewing \{[^}]*background: var\(--brand-soft\);/);
+  assert.match(css, /\.lt-signal-row\.is-reviewing::after \{[^}]*animation: lt-reviewing /);
+  assert.doesNotMatch(css, /\.lt-signal-row\.is-reviewing[^{]*\{[^}]*border-(left|top)/);
+});
+
+test("PAPER-026 while the scan runs, the setup lays out the card that's coming, so its height doesn't jump when the signal arrives", async () => {
+  // The buy a strategy is about to send is known ahead: the same token, size and reason.
+  const upcoming = upcomingPaperBuy("steady-climber", START);
+  const d = desk();
+  await d.api.follow(d.token, "steady-climber");
+  d.clock.now += ARRIVE_MS;
+  const [buy] = await d.api.signals(d.token);
+  assert.ok(upcoming);
+  for (const key of ["book_id", "side", "token", "notional_usd", "reason"] as const) assert.deepEqual(upcoming[key], buy[key]);
+  assert.equal(upcomingPaperBuy("no-such-book", START), null);
+
+  const paper = read("src/components/lab/Paper.tsx");
+  const css = read("src/components/lab/lab.css");
+  assert.match(paper, /const upcoming = w\.following\?\.\[0\] \? upcomingPaperBuy\(w\.following\[0\], now\) : null;/);
+  // Its line is as short as the found one's, so it wraps the same on a phone.
+  assert.match(paper, /<Now title="Waiting for a signal" text="Your strategy sends its buy in a few seconds\. It shows on the desk below too\.">/);
+  // The scan sits over an unseen copy of that card, then the same button, waiting.
+  assert.match(paper, /<div className="lt-paper-found-slot">\s*\{upcoming && <FoundToken signal=\{upcoming\} now=\{now\} ghost \/>\}\s*<Analysing \/>\s*<\/div>\s*<button type="button" className="lt-button primary" disabled>\s*<PenNibIcon size=\{17\} aria-hidden \/> Review the signal/);
+  assert.match(paper, /function FoundToken\(\{ signal, now, ghost = false \}: \{ signal: Signal; now: number; ghost\?: boolean \}\) \{/);
+  assert.match(paper, /<div className=\{`lt-paper-found\$\{ghost \? " ghost" : ""\}`\} aria-hidden=\{ghost \|\| undefined\} inert=\{ghost\}>/);
+  assert.match(css, /\.lt-paper-found-slot > \* \{\s*grid-area: 1 \/ 1;/);
+  assert.match(css, /\.lt-paper-found\.ghost \{\s*visibility: hidden;/);
+  assert.match(css, /\.lt-paper-found-slot \{[^}]*border-radius: 12px;[^}]*background: var\(--surface\);[^}]*box-shadow: 0 0 0 1px var\(--line\);/);
+});
+

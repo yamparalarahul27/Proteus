@@ -5,7 +5,8 @@ import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { labConfig, statusLine, useLabData } from "@/lib/lab/source";
+import { labConfig, sourceAge, statusLine, useLabData } from "@/lib/lab/source";
+import type { SourceTime } from "@/lib/lab/api";
 import { LabDataContext, ShellContext, type FollowIntent } from "./context";
 import { INTRO_KEY } from "@/lib/lab/intro";
 import { PAPER_WALLET, readPaper, resetPaper, setPaperSetup } from "@/lib/lab/paper";
@@ -16,13 +17,14 @@ import { Intro, type IntroChoice } from "./Intro";
 import { PaperPromise, PaperWalletPrompt } from "./Paper";
 import { TourCard, TourGate, TourMediaProvider, readJourney, speak, updateJourney, useJourney } from "./Journey";
 import type { TourMedia } from "@/lib/lab/tour-media";
-import { EmptyState, type Icon, IconSwap, useHydrated, useStored, writeStore } from "./ui";
+import { EmptyState, type Icon, IconSwap, SolanaMark, useHydrated, useNow, useStored, writeStore } from "./ui";
 import { TriangleMark } from "./TriangleLoader";
 import { WalletButton, WalletPanel } from "./Wallet";
 import { WalletProvider } from "./wallet-context";
 import {
   ArrowUpRightIcon,
   CircleNotchIcon,
+  ClockIcon,
   CoinsIcon,
   CompassIcon,
   HouseIcon,
@@ -52,6 +54,102 @@ const utcClock = (at: string) =>
     timeZone: "UTC",
     hour12: false,
   }).format(new Date(at));
+
+/** Jupiter's logo: the JUP token's image, from CoinGecko like every token logo. */
+const JUPITER_LOGO = "https://coin-images.coingecko.com/coins/images/34188/small/jup.png";
+
+/** The logo beside "Swaps quoted by Jupiter". The words name it; if it fails, they stand alone. */
+function JupiterMark() {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className="lt-foot-mark"
+      src={JUPITER_LOGO}
+      width={14}
+      height={14}
+      alt=""
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+const UTC_CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+/** "Times in UTC · now 07:05:42": the clock every time on the site is written in. */
+function UtcClock() {
+  const now = useNow();
+  return (
+    <span>
+      <ClockIcon size={14} aria-hidden />
+      <span className="lt-foot-long">Times in UTC</span>
+      {now > 0 && (
+        <>
+          <span className="lt-foot-long">· now</span>
+          <time dateTime={new Date(now - (now % 1000)).toISOString()}>{UTC_CLOCK.format(now)}</time>
+        </>
+      )}
+      <span className="lt-foot-short" aria-hidden>
+        UTC
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Text that eases to its new width when it changes ("59m ago" to "1h ago"), so the
+ * centred line around it glides instead of jumping. It clips while it grows.
+ */
+function SmoothWidth({ children }: { children: ReactNode }) {
+  const inner = useRef<HTMLSpanElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.ceil(entry.borderBoxSize[0].inlineSize)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <span className="lt-smooth-width" style={width === null ? undefined : { width }}>
+      <span ref={inner}>{children}</span>
+    </span>
+  );
+}
+
+/**
+ * " · 9m ago" after a source's name: when it last answered the backend, counting up.
+ * Amber, with an amber dot for the separator, once the backend counts it stale.
+ */
+function SourceAge({ source, label }: { source?: SourceTime; label?: string }) {
+  const now = useNow();
+  if (!source || !now) return null;
+  return (
+    <span className="lt-foot-age" data-stale={source.stale ? "" : undefined}>
+      {source.stale ? <i className="lt-foot-dot" aria-hidden /> : <span className="lt-foot-sep">·</span>}
+      <SmoothWidth>
+        {source.lastOkAt ? (
+          <time dateTime={source.lastOkAt} title={`Last answered the backend at ${UTC_CLOCK.format(Date.parse(source.lastOkAt))} UTC`}>
+            {label ? <span className="lt-foot-long">{label} </span> : ""}
+            {sourceAge(source.lastOkAt, now)}
+          </time>
+        ) : (
+          "no reply yet"
+        )}
+      </SmoothWidth>
+      {source.stale && <span className="lt-sr">, stale</span>}
+    </span>
+  );
+}
 
 /** A dock icon that traces the triangle while its page is on the way. */
 function DockIcon({ icon: NavIcon, active }: { icon: Icon; active: boolean }) {
@@ -238,15 +336,6 @@ export function LabShell({ children, tourMedia }: { children: ReactNode; tourMed
                   </Suspense>
                 )}
               </main>
-              <footer className="lt-foot">
-                <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
-                  <CoinGeckoMark size={14} /> Data by CoinGecko API <ArrowUpRightIcon size={13} />
-                </a>
-                <span>Swaps quoted by Jupiter</span>
-                <span>Paper results are simulated, not a performance claim</span>
-                <span>Times in UTC</span>
-                <Link href="/operations">Proteus workspace</Link>
-              </footer>
             </div>
 
             {/* The site's navigation: a dock that stays at the bottom of every page. */}
@@ -291,6 +380,35 @@ export function LabShell({ children, tourMedia }: { children: ReactNode; tourMed
                 <span className="lt-dock-label">{status.label}</span>
               </button>
             </nav>
+
+            {/* Attributions, source times and the clock: under the dock, at the very bottom of the page. */}
+            <footer className="lt-foot">
+              <span>
+                <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
+                  <CoinGeckoMark size={14} /> Data by CoinGecko API <ArrowUpRightIcon size={13} />
+                </a>
+                <SourceAge source={data.sources?.coingecko} />
+              </span>
+              <span>
+                <JupiterMark />
+                <span className="lt-foot-long">Swaps quoted by Jupiter</span>
+                <SourceAge source={data.sources?.jupiter} label="last quote" />
+              </span>
+              {data.sources && (
+                <span>
+                  <SolanaMark size={13} />
+                  <span className="lt-foot-long">Solana RPC</span>
+                  <SourceAge source={data.sources.rpc} />
+                </span>
+              )}
+              <span>
+                <span className="lt-foot-long">Paper results are simulated, not a performance claim</span>
+                <span className="lt-foot-short" aria-hidden>
+                  Simulated
+                </span>
+              </span>
+              <UtcClock />
+            </footer>
 
             {/* Where the data comes from, in words: a strip along the bottom edge,
                 under the dock, until it's dismissed. Phones get the short line. */}

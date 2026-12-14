@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { price, timestamp, usd } from "@/lib/lab/mock-data";
+import { priceTicks, tickLabel } from "@/lib/lab/plan";
 
 type Point = { at: string; value: number };
 
@@ -187,6 +188,157 @@ export function CurveArea({
   );
 }
 
+/* ----------------------------------------------------------- price chart */
+
+const utcDay = (t: number) =>
+  new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(t);
+
+/**
+ * A token's daily closes as a price chart, drawn at the container's real
+ * width: a smooth violet line over a soft wash (the move's colour is in the
+ * figures above it), hairline price lines with their prices on the right, and
+ * the days below. A crosshair snaps to the close nearest the pointer, or steps
+ * along with the arrow keys, and shows that day's close and its move since the
+ * first day.
+ */
+export function PriceChart({
+  points,
+  height = 132,
+  label,
+}: {
+  points: Point[];
+  height?: number;
+  label: string;
+}) {
+  const id = useId().replace(/:/g, "");
+  const [ref, width] = useWidth<HTMLDivElement>(320);
+  const [at, setAt] = useState<number | null>(null);
+  const [focused, setFocused] = useState(false);
+  if (points.length < 2) return null;
+  const values = points.map((p) => p.value);
+  const { ticks, decimals } = priceTicks(Math.min(...values), Math.max(...values));
+  const [lo, hi] = [ticks[0], ticks[ticks.length - 1]];
+  // The prices take a gutter on the right as wide as the longest of them.
+  const gutter = Math.max(...ticks.map((t) => tickLabel(t, decimals).length)) * 6.4 + 14;
+  const right = Math.max(width - gutter, 80);
+  const top = 8,
+    bottom = height - 24;
+  const t0 = Date.parse(points[0].at),
+    t1 = Math.max(Date.parse(points[points.length - 1].at), t0 + 1);
+  const x = (p: Point) => 4 + ((Date.parse(p.at) - t0) / (t1 - t0)) * (right - 12);
+  const y = (v: number) => top + ((hi - v) / (hi - lo)) * (bottom - top);
+  const xy = points.map((p) => [x(p), y(p.value)] as [number, number]);
+  const line = monotonePath(xy);
+  const [lx, ly] = xy[xy.length - 1];
+  const area = `${line}L${lx},${bottom}L${xy[0][0]},${bottom}Z`;
+  const mid = Math.floor((points.length - 1) / 2);
+  const nearest = (e: React.PointerEvent<SVGSVGElement>) => {
+    const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    return xy.reduce((best, [cx], i) => (Math.abs(cx - px) < Math.abs(xy[best][0] - px) ? i : best), 0);
+  };
+  const hit = at === null ? null : points[at];
+  const [px, py] = at === null ? [0, 0] : xy[at];
+  const since = hit && at ? (hit.value / values[0] - 1) * 100 : null;
+  const day = hit ? utcDay(Date.parse(hit.at)) : "";
+  const last = points.length - 1;
+  const summary = `${label}, last ${points.length} days: ${price(values[0])} to ${price(values[last])}; high ${price(Math.max(...values))}, low ${price(Math.min(...values))}`;
+  return (
+    <div ref={ref} className="lt-price-chart">
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={summary}
+        tabIndex={0}
+        onPointerMove={(e) => setAt(nearest(e))}
+        onPointerDown={(e) => setAt(nearest(e))}
+        onPointerLeave={() => setAt(null)}
+        onFocus={() => {
+          setFocused(true);
+          setAt((i) => i ?? last);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          setAt(null);
+        }}
+        onKeyDown={(e) => {
+          const from = at ?? last;
+          const next =
+            e.key === "ArrowLeft" ? from - 1 : e.key === "ArrowRight" ? from + 1 : e.key === "Home" ? 0 : e.key === "End" ? last : null;
+          if (next === null) return;
+          e.preventDefault();
+          setAt(Math.min(Math.max(next, 0), last));
+        }}
+      >
+        <defs>
+          <linearGradient id={`${id}-wash`} x1="0" y1={Math.min(...xy.map(([, cy]) => cy))} x2="0" y2={bottom} gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopOpacity="0.18" />
+            <stop offset="1" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {ticks.map((t) => (
+          <line key={t} className="grid" x1={0} x2={right} y1={y(t)} y2={y(t)} />
+        ))}
+        <g className="ticks">
+          {ticks.map((t) => (
+            <text key={t} x={right + 8} y={y(t) + 4}>
+              {tickLabel(t, decimals)}
+            </text>
+          ))}
+        </g>
+        <g className="days">
+          <text x={xy[0][0]} y={height - 6} textAnchor="start">
+            {utcDay(Date.parse(points[0].at))}
+          </text>
+          {right > 260 && (
+            <text x={xy[mid][0]} y={height - 6} textAnchor="middle">
+              {utcDay(Date.parse(points[mid].at))}
+            </text>
+          )}
+          <text x={lx} y={height - 6} textAnchor="end">
+            {utcDay(Date.parse(points[points.length - 1].at))}
+          </text>
+        </g>
+        <path d={area} className="area" fill={`url(#${id}-wash)`} />
+        <path d={line} className="line" pathLength={1} />
+        <circle cx={lx} cy={ly} r="8" className="halo" />
+        <circle cx={lx} cy={ly} r="4" className="end" />
+        {hit && (
+          <g className="cross">
+            <line x1={px} x2={px} y1={top} y2={bottom} />
+            <circle cx={px} cy={py} r="4.5" />
+          </g>
+        )}
+      </svg>
+      {hit && (
+        <div
+          className={`lt-price-tip${px > right / 2 ? " flip" : ""}`}
+          style={{
+            ...(px > right / 2 ? { right: width - px + 10 } : { left: px + 10 }),
+            // Away from the line: below it when the close is high, above when low.
+            ...(py < (top + bottom) / 2 ? { top: bottom - 44 } : { top: top - 2 }),
+          }}
+          aria-hidden
+        >
+          <strong className="lt-num">{price(hit.value)}</strong>
+          <small>
+            {day}
+            {since !== null && <span className="lt-num"> · {`${since >= 0 ? "+" : ""}${since.toFixed(2)}%`}</span>}
+          </small>
+        </div>
+      )}
+      <span className="lt-price-live" aria-live="polite">
+        {focused && hit ? `${day}: ${price(hit.value)}` : ""}
+      </span>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ line chart */
 
 export type Series = {
@@ -196,13 +348,6 @@ export type Series = {
   className?: string;
   dashed?: boolean;
 };
-
-const utcDay = (t: number) =>
-  new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    timeZone: "UTC",
-  }).format(t);
 
 /** Equity lines on one scale, drawn at the container's real width. */
 export function LineChart({

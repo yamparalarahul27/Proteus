@@ -22,23 +22,32 @@ export type PaperRequest =
   | { kind: "swap"; send: string; receive: string };
 
 type Pending = { request: PaperRequest; resolve: () => void; reject: (error: Error) => void };
-let pending: Pending | null = null;
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
+type Requests = { pending: Pending | null; listeners: Set<() => void> };
+
+/**
+ * The open request is kept on the page, not in this module: when the dev
+ * server reloads this code, the new copy finds the request still open and its
+ * prompt shows it, instead of the sign-in waiting on a prompt that's gone.
+ */
+const requests: Requests = ((globalThis as Record<symbol, Requests | undefined>)[Symbol.for("proteus.paperRequest")] ??= {
+  pending: null,
+  listeners: new Set(),
+});
+const emit = () => requests.listeners.forEach((l) => l());
 
 export function subscribePaperRequest(listener: () => void) {
-  listeners.add(listener);
+  requests.listeners.add(listener);
   return () => {
-    listeners.delete(listener);
+    requests.listeners.delete(listener);
   };
 }
-export const currentPaperRequest = () => pending?.request ?? null;
+export const currentPaperRequest = () => requests.pending?.request ?? null;
 
 /** Approve or decline the open request, as you would in a wallet's popup. */
 export function answerPaperRequest(approve: boolean) {
-  const open = pending;
+  const open = requests.pending;
   if (!open) return;
-  pending = null;
+  requests.pending = null;
   emit();
   if (approve) open.resolve();
   else open.reject(new Error("User rejected the request."));
@@ -46,9 +55,9 @@ export function answerPaperRequest(approve: boolean) {
 
 function ask(request: PaperRequest) {
   // A new request replaces one left open, as a wallet closes its old popup.
-  if (pending) answerPaperRequest(false);
+  if (requests.pending) answerPaperRequest(false);
   return new Promise<void>((resolve, reject) => {
-    pending = { request, resolve, reject };
+    requests.pending = { request, resolve, reject };
     emit();
   });
 }

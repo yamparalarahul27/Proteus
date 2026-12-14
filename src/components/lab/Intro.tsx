@@ -27,7 +27,7 @@ import { usd } from "@/lib/lab/mock-data";
 import { SCREEN_CHECKS } from "@/lib/lab/plan";
 import { Waterfall } from "./charts";
 import { useLab } from "./context";
-import { CHECK_ICONS } from "./Screener";
+import { CHECK_ICONS } from "./check-icons";
 import { CornerMosaic, FallbackMark, RichText, Solana, TradeArrow, type Icon } from "./ui";
 import { ArrowCounterClockwiseIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CoinsIcon, SealCheckIcon, ShieldCheckIcon, SignatureIcon, StrategyIcon, TrafficSignalIcon, UserCircleIcon, WalletIcon } from "./icons";
 
@@ -194,7 +194,7 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
           </div>
           <div className="lt-intro-actions">
             {step > 0 && (
-              <button type="button" className="lt-button ghost" onClick={() => go(step - 1)}>
+              <button type="button" className="lt-button ghost large" onClick={() => go(step - 1)}>
                 <CaretLeftIcon size={16} weight="bold" aria-hidden /> Back
               </button>
             )}

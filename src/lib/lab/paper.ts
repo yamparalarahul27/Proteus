@@ -224,22 +224,42 @@ function newSignal(
   };
 }
 
-function buySignal(s: PaperState, bookId: string, at: number): Signal | null {
+/** What a strategy's paper buy carries: the same token, size and reason each time. */
+function buyInput(bookId: string) {
   const book = bookOf(bookId);
   if (!book) return null;
   const token = paperToken(bookId);
-  return newSignal(
-    s,
-    {
-      book_id: bookId,
-      side: "buy",
-      token: { mint: token.mint, symbol: token.symbol, image_url: null },
-      position_id: null,
-      notional_usd: usd2(paperNotional(book)),
-      reason: "Passed all six safety checks and is trending up (sample token)",
-    },
-    at,
-  );
+  return {
+    book_id: bookId,
+    side: "buy" as const,
+    token: { mint: token.mint, symbol: token.symbol, image_url: null },
+    position_id: null,
+    notional_usd: usd2(paperNotional(book)),
+    reason: "Passed all six safety checks and is trending up (sample token)",
+  };
+}
+
+function buySignal(s: PaperState, bookId: string, at: number): Signal | null {
+  const input = buyInput(bookId);
+  return input ? newSignal(s, input, at) : null;
+}
+
+/**
+ * The buy a strategy's paper wallet is about to send, before it sends it: the
+ * setup lays its card out under the scan, so nothing jumps when it arrives.
+ */
+export function upcomingPaperBuy(bookId: string, at: number): Signal | null {
+  const input = buyInput(bookId);
+  if (!input) return null;
+  return {
+    id: "paper-signal-upcoming",
+    wallet: "",
+    status: "pending",
+    reject_reason: null,
+    created_at: iso(at),
+    expires_at: iso(at + SIGNAL_WINDOW_MS),
+    ...input,
+  };
 }
 
 const EXIT_TEXT: Record<PaperExit["reason"], (book: Book) => string> = {

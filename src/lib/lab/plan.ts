@@ -5,7 +5,7 @@
  * pin them down.
  */
 import { screenReasonLabel } from "./api";
-import { usd, type Book, type Position, type ScreenToken } from "./mock-data";
+import { compact, usd, type Book, type Position, type ScreenToken } from "./mock-data";
 
 /** "12% after +15%" → trail 12% below the high once the price is 15% up. */
 export function exitPlan(book: Book) {
@@ -86,15 +86,140 @@ export function costBridge(net: number, costs: readonly number[]) {
 
 export type CheckKey = "liquidity" | "volume" | "age" | "mint" | "freeze" | "price";
 
+/**
+ * The screen's limits: the backend's defaults (backend/src/config/settings.ts,
+ * screen_min_* and screen_max_price_gap_pct). The API doesn't send them, so
+ * the legend and each token's values read them from here.
+ */
+export const SCREEN_LIMITS = { liquidityUsd: 100_000, volumeUsd: 50_000, poolAgeDays: 3, priceGapPct: 2 };
+
+/** Money in three figures: $950, $272K, $3.57M, $1.23B. */
+export function shortUsd(n: number): string {
+  const units: [number, string][] = [
+    [1e9, "B"],
+    [1e6, "M"],
+    [1e3, "K"],
+  ];
+  for (const [size, unit] of units)
+    if (Math.abs(n) >= size) return `$${Number((n / size).toPrecision(3))}${unit}`;
+  return `$${Math.round(n)}`;
+}
+
+/** A date as "18 Oct 2024", in UTC like the backend's days. */
+export const dayLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
 /** The six screen checks shown for every token. */
 export const SCREEN_CHECKS: { key: CheckKey; label: string; rule: string }[] = [
-  { key: "liquidity", label: "Liquidity", rule: "At least $100k in the pool" },
-  { key: "volume", label: "24h volume", rule: "At least $50k traded" },
-  { key: "age", label: "Pool age", rule: "At least 3 days old" },
+  { key: "liquidity", label: "Liquidity", rule: `At least ${shortUsd(SCREEN_LIMITS.liquidityUsd)} in the pool` },
+  { key: "volume", label: "24h volume", rule: `At least ${shortUsd(SCREEN_LIMITS.volumeUsd)} traded in 24h` },
+  { key: "age", label: "Pool age", rule: `At least ${SCREEN_LIMITS.poolAgeDays} days old` },
   { key: "mint", label: "Mint authority", rule: "Revoked: no one can print more" },
   { key: "freeze", label: "Freeze authority", rule: "Revoked: no one can freeze wallets" },
-  { key: "price", label: "Price agreement", rule: "Pool and reference within 2%" },
+  { key: "price", label: "Price agreement", rule: `Pool and CoinGecko within ${SCREEN_LIMITS.priceGapPct}%` },
 ];
+
+/** What a token's own detail adds: when its main pool opened, and the latest authority reads. */
+export type CheckExtra = { poolCreatedAt?: string | null; mintRevoked?: boolean | null; freezeRevoked?: boolean | null };
+
+/** The checks' results, with the token's latest authority reads where its detail has them. */
+export function checkResultsWith(t: ScreenToken, extra: CheckExtra = {}): Record<CheckKey, boolean | null> {
+  const results = checkResults(t);
+  return {
+    ...results,
+    mint: extra.mintRevoked !== undefined ? extra.mintRevoked : results.mint,
+    freeze: extra.freezeRevoked !== undefined ? extra.freezeRevoked : results.freeze,
+  };
+}
+
+/**
+ * One check as its value against the screen's limit: "$3.57M · needs ≥ $100K".
+ * Price agreement is pass or fail only: the API has no gap figure.
+ */
+export function checkLine(t: ScreenToken, key: CheckKey, extra: CheckExtra = {}): string {
+  const has = (code: string) => t.codes.includes(code);
+  const noPool = has("NO_POOL");
+  const results = checkResultsWith(t, extra);
+  switch (key) {
+    case "liquidity":
+      return `${noPool ? "No pool" : shortUsd(t.liquidity)} · needs ≥ ${shortUsd(SCREEN_LIMITS.liquidityUsd)}`;
+    case "volume":
+      return `${noPool ? "No pool" : shortUsd(t.volume)} · needs ≥ ${shortUsd(SCREEN_LIMITS.volumeUsd)}`;
+    case "age": {
+      const days = noPool ? "No pool" : `${t.age} ${t.age === 1 ? "day" : "days"}`;
+      const created = !noPool && extra.poolCreatedAt ? ` · created ${dayLabel(extra.poolCreatedAt)}` : "";
+      return `${days} · needs ≥ ${SCREEN_LIMITS.poolAgeDays}${created}`;
+    }
+    case "mint":
+    case "freeze": {
+      const revoked = results[key];
+      // A sample token is fictional: nothing was read from Solana.
+      const where = t.mint.startsWith("sample-") ? "" : " (checked on Solana)";
+      return revoked === null ? "Unknown" : revoked ? `Revoked${where}` : "Active";
+    }
+    case "price":
+      if (noPool) return "No pool to compare";
+      if (has("NO_PRICE")) return "No CoinGecko price to compare";
+      return results.price
+        ? `Pool price within ${SCREEN_LIMITS.priceGapPct}% of CoinGecko’s price`
+        : `Pool price more than ${SCREEN_LIMITS.priceGapPct}% from CoinGecko’s price`;
+  }
+}
+
+/**
+ * Clean price lines for a chart from its lowest to its highest value: a step
+ * of 1, 2 or 5 times a power of ten, two or three steps across the range, the
+ * lines bracketing it (from zero up for a positive range). A flat range gets
+ * a band around it. The decimals are the step's, for the labels.
+ */
+export function priceTicks(min: number, max: number): { ticks: number[]; decimals: number } {
+  const positive = min >= 0;
+  if (!(max > min)) {
+    const pad = Math.abs(max) * 0.05 || 0.5;
+    [min, max] = [min - pad, max + pad];
+  }
+  const raw = (max - min) / 2;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = +(raw / mag).toFixed(6);
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  const first = Math.floor(min / step + 1e-9);
+  const from = positive ? Math.max(0, first) : first;
+  const to = Math.ceil(max / step - 1e-9);
+  const ticks: number[] = [];
+  for (let i = from; i <= to; i++) ticks.push(+(i * step).toFixed(decimals + 1));
+  return { ticks, decimals };
+}
+
+/** A price line's label: in full under ten thousand, short past it. */
+export const tickLabel = (value: number, decimals: number) =>
+  Math.abs(value) >= 10_000 ? compact(value) : usd(value, decimals);
+
+/** A series' move, its last value against its first, in percent: null without two points or a positive start. */
+export function moveOver(points: readonly { value: number }[]): number | null {
+  if (points.length < 2 || !(points[0].value > 0)) return null;
+  return (points[points.length - 1].value / points[0].value - 1) * 100;
+}
+
+/**
+ * How far a check's figure is past its limit, for a bar from 0 to 1: a log
+ * scale from a tenth of the limit (empty) to a hundred times it (full), so the
+ * limit sits a third of the way along. Null for the yes-or-no checks, and for
+ * a token with no pool, which has no figures.
+ */
+export function checkReach(t: ScreenToken, key: CheckKey): number | null {
+  if (t.codes.includes("NO_POOL")) return null;
+  const figures: Partial<Record<CheckKey, [number, number]>> = {
+    liquidity: [t.liquidity, SCREEN_LIMITS.liquidityUsd],
+    volume: [t.volume, SCREEN_LIMITS.volumeUsd],
+    age: [t.age, SCREEN_LIMITS.poolAgeDays],
+  };
+  const figure = figures[key];
+  if (!figure) return null;
+  const [value, limit] = figure;
+  if (!(value > 0)) return 0;
+  return Math.min(Math.max((Math.log10(value / limit) + 1) / 3, 0), 1);
+}
 
 /**
  * true = passed, false = failed, null = not checked. Read from the raw
