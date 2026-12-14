@@ -468,7 +468,7 @@ function BuyVisual({ facts, live }: { facts: IntroFacts; live: boolean }) {
       {facts.screened > 0 && (
         <p className="lt-intro-stat">
           <span className="lt-num">
-            {facts.passed} of {facts.screened}
+            {facts.passed} of {facts.screened.toLocaleString("en-US")}
           </span>
           <span>trending tokens passed</span>
         </p>

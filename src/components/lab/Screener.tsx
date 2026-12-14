@@ -1,14 +1,17 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { shortMint } from "@/lib/lab/api";
 import { compact, price, type ScreenToken } from "@/lib/lab/mock-data";
 import {
   SCREEN_CHECKS,
+  SCREEN_PAGE,
   blockers,
   checkResults,
   checkText,
   findToken,
   heldMints,
+  screenRows,
   screenVerdict,
   type BlockerKey,
   type CheckKey,
@@ -16,7 +19,7 @@ import {
 } from "@/lib/lab/plan";
 import { useLab } from "./context";
 import { Change, CopyButton, EmptyState, type Icon, InfoTip, Num, Page, Panel, SearchBox, Segmented, SidePanel, Solana, Tag, TokenName, useQueryState } from "./ui";
-import { BinocularsIcon, CaretRightIcon, ChartBarIcon, CheckIcon, DotsThreeCircleIcon, DropIcon, FunnelIcon, KeyIcon, PlantIcon, ProhibitIcon, QuestionIcon, ScalesIcon, ShieldCheckIcon, ShieldWarningIcon, SnowflakeIcon, XIcon } from "./icons";
+import { ArrowLeftIcon, ArrowRightIcon, BinocularsIcon, CaretRightIcon, ChartBarIcon, CheckIcon, DotsThreeCircleIcon, DropIcon, FunnelIcon, KeyIcon, PlantIcon, ProhibitIcon, QuestionIcon, ScalesIcon, ShieldCheckIcon, ShieldWarningIcon, SnowflakeIcon, XIcon } from "./icons";
 
 export const CHECK_ICONS: Record<CheckKey, Icon> = {
   liquidity: DropIcon,
@@ -92,19 +95,31 @@ export function CheckDots({ token }: { token: ScreenToken }) {
   );
 }
 
+/** A live screen counts in the thousands: 13,461, not 13461. */
+const grouped = (n: number) => n.toLocaleString("en-US");
+
 export function Screener() {
   const { tokens, live, screenAt, positions } = useLab();
   const { params, set, reset } = useQueryState();
   const passed = tokens.filter((t) => t.passed);
-  const result = ["passed", "rejected"].includes(params.get("result") || "") ? params.get("result")! : "all";
+  const asked = params.get("result");
+  const result = asked === "passed" || asked === "rejected" ? asked : "all";
   const q = params.get("q") || "";
   // Links name a token by mint: symbols repeat.
   const selected = findToken(tokens, params.get("token"));
-  const rows = tokens.filter(
-    (t) =>
-      (result === "all" || (result === "passed") === t.passed) &&
-      `${t.symbol} ${t.name}`.toLowerCase().includes(q.toLowerCase()),
-  );
+  const rows = screenRows(tokens, result, q);
+  // A live screen holds thousands of tokens, so the list draws one page at a
+  // time. A new filter or search starts again from the first page, and a
+  // refresh that shortens the list keeps the page inside it.
+  const view = `${result}|${q}`;
+  const [page, setPage] = useState({ view, start: 0 });
+  const last = Math.max(0, Math.ceil(rows.length / SCREEN_PAGE) - 1) * SCREEN_PAGE;
+  const start = Math.min(page.view === view ? page.start : 0, last);
+  const list = useRef<HTMLElement>(null);
+  const turn = (to: number) => {
+    setPage({ view, start: to });
+    list.current?.scrollIntoView({ block: "start" });
+  };
   const held = heldMints(positions);
   const blocked = blockers(tokens);
   const max = Math.max(tokens.length, 1);
@@ -131,7 +146,7 @@ export function Screener() {
             {funnel.map((f) => (
               <li key={f.label}>
                 <span className="lt-funnel-bar" style={{ width: `${Math.max((f.count / max) * 100, 4)}%` }} />
-                <Num className="lg">{f.count}</Num>
+                <Num className="lg">{grouped(f.count)}</Num>
                 <span>
                   <strong>{f.label}</strong>
                   <small>{f.note}</small>
@@ -156,7 +171,7 @@ export function Screener() {
                     <span className="lt-blocker-bar">
                       <i style={{ width: `${(b.count / max) * 100}%` }} />
                     </span>
-                    <Num>{b.count}</Num>
+                    <Num>{grouped(b.count)}</Num>
                   </li>
                 );
               })}
@@ -198,8 +213,9 @@ export function Screener() {
         <SearchBox value={q} onChange={(v) => set({ q: v })} />
       </div>
 
-      <section className="lt-panel flush" aria-label="Screened tokens" data-tour="screener">
+      <section ref={list} className="lt-panel flush lt-screen-table" aria-label="Screened tokens" data-tour="screener">
         {rows.length ? (
+          <>
           <ul className="lt-rows" data-kubai-still>
             <li className="lt-row-head lt-token-row" aria-hidden>
               <span>Token</span>
@@ -209,7 +225,7 @@ export function Screener() {
               <span>Checks</span>
               <span>Result</span>
             </li>
-            {rows.map((t) => {
+            {rows.slice(start, start + SCREEN_PAGE).map((t) => {
               const verdict = screenVerdict(t);
               return (
                 <li key={t.mint}>
@@ -238,6 +254,32 @@ export function Screener() {
               );
             })}
           </ul>
+          {rows.length > SCREEN_PAGE && (
+            <div className="lt-stops-pager lt-rows-pager">
+              <span className="lt-num" aria-live="polite">
+                {grouped(start + 1)} to {grouped(Math.min(start + SCREEN_PAGE, rows.length))} of {grouped(rows.length)}
+              </span>
+              <button
+                type="button"
+                className="lt-icon-button"
+                aria-label="Previous tokens"
+                disabled={start === 0}
+                onClick={() => turn(Math.max(0, start - SCREEN_PAGE))}
+              >
+                <ArrowLeftIcon size={16} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="lt-icon-button"
+                aria-label="Next tokens"
+                disabled={start + SCREEN_PAGE >= rows.length}
+                onClick={() => turn(start + SCREEN_PAGE)}
+              >
+                <ArrowRightIcon size={16} aria-hidden />
+              </button>
+            </div>
+          )}
+          </>
         ) : tokens.length ? (
           <EmptyState
             icon={FunnelIcon}

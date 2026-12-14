@@ -559,7 +559,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
         >
           {o.label}
-          {o.count !== undefined && <span className="lt-num">{o.count}</span>}
+          {o.count !== undefined && <span className="lt-num">{o.count.toLocaleString("en-US")}</span>}
         </button>
       ))}
     </div>
