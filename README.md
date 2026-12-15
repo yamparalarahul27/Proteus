@@ -19,8 +19,8 @@ day's public journal and posts the hash on Solana.
 - Price every entry and exit with a real Jupiter quote, and set the stop before the buy.
 - Run strategies on paper in public, then small real trades from the bot's own
   wallet, with a kill switch that sells everything at once.
-- Hash each UTC day's journal and post the hash on Solana, so nobody can edit the
-  record afterwards.
+- Hash each UTC day's journal and post the hash on Solana, so anyone can detect
+  later changes by comparing the journal with the on-chain hash.
 
 ## Live links
 
@@ -29,7 +29,18 @@ day's public journal and posts the hash on Solana.
 - [Telegram channel](https://t.me/longtaillab)
 - [Proofs page](https://proteus.defitriangle.xyz/proofs)
 - [Live wallet on Solscan](https://solscan.io/account/5LSKBasm5h9p6GiHpQJDM9CPBEbYkwDSVcGkqFSBoFCs)
-- Demo video: VIDEO_LINK
+- [Watch the 1:41 demo on X](https://x.com/yamparalarahul1/status/2132901788097691680)
+
+## Dashboard screenshots
+
+The live wallet closed three trades with a combined loss of $0.64 after costs.
+The second screenshot shows a separate check of the December 14 journal.
+
+| [Live results](https://proteus.defitriangle.xyz) | [Journal verification](https://proteus.defitriangle.xyz/proofs) |
+| --- | --- |
+| ![Live wallet showing three closed trades and the cost breakdown](docs/demo/live.png) | ![Browser verification of the 538 journal rows for December 14](docs/demo/proof.png) |
+
+Data by [CoinGecko API](https://www.coingecko.com/en/api).
 
 ## On-chain record
 
