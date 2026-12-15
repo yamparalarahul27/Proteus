@@ -311,7 +311,7 @@ We built the public paper runner, the screener and strategy books, wallet-signed
 alerts, Telegram updates, the fixed-stop scorecard, small live auto trades with a
 kill switch, and daily on-chain proofs.
 
-- **Backend:** Sid
+- **Backend:** Sid [@chinmaisiddhartha](https://github.com/chinmaisiddhartha)
 - **Frontend:** Rahul [@yamparalarahul27](https://github.com/yamparalarahul27)
 
 Data by CoinGecko API. Quotes by Jupiter.
