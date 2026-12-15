@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { GuideTour } from "./Journey";
 import { RichText, SidePanel, type Icon } from "./ui";
-import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CoinsIcon, CompassIcon, SealCheckIcon, ShieldCheckIcon, StrategyIcon, TrafficSignalIcon, WalletIcon } from "./icons";
+import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CoinsIcon, CompassIcon, SealCheckIcon, ShieldCheckIcon, StrategyIcon, TrafficSignalIcon, CodeIcon } from "./icons";
 
 export const GUIDE: { icon: Icon; title: string; text: string; href: string; cta: string }[] = [
   {
@@ -42,11 +42,11 @@ export const GUIDE: { icon: Icon; title: string; text: string; href: string; cta
     cta: "Verify a day",
   },
   {
-    icon: WalletIcon,
-    title: "Trade with your wallet",
-    text: "Follow a strategy and it sends you signals. Review the Jupiter quote, then approve the swap in your own wallet. Nothing moves without your signature.",
-    href: "/trade",
-    cta: "Open the trade desk",
+    icon: CodeIcon,
+    title: "Run your own bot",
+    text: "Proteus is open source. Clone it, set your own keys and limits, and run the strategies on paper first. Trading with your own wallet here is coming soon.",
+    href: "/run",
+    cta: "See how to run it",
   },
 ];
 

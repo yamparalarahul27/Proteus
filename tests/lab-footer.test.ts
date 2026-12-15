@@ -118,8 +118,8 @@ test("FOOT-010 on phones the footer is logos and icons with times; the long word
   assert.doesNotMatch(footer, /lt-foot-long">Data by CoinGecko/);
   // The rest says less on phones: a logo or icon, then the time.
   assert.match(shell, /\{label \? <span className="lt-foot-long">\{label\} <\/span> : ""\}/);
-  // The paper note is words alone: no icon.
-  assert.match(footer, /<span>\s*<span className="lt-foot-long">Paper results are simulated, not a performance claim<\/span>\s*<span className="lt-foot-short" aria-hidden>\s*Simulated\s*<\/span>/);
+  // The results note is words alone, no icon, and speaks for the wallet in view.
+  assert.match(footer, /<span className="lt-foot-long">\s*\{view === "live"\s*\? "Live results are small real trades, not a performance claim"\s*: "Paper results are simulated, not a performance claim"\}\s*<\/span>\s*<span className="lt-foot-short" aria-hidden>\s*\{view === "live" \? "Real trades" : "Simulated"\}\s*<\/span>/);
   assert.doesNotMatch(shell, /NotebookIcon/);
   assert.match(shell, /<ClockIcon size=\{14\} aria-hidden \/>\s*<span className="lt-foot-long">Times in UTC<\/span>/);
   assert.match(shell, /<span className="lt-foot-short" aria-hidden>\s*UTC\s*<\/span>/);

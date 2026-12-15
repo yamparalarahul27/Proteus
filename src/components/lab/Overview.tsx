@@ -78,7 +78,7 @@ function BreadthBar({ up, count, pct }: { up: number | null; count: number | nul
 
 export function Overview() {
   const lab = useLab();
-  const { books, positions, tokens, regime: r, scorecard, equityPoints, since, end, live } = lab;
+  const { books, positions, tokens, regime: r, scorecard, equityPoints, since, end, live, view } = lab;
   const s = scorecard();
   const impact = impactCost(positions);
   // Rounded to the cent as shown, so the bridge adds up to the headline.
@@ -101,7 +101,7 @@ export function Overview() {
   return (
     <Page
       title="Overview"
-      sub={`${utcRange(since, end)} · all strategies · paper`}
+      sub={`${utcRange(since, end)} · all strategies · ${view === "live" ? "live wallet" : "paper"}`}
     >
       <WatchCard />
       {hydrated && guideCard === null && (
@@ -111,7 +111,7 @@ export function Overview() {
           </span>
           <div>
             <strong>New here?</strong>
-            <span>Six steps, about a minute: from a trending token to a signed trade.</span>
+            <span>Six steps, about a minute: from a trending token to running your own bot.</span>
           </div>
           <ol aria-hidden>
             {GUIDE.map((g) => {
@@ -142,13 +142,27 @@ export function Overview() {
           className="span-2 lt-hero"
           title="Net result after costs"
           icon={ReceiptIcon}
-          hint="Paper results for all three strategies. Fees are charged on every fill. Price impact is estimated from each entry quote and is already inside the fill prices. Amounts are rounded to the cent so the rows add up."
+          hint={
+            view === "live"
+              ? "Real swaps from the bot’s live wallet. The percentage is on the capital those trades put in. Fees and price impact are inside the fill prices. Amounts are rounded to the cent so the rows add up."
+              : "Paper results for all three strategies. Fees are charged on every fill. Price impact is estimated from each entry quote and is already inside the fill prices. Amounts are rounded to the cent so the rows add up."
+          }
         >
           <div className="lt-hero-body">
             <div className="lt-hero-number">
               <Change value={s.net} className="xxl" />
               <span>
-                <Change value={(s.net / s.pot) * 100} percent /> on {usd(s.pot, 0)} paper capital
+                {view !== "live" ? (
+                  <>
+                    <Change value={(s.net / s.pot) * 100} percent /> on {usd(s.pot, 0)} paper capital
+                  </>
+                ) : s.pot > 0 ? (
+                  <>
+                    <Change value={(s.net / s.pot) * 100} percent /> on {usd(s.pot)} capital traded live
+                  </>
+                ) : (
+                  "No live trades yet"
+                )}
               </span>
               <dl className="lt-mini">
                 <div>
@@ -272,12 +286,19 @@ export function Overview() {
                       live={lab.status === "live"}
                       label={`${b.name} equity`}
                     />
-                    <span className="lt-race-net">
-                      <Change value={(bs.net / bs.pot) * 100} percent />
-                      <small>
-                        <Change value={bs.net} />
-                      </small>
-                    </span>
+                    {bs.pot > 0 ? (
+                      <span className="lt-race-net">
+                        <Change value={(bs.net / bs.pot) * 100} percent />
+                        <small>
+                          <Change value={bs.net} />
+                        </small>
+                      </span>
+                    ) : (
+                      // Live view: a strategy that hasn't traded live has nothing to show.
+                      <span className="lt-race-net">
+                        <small>No live trades</small>
+                      </span>
+                    )}
                     <span className="lt-race-slots">
                       <Slots used={bs.open.length} total={b.maxSlots} />
                       <small>{bs.open.length} open</small>
@@ -336,6 +357,10 @@ export function Overview() {
                 <PositionRow key={p.id} p={p} href={`/positions?position=${p.id}`} />
               ))}
             </ul>
+          ) : view === "live" ? (
+            <EmptyState icon={CoinsIcon} title="No open live positions">
+              The live wallet holds nothing right now. Closed live trades are in Positions, each linked to Solscan.
+            </EmptyState>
           ) : (
             <EmptyState icon={on ? CoinsIcon : TrafficSignalIcon} title="No open positions">
               {on

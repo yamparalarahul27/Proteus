@@ -406,7 +406,8 @@ function StrategyCards({ books }: { books: Book[] }) {
                   <h3 id={`lt-follow-${b.id}`}>{b.name}</h3>
                   <small>{b.kind}</small>
                 </div>
-                <Change value={change} percent />
+                {/* Live view: a strategy with no live trades has no result to show. */}
+                {s.pot ? <Change value={change} percent /> : <small className="lt-follow-none">No live trades</small>}
               </header>
               <CurveArea
                 points={equityPoints(b.id)}

@@ -98,8 +98,8 @@ export const JOURNEY: readonly JourneyStep[] = [
     page: null,
     href: null,
     target: "wallet",
-    question: "Ready for the real thing?",
-    hint: "Connect your own wallet here. The same steps you just took on paper, as real swaps you sign.",
+    question: "Want to see real money?",
+    hint: "Switch to the Live wallet here: the bot’s real swaps, each linked to Solscan.",
   },
 ];
 

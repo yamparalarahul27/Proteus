@@ -167,6 +167,10 @@ export function mapPosition(
     high: num(position.high_price),
     // Fills store Jupiter's signed impact; the dashboard shows the cost.
     impact: buy ? -num(buy.price_impact_pct) : 0,
+    mode: position.mode === "auto" ? "live" : "paper",
+    ...(position.wallet ? { wallet: position.wallet } : {}),
+    ...(buy?.tx_signature ? { buyTx: buy.tx_signature } : {}),
+    ...(sell?.tx_signature ? { sellTx: sell.tx_signature } : {}),
     // The levels the backend stored at entry. They are market prices, so the
     // fee adjustment above doesn't apply, and later book changes can't move them.
     stop: num(position.stop_price),
@@ -313,15 +317,19 @@ export function createLabApi(baseUrl: string, fetchImpl: Fetch = fetch) {
   return {
     books: () => get("/books", booksResponseSchema),
     book: (bookId: string) => get(`/books/${id(bookId)}`, bookDetailSchema),
-    /** Open and closed paper positions, every page. */
-    async positions() {
+    /**
+     * Open and closed positions, every page: paper by default, or the live
+     * wallet's (`auto`). Only rows of that mode are kept, so a filter the
+     * backend ignores can't mix the two.
+     */
+    async positions(mode: "paper" | "auto" = "paper") {
       const items: ApiPosition[] = [];
       for (let offset = 0; ; offset += PAGE_LIMIT) {
         const page = await get(
-          `/positions?status=all&mode=paper&limit=${PAGE_LIMIT}&offset=${offset}`,
+          `/positions?status=all&mode=${mode}&limit=${PAGE_LIMIT}&offset=${offset}`,
           positionsResponseSchema,
         );
-        items.push(...page.items);
+        items.push(...page.items.filter((p) => p.mode === mode));
         if (!page.items.length || offset + PAGE_LIMIT >= page.total)
           return items;
       }

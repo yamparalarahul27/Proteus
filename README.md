@@ -1,9 +1,10 @@
 # Proteus — a Long-Tail Lab for Solana
 
 Test a trading strategy on long-tail Solana tokens with rug screening, real
-Jupiter quotes for trading costs, and enforced exit rules. Follow the strategy's
-public paper trades, then use your own wallet to sign small trades. Proteus hashes
-each completed UTC day's public journal and posts the hash on Solana.
+Jupiter quotes for trading costs, and enforced exit rules. Follow the bot's paper
+trades and its live wallet, where every swap links to Solscan, then clone this
+open-source repository to run your own bot. Proteus hashes each completed UTC
+day's public journal and posts the hash on Solana.
 
 ## Live links
 

@@ -282,6 +282,13 @@ export type Position = {
   trailStop: number | null;
   /** https logo from CoinGecko, when the backend has one. */
   image?: string;
+  /** Which of the bot's wallets traded it: on paper, or live from its own wallet. */
+  mode?: "paper" | "live";
+  /** The live wallet that signed the swaps; paper trades have none. */
+  wallet?: string;
+  /** Solana signatures of a live trade's buy and sell swaps. */
+  buyTx?: string;
+  sellTx?: string;
 };
 export const positions: Position[] = [
   {
@@ -526,9 +533,10 @@ export function drawdown(
   end = DEMO_AT,
 ) {
   let peak = 0;
+  // A pot of nothing (a strategy with no live trades) has no fall to measure.
   return equityPoints(id, all, list, start, end).reduce((worst, p) => {
     peak = Math.max(peak, p.value);
-    return Math.max(worst, ((peak - p.value) / peak) * 100);
+    return peak > 0 ? Math.max(worst, ((peak - p.value) / peak) * 100) : worst;
   }, 0);
 }
 export const usd = (n: number, digits = 2) =>

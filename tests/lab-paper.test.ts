@@ -298,10 +298,12 @@ test("PAPER-013 the paper wallet runs through the real screens, always labelled,
   assert.match(trade, /title=\{w\.paper \? "Filled on paper" : "Filled"\}/);
   assert.match(trade, /const editable = USER_STOPS_LIVE \|\| w\.paper;/);
 
+  // Parked with the desk until visitors can connect: the intro no longer starts the visitor's
+  // paper wallet, and the banner's "Paper wallet." now names the bot's paper trading.
   const shell = read("src/components/lab/LabShell.tsx");
-  assert.match(shell, /else if \(choice === "paper"\) setPromise\(true\);/);
+  assert.doesNotMatch(shell, /setPromise/);
   assert.match(shell, /<strong>Paper wallet\.<\/strong>/);
-  assert.match(read("src/components/lab/Intro.tsx"), /onClick=\{\(\) => onDone\("paper"\)\}/);
+  assert.doesNotMatch(read("src/components/lab/Intro.tsx"), /onDone\("paper"\)/);
 
   const paper = read("src/components/lab/Paper.tsx");
   assert.match(paper, /Everything works the way it will with your wallet\. <strong>The money is paper\.<\/strong>/);

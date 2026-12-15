@@ -66,7 +66,7 @@ export const INTRO_STEPS: readonly IntroStep[] = [
     label: "The proof",
     eyebrow: "Step 3 · The proof",
     title: "Real results, after all costs",
-    text: "Every trade pays its fees. Each day’s record is saved on Solana, so it can’t be edited.",
+    text: "Every trade pays its fees. Live trades link to Solscan, and each day’s record is saved on Solana, so it can’t be edited.",
     where: [
       { label: "Strategies", href: "/books" },
       { label: "Proofs", href: "/proofs" },
@@ -76,7 +76,7 @@ export const INTRO_STEPS: readonly IntroStep[] = [
     id: "begin",
     label: "Get started",
     eyebrow: "Before you begin",
-    title: "Explore first, connect a wallet later",
+    title: "Open source: run your own",
     text: "",
   },
 ];
@@ -86,14 +86,12 @@ export function beginCopy(status: LabStatus) {
   const sample = status === "sample";
   return {
     text: sample
-      ? "This is sample data. Nothing happens without your approval."
-      : "Strategies trade on paper. Real trades need your wallet’s approval.",
+      ? "This is sample data. The bot’s code is open: explore it here, then run your own."
+      : "The bot trades on paper and from a live wallet, and its code is open. Explore it here, then run your own.",
     explore: sample ? "Explore with sample data" : "Explore the Lab",
-    wallet: "I have a wallet",
-    /** Shown as a strategy's buy waiting on the visitor's approval. */
-    approve: "You approve every trade",
-    /** The two smaller promises, as chips under it. */
-    points: ["No sign-up", "Replay any time from Guide"],
+    github: "GitHub",
+    /** The two promises, as chips under the wallets. */
+    points: ["Paper and live, side by side", "Open source"],
   };
 }
 

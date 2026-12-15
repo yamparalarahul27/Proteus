@@ -132,7 +132,7 @@ test("every Lab icon is a Kubai line icon; only the Telegram mark stays Phosphor
   }
   const shell = read("src/components/lab/LabShell.tsx");
   for (const icon of ["HouseIcon", "StrategyIcon", "CoinsIcon", "ShieldCheckIcon", "SealCheckIcon", "SwapIcon"]) {
-    assert.match(shell, new RegExp(`icon: ${icon} \\}`));
+    assert.match(shell, new RegExp(`icon: ${icon}(, soon: true)? \\}`));
   }
   // Rows of links hold their icons still, so a pass down a list plays nothing.
   for (const [file, list] of [
@@ -373,8 +373,8 @@ test("data notice: a strip along the bottom edge, under the dock, not a banner a
   const notice = shell.indexOf("{noticeShown && (");
   assert.ok(dock > 0 && notice > dock);
   assert.ok(notice < shell.indexOf("<GuidePanel"));
-  // Sample data and the paper wallet read as a warning; live data in the brand colour.
-  assert.match(shell, /className=\{`lt-banner lt-notice \$\{banner === "live" \? "brand" : "warning"\}`\}/);
+  // Sample data reads as a warning; the bot's paper and live wallets in the brand colour.
+  assert.match(shell, /className=\{`lt-banner lt-notice \$\{banner === "sample" \? "warning" : "brand"\}`\}/);
   assert.match(shell, /<div className=\{`lt\$\{noticeShown \? " has-notice" : ""\}`\} inert=\{introOpen\}>/);
   // The backend-down alert stays at the top.
   assert.ok(shell.indexOf("{errorShown && (") < shell.indexOf('<main id="lt-main"'));
@@ -386,7 +386,8 @@ test("data notice: a strip along the bottom edge, under the dock, not a banner a
   assert.match(css, /\.lt-foot \{[^}]*padding: 12px 28px calc\(16px \+ var\(--notice-h\) \+ env\(safe-area-inset-bottom\)\);/);
   // Phones get the short line, so the strip stays one row.
   assert.match(shell, /<span className="lt-notice-short">Fictional fills\.<\/span>/);
-  assert.match(shell, /<span className="lt-notice-short">Nothing is sent\.<\/span>/);
+  assert.match(shell, /<span className="lt-notice-short">Simulated fills\.<\/span>/);
+  assert.match(shell, /<span className="lt-notice-short">Swaps on Solscan\.<\/span>/);
 });
 
 test("feedback round: lighter Overview, real Telegram mark, floating top pills", async () => {
@@ -482,15 +483,15 @@ test("welcome deck: each card charts its step, and the credit sits centred under
   assert.match(css, /\.lt-deck-card\[data-pos="0"\] \.lt-deck-checks span \{\s*animation: lt-check-pass [^;]+;\s*animation-delay: calc\(0\.55s \+ var\(--i\) \* 0\.18s\);/);
   assert.match(css, /\.lt-deck-card\[data-pos="0"\] \.lt-deck-go \{\s*animation: lt-check-go [^;]+;\s*animation-delay: 1\.75s;/);
   assert.match(css, /@keyframes lt-check-pass \{\s*to \{\s*background: var\(--pos-soft\);\s*color: var\(--pos\);/);
-  // The last step shows the approval: one of the Lab's own strategies asks to buy, and Approve
-  // is pressed and turns green. The two other promises sit under it as chips, not bordered rows.
-  assert.match(intro, /<BeginVisual approve=\{begin\.approve\} points=\{begin\.points\} book=\{facts\.exits\?\.book \?\? null\} \/>/);
-  assert.match(intro, /<b>\{who\}<\/b> wants to <RichText text="buy" \/>/);
-  assert.match(intro, /<span className="done">Approved<\/span>/);
-  assert.match(css, /@keyframes lt-approve-press \{[^@]*background-color: var\(--pos\);/);
+  // The last step shows the bot's two wallets, paper then live, each arriving in turn.
+  // The promises sit under them as chips, not bordered rows.
+  assert.match(intro, /<BeginVisual points=\{begin\.points\} \/>/);
+  assert.match(intro, /<b>Paper wallet<\/b>/);
+  assert.match(intro, /<b>Live wallet<\/b>/);
+  assert.match(css, /\.lt-intro-wallet \{[^}]*animation-delay: calc\(0\.5s \+ var\(--i\) \* 0\.3s\);/);
   assert.match(css, /\.lt-intro-points li \{\s*display: inline-flex;[^}]*border-radius: 99px;\s*background: var\(--brand-soft\);/);
   assert.doesNotMatch(css, /\.lt-intro-points li \{[^}]*box-shadow: inset 0 0 0 1px var\(--line\);/);
-  assert.match(css, /\.lt-intro-approve \* \{\s*animation-duration: 1ms !important;/);
+  assert.match(css, /\.lt-intro-wallet,\s*\.lt-intro-wallet \.lt-live-dot \{\s*animation: none;/);
   // The tour's progress: finished steps in a soft violet, not black; the current one in solid brand violet.
   assert.match(css, /\.lt-intro-progress button\[data-state="done"\]::before \{\s*background: color-mix\(in srgb, var\(--brand\) 45%, #fff\);/);
   assert.match(css, /\.lt-intro-progress button\[data-state="current"\]::before \{\s*background: var\(--brand\);/);
