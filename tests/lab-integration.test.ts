@@ -134,7 +134,9 @@ test("INT-001 maps a book detail onto the existing Book type and fixture copy", 
 
 test("INT-001 maps open and closed positions so netPnl matches the backend PnL", () => {
   const open = mapPosition(positionDetail, positionDetail.fills)!;
-  assert.deepEqual(keys(open), keys(positions[0]));
+  // Live data also says which wallet traded it; the sample is all paper.
+  assert.equal(open.mode, "paper");
+  assert.deepEqual(keys(open).filter((k) => k !== "mode"), keys(positions[0]));
   assert.equal(open.id, positionDetail.id);
   assert.equal(open.bookId, "calm-rise");
   assert.equal(open.symbol, "BONK");
@@ -172,7 +174,7 @@ test("INT-001 maps open and closed positions so netPnl matches the backend PnL",
       },
     ],
   )!;
-  assert.deepEqual(keys(closed), keys(positions.find((p) => p.closedAt)!));
+  assert.deepEqual(keys(closed).filter((k) => k !== "mode"), keys(positions.find((p) => p.closedAt)!));
   assert.equal(closed.closedAt, "2026-12-11T08:00:00.000Z");
   assert.equal(closed.exitReason, "Trailing stop");
   assert.equal(closed.fees, 0.02);

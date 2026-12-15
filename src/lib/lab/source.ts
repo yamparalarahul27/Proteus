@@ -30,12 +30,18 @@ import {
   type Position,
   type ScreenToken,
 } from "./mock-data";
+import type { WalletView } from "./wallets";
 
 export type LabStatus = "sample" | "loading" | "live" | "error";
 export type LabData = {
   status: LabStatus;
   books: Book[];
+  /** Positions in the wallet in view: paper unless the shell switched to live. */
   positions: Position[];
+  /** The bot's live-wallet trades (backend mode `auto`); none in sample data. */
+  livePositions: Position[];
+  /** Which wallet `positions` and the books' pots describe; paper when unset. */
+  view?: WalletView;
   tokens: ScreenToken[];
   regime: LabRegime;
   /** Time of the data shown: the sample instant, or the last live load. */
@@ -85,6 +91,7 @@ export function sampleData(): LabData {
     status: "sample",
     books: sampleBooks,
     positions: samplePositions,
+    livePositions: [],
     tokens: sampleTokens,
     regime: sampleRegime,
     asOf: DEMO_AT,
@@ -113,6 +120,7 @@ export function initialLabData(config: LabConfig): LabData {
     status: "loading",
     books: [],
     positions: [],
+    livePositions: [],
     tokens: [],
     regime: emptyRegime,
     asOf: null,
@@ -157,9 +165,10 @@ export async function loadLiveData(
   api: LabApi,
   cache: LabCache = createLabCache(),
 ): Promise<LabData> {
-  const [summaries, positions, screener, regime, health] = await Promise.all([
+  const [summaries, positions, livePositions, screener, regime, health] = await Promise.all([
     api.books(),
     api.positions(),
+    api.positions("auto"),
     api.screener(),
     api.regime(),
     api.health(),
@@ -173,20 +182,22 @@ export async function loadLiveData(
 
   // A position's fills change only when it opens and when it closes.
   await eachLimited(
-    positions.filter((p) => cache.fills.get(p.id)?.status !== p.status),
+    [...positions, ...livePositions].filter((p) => cache.fills.get(p.id)?.status !== p.status),
     DETAIL_CONCURRENCY,
     async (p) => {
       const detail = await api.position(p.id);
       cache.fills.set(p.id, { status: p.status, fills: detail.fills });
     },
   );
-  const mapped = positions
-    .map((p) => mapPosition(p, cache.fills.get(p.id)!.fills))
-    .filter((p): p is Position => p !== null);
+  const map = (list: typeof positions) =>
+    list
+      .map((p) => mapPosition(p, cache.fills.get(p.id)!.fills))
+      .filter((p): p is Position => p !== null);
+  const mapped = map(positions);
 
   const names: Record<string, string> = {};
   const namesByMint = new Map<string, string>();
-  for (const p of positions) {
+  for (const p of [...positions, ...livePositions]) {
     names[p.token.symbol] = p.token.name;
     namesByMint.set(p.token.mint, p.token.name);
   }
@@ -222,6 +233,7 @@ export async function loadLiveData(
     status: "live",
     books,
     positions: mapped,
+    livePositions: map(livePositions),
     tokens,
     regime: mapRegime(regime.latest, health, details[0]?.risk.impact_cap_pct),
     asOf,

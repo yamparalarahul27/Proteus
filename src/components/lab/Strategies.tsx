@@ -8,10 +8,10 @@ import { useLab } from "./context";
 import { PositionRow } from "./Positions";
 import { StopOutcomes } from "./StopOutcomes";
 import { Change, CornerMosaic, EmptyState, type Icon, InfoTip, Num, Page, Panel, Tag } from "./ui";
-import { FollowButton } from "./Wallet";
+import { FollowSoon } from "./Wallets";
+import { repoFile } from "@/lib/lab/wallets";
 import { WatchButton } from "./Watch";
-import { signalAvailability } from "@/lib/lab/watch";
-import { ArrowLeftIcon, ArrowRightIcon, ChartLineUpIcon, ClockCountdownIcon, CoinsIcon, FlaskIcon, GaugeIcon, ScalesIcon, ShieldWarningIcon, SignInIcon, SignOutIcon, StrategyIcon, TrafficSignalIcon, TrendUpIcon } from "./icons";
+import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, ChartLineUpIcon, CodeIcon, ClockCountdownIcon, CoinsIcon, FlaskIcon, GaugeIcon, ScalesIcon, ShieldWarningIcon, SignInIcon, SignOutIcon, StrategyIcon, TrafficSignalIcon, TrendUpIcon } from "./icons";
 
 export const SERIES_CLASS: Record<BookId, string> = {
   "calm-rise": "s1",
@@ -66,6 +66,32 @@ export function ExitPlan({ book }: { book: Book }) {
   );
 }
 
+/** Whether a strategy also trades from the bot's live wallet. */
+function LiveModeTag({ book }: { book: Book }) {
+  const live = book.liveMode === "auto";
+  return (
+    <Tag tone={live ? "positive" : "neutral"} title={live ? "Also trades from the bot’s live wallet" : "Trades on paper only"}>
+      {live && <i className="lt-live-dot" aria-hidden />}
+      {book.liveMode === "auto" ? "Trades live" : "Paper only"}
+    </Tag>
+  );
+}
+
+/** The strategy's recipe, its rules as code, on GitHub. On the page's band it's a button. */
+function ConfigLink({ book, button = false }: { book: Book; button?: boolean }) {
+  return (
+    <a
+      className={button ? "lt-button" : "lt-text-link"}
+      href={repoFile(`backend/src/books/recipes/${book.id}.ts`)}
+      target="_blank"
+      rel="noreferrer"
+      title={`${book.name}: its rules as code, on GitHub`}
+    >
+      <CodeIcon size={15} aria-hidden /> Config <ArrowUpRightIcon size={13} aria-hidden />
+    </a>
+  );
+}
+
 function StrategyCard({ book }: { book: Book }) {
   const { scorecard, equityPoints } = useLab();
   const s = scorecard(book.id);
@@ -77,15 +103,24 @@ function StrategyCard({ book }: { book: Book }) {
           <h3>
             <Link href={`/books/${book.id}`}>{book.name}</Link>
           </h3>
-          <Tag tone={book.id === "trending-control" ? "neutral" : "brand"}>{book.kind}</Tag>
+          <span className="lt-tag-row">
+            <Tag tone={book.id === "trending-control" ? "neutral" : "brand"}>{book.kind}</Tag>
+            <LiveModeTag book={book} />
+          </span>
         </div>
-        <FollowButton bookId={book.id} compact />
+        <FollowSoon compact />
       </header>
       <div className="lt-strategy-result">
         <div>
           <Change value={s.net} className="lg" />
           <small>
-            <Change value={(s.net / s.pot) * 100} percent /> after costs
+            {s.pot > 0 ? (
+              <>
+                <Change value={(s.net / s.pot) * 100} percent /> after costs
+              </>
+            ) : (
+              "No live trades yet"
+            )}
           </small>
         </div>
         <Sparkline points={equityPoints(book.id)} width={128} height={40} label={`${book.name} equity`} />
@@ -107,15 +142,18 @@ function StrategyCard({ book }: { book: Book }) {
           </dd>
         </div>
       </dl>
-      <Link className="lt-card-link" href={`/books/${book.id}`}>
-        Rules and trades <ArrowRightIcon size={15} />
-      </Link>
+      <div className="lt-card-foot">
+        <Link className="lt-card-link" href={`/books/${book.id}`}>
+          Rules and trades <ArrowRightIcon size={15} />
+        </Link>
+        <ConfigLink book={book} />
+      </div>
     </article>
   );
 }
 
 export function Strategies() {
-  const { books, scorecard, drawdown, equityPoints } = useLab();
+  const { books, scorecard, drawdown, equityPoints, view } = useLab();
   const series: Series[] = books.map((b) => ({
     id: b.id,
     label: b.name,
@@ -144,11 +182,22 @@ export function Strategies() {
     },
   ];
   return (
-    <Page title="Strategies" sub="Three rule sets. Same tokens, same capital, same costs.">
+    <Page
+      title="Strategies"
+      sub={
+        view === "live"
+          ? "Three rule sets, open source. In the live wallet, only strategies set to trade live put in real money."
+          : "Three rule sets, open source. Same tokens, same capital, same costs."
+      }
+    >
       <Panel
         title="Equity after costs"
         icon={ChartLineUpIcon}
-        hint="Each strategy starts with the same paper capital. Trending Control buys whatever is trending, with no market filter, so it shows what the rules add."
+        hint={
+          view === "live"
+            ? "Real swaps from the bot’s live wallet, from $0: each line is what a strategy has made or lost live."
+            : "Each strategy starts with the same paper capital. Trending Control buys whatever is trending, with no market filter, so it shows what the rules add."
+        }
         action={
           <ul className="lt-series-key">
             {series.map((s) => (
@@ -160,7 +209,7 @@ export function Strategies() {
           </ul>
         }
       >
-        <LineChart series={series} label="Paper equity for each strategy over time" />
+        <LineChart series={series} label={`${view === "live" ? "Live" : "Paper"} equity for each strategy over time`} />
       </Panel>
       <div className="lt-grid three">
         {books.map((b) => (
@@ -203,7 +252,7 @@ export function Strategies() {
 }
 
 export function StrategyDetail({ bookId }: { bookId: BookId }) {
-  const { books, scorecard, drawdown, equityPoints, positions, regime, live } = useLab();
+  const { books, scorecard, drawdown, equityPoints, positions, regime, view } = useLab();
   const book = books.find((b) => b.id === bookId);
   if (!book)
     return (
@@ -215,7 +264,6 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
     );
   const s = scorecard(book.id);
   const control = book.id !== "trending-control";
-  const availability = signalAvailability({ sample: !live, liveMode: book.liveMode, enabled: book.enabled });
   const series: Series[] = [
     { id: book.id, label: book.name, points: equityPoints(book.id), className: SERIES_CLASS[book.id] },
     ...(control
@@ -246,11 +294,10 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
       actions={
         <>
           <Tag tone={control ? "brand" : "neutral"}>{book.kind}</Tag>
-          <Tag tone={availability.tone} title={availability.detail}>
-            {availability.label}
-          </Tag>
+          <LiveModeTag book={book} />
+          <ConfigLink book={book} button />
           <WatchButton book={book} />
-          <FollowButton bookId={book.id} />
+          <FollowSoon />
         </>
       }
     >
@@ -259,7 +306,17 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
           <span>Net result</span>
           <Change value={s.net} className="lg" />
           <small>
-            <Change value={(s.net / s.pot) * 100} percent /> of {usd(s.pot, 0)}
+            {view !== "live" ? (
+              <>
+                <Change value={(s.net / s.pot) * 100} percent /> of {usd(s.pot, 0)}
+              </>
+            ) : s.pot > 0 ? (
+              <>
+                <Change value={(s.net / s.pot) * 100} percent /> of {usd(s.pot)} traded live
+              </>
+            ) : (
+              "No live trades yet"
+            )}
           </small>
         </div>
         <div className="lt-stat">
@@ -318,14 +375,31 @@ export function StrategyDetail({ bookId }: { bookId: BookId }) {
 
       <StopOutcomes key={book.id} book={book} />
 
-      <Panel title="Risk limits" icon={GaugeIcon} hint="Read-only. Set by the backend for every strategy.">
+      <Panel
+        title="Risk limits"
+        icon={GaugeIcon}
+        hint={
+          view === "live"
+            ? "Read-only. These are the paper limits; the live wallet has its own, smaller ones, set in backend/src/config/settings.ts."
+            : "Read-only. Set by the backend for every strategy."
+        }
+      >
         <div className="lt-limits">
           <div>
-            <span>Capital in use</span>
-            <Num className="md">
-              {usd(s.deployed, 0)} <small>of {usd(book.pot, 0)}</small>
-            </Num>
-            <Meter value={s.deployed} max={book.pot} label="Capital in use" />
+            <span>Capital in use{view === "live" ? " · live" : ""}</span>
+            {view === "live" ? (
+              <>
+                <Num className="md">{usd(s.deployed)}</Num>
+                <small>in open live trades</small>
+              </>
+            ) : (
+              <>
+                <Num className="md">
+                  {usd(s.deployed, 0)} <small>of {usd(book.pot, 0)}</small>
+                </Num>
+                <Meter value={s.deployed} max={book.pot} label="Capital in use" />
+              </>
+            )}
           </div>
           <div>
             <span>Open positions</span>

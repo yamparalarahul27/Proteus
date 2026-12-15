@@ -9,6 +9,8 @@ import {
   type Position,
 } from "@/lib/lab/mock-data";
 import { holding, positionLevels } from "@/lib/lab/plan";
+import { shortAddress } from "@/lib/lab/wallet";
+import { LIVE_WALLET, solscanAccount, solscanTx } from "@/lib/lab/wallets";
 import { Ladder, TimeRing } from "./charts";
 import { useLab } from "./context";
 import {
@@ -20,6 +22,7 @@ import {
   SearchBox,
   Segmented,
   SidePanel,
+  SolanaMark,
   Tag,
   TokenName,
   duration,
@@ -27,7 +30,8 @@ import {
   type Icon,
   type Tone,
 } from "./ui";
-import { ArrowRightIcon, CaretRightIcon, ClockCountdownIcon, CoinsIcon, FlaskIcon, FunnelIcon, HandIcon, PowerIcon, ReceiptIcon, ShieldWarningIcon, TrafficSignalIcon, TrendUpIcon } from "./icons";
+import { ModeTag } from "./Wallets";
+import { ArrowRightIcon, ArrowUpRightIcon, CaretRightIcon, ClockCountdownIcon, CoinsIcon, FlaskIcon, FunnelIcon, HandIcon, PowerIcon, ReceiptIcon, ShieldWarningIcon, TrafficSignalIcon, TrendUpIcon } from "./icons";
 
 export const EXIT_META: Record<string, { icon: Icon; tone: Tone }> = {
   "Stop hit": { icon: ShieldWarningIcon, tone: "negative" },
@@ -54,7 +58,15 @@ export function PositionRow({
   const exit = p.exitReason ? EXIT_META[p.exitReason] : undefined;
   const body = (
     <>
-      <TokenName symbol={p.symbol} image={p.image} sub={book.name} />
+      <TokenName
+        symbol={p.symbol}
+        image={p.image}
+        sub={
+          <>
+            {book.name} <ModeTag mode={p.mode} />
+          </>
+        }
+      />
       <span className="lt-pos-ladder">
         <Ladder
           stop={levels.stop}
@@ -89,7 +101,7 @@ export function PositionRow({
       <CaretRightIcon size={16} className="lt-row-caret" aria-hidden />
     </>
   );
-  const label = `${p.symbol} ${p.name}, ${book.name}, ${p.closedAt ? "closed" : "open"}, net ${usd(pnl)}`;
+  const label = `${p.symbol} ${p.name}, ${book.name}, ${p.mode === "live" ? "live" : "paper"}, ${p.closedAt ? "closed" : "open"}, net ${usd(pnl)}`;
   return (
     <li>
       {href ? (
@@ -106,7 +118,9 @@ export function PositionRow({
 }
 
 export function Positions() {
-  const { positions, books, regime, live, bookFor } = useLab();
+  const { positions, books, regime, live, bookFor, view } = useLab();
+  // The cards count one wallet's trades, and say which.
+  const scope = view === "live" ? "live" : "paper";
   const { params, set, reset } = useQueryState();
   const status = params.get("status") === "closed" ? "closed" : "open";
   const book = books.some((b) => b.id === params.get("book")) ? params.get("book")! : "all";
@@ -125,24 +139,43 @@ export function Positions() {
   const filtered = book !== "all" || q;
 
   return (
-    <Page title="Positions" sub="Every position has its stop, trailing stop and time limit set before it opens.">
+    <Page
+      title="Positions"
+      sub={
+        scope === "live" ? (
+          <>
+            The bot’s live wallet,{" "}
+            <a className="lt-num" href={solscanAccount(LIVE_WALLET)} target="_blank" rel="noreferrer">
+              {shortAddress(LIVE_WALLET)}
+            </a>
+            . Real swaps, each linked to Solscan, with the stop set before every buy.
+          </>
+        ) : (
+          "Every position has its stop, trailing stop and time limit set before it opens."
+        )
+      }
+    >
       <div className="lt-stat-row">
         <div className="lt-stat">
-          <span>{status === "open" ? "Open now" : "Closed trades"}</span>
+          <span>
+            {status === "open" ? "Open now" : "Closed trades"} · {scope}
+          </span>
           <Num className="lg">{rows.length}</Num>
         </div>
         <div className="lt-stat">
-          <span>{status === "open" ? "Unrealized, after entry fees" : "Realized, after all fees"}</span>
+          <span>
+            {status === "open" ? "Unrealized, after entry fees" : "Realized, after all fees"} · {scope}
+          </span>
           <Change value={total} className="lg" />
         </div>
         {status === "open" ? (
           <div className="lt-stat">
-            <span>Capital in use</span>
+            <span>Capital in use · {scope}</span>
             <Num className="lg">{usd(rows.reduce((n, p) => n + p.cost, 0), 0)}</Num>
           </div>
         ) : (
           <div className="lt-stat">
-            <span>Win rate</span>
+            <span>Win rate · {scope}</span>
             <Num className="lg">{rows.length ? Math.round((wins / rows.length) * 100) : 0}%</Num>
           </div>
         )}
@@ -207,6 +240,11 @@ export function Positions() {
               : "Try another token or strategy."}
           </EmptyState>
         ) : status === "open" ? (
+          scope === "live" ? (
+            <EmptyState icon={CoinsIcon} title="No open live positions">
+              The live wallet holds nothing right now. Its trades show here, each with its swaps on Solscan.
+            </EmptyState>
+          ) : (
           <EmptyState
             icon={regime.state === "RISK_OFF" ? TrafficSignalIcon : CoinsIcon}
             title="No open positions"
@@ -220,8 +258,9 @@ export function Positions() {
               ? "The market is risk off, so the strategies are waiting. Trending Control can still buy."
               : "A strategy buys when a token passes every safety check and meets its entry rule. Nothing qualifies right now."}
           </EmptyState>
+          )
         ) : (
-          <EmptyState icon={ClockCountdownIcon} title="No closed trades yet">
+          <EmptyState icon={ClockCountdownIcon} title={scope === "live" ? "No live trades yet" : "No closed trades yet"}>
             Positions land here when they hit a stop, a trailing stop or their time limit.
           </EmptyState>
         )}
@@ -258,11 +297,14 @@ function PositionDetail({ p, live }: { p: Position; live: boolean }) {
     <div className="lt-detail">
       <div className="lt-detail-hero">
         <TokenName symbol={p.symbol} image={p.image} sub={p.name} size={40} />
-        {p.closedAt ? (
-          <Tag tone={exit?.tone} icon={exit?.icon}>{p.exitReason ?? "Closed"}</Tag>
-        ) : (
-          <Tag tone="positive">Open</Tag>
-        )}
+        <span className="lt-detail-tags">
+          <ModeTag mode={p.mode} />
+          {p.closedAt ? (
+            <Tag tone={exit?.tone} icon={exit?.icon}>{p.exitReason ?? "Closed"}</Tag>
+          ) : (
+            <Tag tone="positive">Open</Tag>
+          )}
+        </span>
       </div>
       <div className="lt-detail-pnl">
         <Change value={pnl} className="xl" />
@@ -344,11 +386,33 @@ function PositionDetail({ p, live }: { p: Position; live: boolean }) {
         </div>
         <div><dt>Strategy’s trailing rule</dt><dd>{book.trail}</dd></div>
       </dl>
+      {/* A live trade's proof: both swaps and the wallet that signed them, on Solscan. */}
+      {p.mode === "live" && (
+        <div className="lt-detail-links">
+          {p.buyTx && (
+            <a className="lt-text-link" href={solscanTx(p.buyTx)} target="_blank" rel="noreferrer">
+              Buy tx <ArrowUpRightIcon size={14} aria-hidden />
+            </a>
+          )}
+          {p.sellTx && (
+            <a className="lt-text-link" href={solscanTx(p.sellTx)} target="_blank" rel="noreferrer">
+              Sell tx <ArrowUpRightIcon size={14} aria-hidden />
+            </a>
+          )}
+          {p.wallet && (
+            <a className="lt-text-link" href={solscanAccount(p.wallet)} target="_blank" rel="noreferrer">
+              Wallet <span className="lt-num">{shortAddress(p.wallet)}</span> <ArrowUpRightIcon size={14} aria-hidden />
+            </a>
+          )}
+        </div>
+      )}
       <p className="lt-note">
-        <FlaskIcon size={15} aria-hidden />
-        {live
-          ? "Paper fill priced from a live Jupiter quote. No transaction was sent."
-          : "Sample fill. No quote or transaction exists."}
+        {p.mode === "live" ? <SolanaMark size={14} /> : <FlaskIcon size={15} aria-hidden />}
+        {p.mode === "live"
+          ? "Live swap on Solana"
+          : live
+            ? "Paper fill priced from a live Jupiter quote. No transaction was sent."
+            : "Sample fill. No quote or transaction exists."}
       </p>
     </div>
   );

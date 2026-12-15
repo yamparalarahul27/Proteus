@@ -24,15 +24,16 @@ import {
   type IntroFacts,
 } from "@/lib/lab/intro";
 import { usd } from "@/lib/lab/mock-data";
+import { GITHUB_URL } from "@/lib/lab/wallets";
 import { SCREEN_CHECKS } from "@/lib/lab/plan";
 import { Waterfall } from "./charts";
 import { useLab } from "./context";
 import { CHECK_ICONS } from "./check-icons";
 import { CornerMosaic, FallbackMark, RichText, Solana, TradeArrow, type Icon } from "./ui";
-import { ArrowCounterClockwiseIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CoinsIcon, SealCheckIcon, ShieldCheckIcon, SignatureIcon, StrategyIcon, TrafficSignalIcon, UserCircleIcon, WalletIcon } from "./icons";
+import { ArrowUpRightIcon, CaretLeftIcon, CaretRightIcon, CodeIcon, CoinsIcon, FlaskIcon, GithubMark, SealCheckIcon, ShieldCheckIcon, StrategyIcon, TrafficSignalIcon, WalletIcon } from "./icons";
 
 /** How the tour ended: closed, the wallet button, or the main button, which offers the paper setup. */
-export type IntroChoice = "explore" | "wallet" | "paper";
+export type IntroChoice = "explore";
 
 const WHERE_ICONS: Record<string, Icon> = {
   Screener: ShieldCheckIcon,
@@ -212,10 +213,10 @@ export function Intro({ open, onDone }: { open: boolean; onDone: (choice: IntroC
           )}
           {step === last && (
             <div className="lt-intro-choices">
-              <button type="button" className="lt-button large" onClick={() => onDone("wallet")}>
-                <WalletIcon size={17} /> {begin.wallet}
-              </button>
-              <button type="button" className="lt-button primary large" onClick={() => onDone("paper")}>
+              <a className="lt-button large" href={GITHUB_URL} target="_blank" rel="noreferrer">
+                <GithubMark size={17} /> {begin.github} <ArrowUpRightIcon size={14} aria-hidden />
+              </a>
+              <button type="button" className="lt-button primary large" onClick={() => onDone("explore")}>
                 {begin.explore} <CaretRightIcon size={16} weight="bold" aria-hidden />
               </button>
             </div>
@@ -288,7 +289,7 @@ function StepVisual({
   id: string;
   facts: IntroFacts;
   live: boolean;
-  begin: { approve: string; points: string[] };
+  begin: { points: string[] };
   onPick: (step: number) => void;
 }) {
   switch (id) {
@@ -301,7 +302,7 @@ function StepVisual({
     case "proof":
       return <ProofVisual facts={facts} />;
     default:
-      return <BeginVisual approve={begin.approve} points={begin.points} book={facts.exits?.book ?? null} />;
+      return <BeginVisual points={begin.points} />;
   }
 }
 
@@ -592,14 +593,11 @@ function ProofVisual({ facts }: { facts: IntroFacts }) {
 }
 
 /**
- * The strategy proposes, you approve: a robot hand reaching for a human one,
- * then one of the Lab's own strategies asking to buy. Approve is pressed and
- * turns green, since nothing trades until you approve. The two smaller
- * promises sit under it as chips.
+ * The last step: the bot's two wallets, paper for every strategy and live
+ * for real swaps on Solscan, each arriving in turn, with the promises below.
  */
-function BeginVisual({ approve, points, book }: { approve: string; points: string[]; book: string | null }) {
-  const icons: Icon[] = [UserCircleIcon, ArrowCounterClockwiseIcon];
-  const who = book ?? "A strategy";
+function BeginVisual({ points }: { points: string[] }) {
+  const icons: Icon[] = [WalletIcon, CodeIcon];
   return (
     <div className="lt-intro-begin">
       <Image
@@ -611,38 +609,32 @@ function BeginVisual({ approve, points, book }: { approve: string; points: strin
         alt=""
       />
       <div
-        className="lt-intro-approve"
+        className="lt-intro-wallets"
         role="img"
-        aria-label={`${approve}: ${who} asks to buy, and nothing trades until you approve.`}
+        aria-label="Two wallets: paper, where every strategy trades with simulated fills, and live, where the bot trades real money and every swap links to Solscan."
       >
-        <span className="lt-intro-approve-note">
-          <SignatureIcon size={14} aria-hidden />
-          {approve}
-        </span>
-        <span className="lt-intro-approve-ask">
-          <span className="lt-intro-approve-mark">
-            <StrategyIcon size={18} aria-hidden />
+        <span className="lt-intro-wallet" style={{ "--i": 0 } as CSSProperties}>
+          <span className="lt-intro-wallet-mark">
+            <FlaskIcon size={18} aria-hidden />
           </span>
           <span>
-            <b>{who}</b> wants to <RichText text="buy" />
+            <b>Paper wallet</b>
+            <small>Every strategy, fills priced from live quotes</small>
           </span>
         </span>
-        <span className="lt-intro-approve-actions">
-          <span className="skip">Skip</span>
-          <span className="ok">
-            <span className="tick">
-              <CheckIcon size={14} weight="bold" aria-hidden />
-            </span>
-            <span className="labels">
-              <span>Approve</span>
-              <span className="done">Approved</span>
-            </span>
+        <span className="lt-intro-wallet live" style={{ "--i": 1 } as CSSProperties}>
+          <span className="lt-intro-wallet-mark">
+            <i className="lt-live-dot" aria-hidden />
+          </span>
+          <span>
+            <b>Live wallet</b>
+            <small>Real swaps, each linked to Solscan</small>
           </span>
         </span>
       </div>
       <ul className="lt-intro-points">
         {points.map((text, i) => {
-          const PointIcon = icons[i] ?? UserCircleIcon;
+          const PointIcon = icons[i] ?? CodeIcon;
           return (
             <li key={text}>
               <PointIcon size={15} aria-hidden />
