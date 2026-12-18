@@ -320,6 +320,15 @@ test("the app is called Proteus wherever it names itself", () => {
   assert.deepEqual(left, []);
 });
 
+test("shared links use a large Proteus card with a public image and alt text", () => {
+  const layout = read("src/app/layout.tsx");
+  assert.match(layout, /metadataBase: new URL\("https:\/\/proteus\.defitriangle\.xyz"\)/);
+  assert.match(layout, /card: "summary_large_image"/);
+  const image = statSync(new URL("../src/app/opengraph-image.jpg", import.meta.url));
+  assert.ok(image.size > 0 && image.size < 5 * 1024 * 1024);
+  assert.match(read("src/app/opengraph-image.alt.txt"), /Proteus/);
+});
+
 test("phones: Skip tour sits at the bottom, under the way forward", () => {
   const intro = read("src/components/lab/Intro.tsx");
   assert.match(intro, /<button type="button" className="lt-intro-skip foot" onClick=\{\(\) => onDone\("explore"\)\}>/);

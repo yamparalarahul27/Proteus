@@ -21,9 +21,12 @@ const num = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://proteus.defitriangle.xyz"),
   title: "Proteus",
   description:
     "Screen trending Solana tokens for safety, test trading rules after real costs, and check every day's record on Solana.",
+  openGraph: { type: "website", siteName: "Proteus", url: "./" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({
